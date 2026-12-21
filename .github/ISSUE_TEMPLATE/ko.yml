@@ -1,0 +1,38 @@
+name: "한국어 · 오류 제보 및 제안"
+description: "재현 가능한 오류, 호환성 테스트 결과 또는 개선 의견을 남겨 주세요."
+title: "[S2C] "
+body:
+  - type: markdown
+    attributes:
+      value: "네트워크가 차단된 격리 가상 머신에서 테스트하세요. 계정 이름, 키, 일련번호와 개인 경로를 가려 주세요. 시스템 이미지와 개인 정보가 포함된 전체 로그는 올리지 마세요."
+  - type: dropdown
+    id: component
+    attributes:
+      label: "관련 구성 요소"
+      options:
+        - Arke
+        - Argus
+        - WinRust / IME
+        - ESD / Setup
+        - Hyper-V
+        - Build
+        - Documentation / Website
+        - "기타 또는 잘 모름"
+  - type: textarea
+    id: environment
+    attributes:
+      label: "테스트 환경"
+      description: "빌드 번호, 설치 이미지 출처, 가상 머신 설정 또는 하드웨어 모델을 적어 주세요."
+      placeholder: "29716.1001 · SV08 · x64 · zh-CN"
+  - type: textarea
+    id: steps
+    attributes:
+      label: "재현 절차 또는 사용 사례"
+      description: "어떤 작업을 하셨나요? 무엇을 개선하면 좋을까요?"
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: "예상 결과와 실제 동작"
+      description: "개인 정보를 가린 스크린샷, 오류 코드 또는 짧은 로그를 첨부할 수 있습니다."

@@ -1,0 +1,38 @@
+name: "中文 · 问题反馈与建议"
+description: "报告 SV08 的问题、提交兼容性结果或提出改进建议。"
+title: "[S2C] "
+body:
+  - type: markdown
+    attributes:
+      value: "请在离线隔离的虚拟机中测试。提交前请遮挡账户名、密钥、序列号和个人路径，不要上传系统镜像或含隐私的完整日志。"
+  - type: dropdown
+    id: component
+    attributes:
+      label: "涉及哪个部分？"
+      options:
+        - Arke
+        - Argus
+        - WinRust / IME
+        - ESD / Setup
+        - Hyper-V
+        - Build
+        - Documentation / Website
+        - "其他或尚不确定"
+  - type: textarea
+    id: environment
+    attributes:
+      label: "测试环境"
+      description: "请注明版本号、镜像来源、虚拟机配置或硬件型号。"
+      placeholder: "29716.1001 · SV08 · x64 · zh-CN"
+  - type: textarea
+    id: steps
+    attributes:
+      label: "操作步骤或使用场景"
+      description: "你做了什么？希望改善什么？"
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: "预期结果与实际表现"
+      description: "可附去除隐私的截图、错误代码或简短日志。"

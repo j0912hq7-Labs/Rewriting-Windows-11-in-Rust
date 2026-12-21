@@ -1,0 +1,38 @@
+name: "English · Report or suggestion"
+description: "Share a reproducible issue, a compatibility result or a proposed improvement."
+title: "[S2C] "
+body:
+  - type: markdown
+    attributes:
+      value: "Test in an offline, isolated VM. Redact account names, keys, serial numbers and personal paths. Please leave out system images and full logs with private data."
+  - type: dropdown
+    id: component
+    attributes:
+      label: "Which component is involved?"
+      options:
+        - Arke
+        - Argus
+        - WinRust / IME
+        - ESD / Setup
+        - Hyper-V
+        - Build
+        - Documentation / Website
+        - "Other or unsure"
+  - type: textarea
+    id: environment
+    attributes:
+      label: "Test environment"
+      description: "Include the build, installation source and VM configuration or hardware model."
+      placeholder: "29716.1001 · SV08 · x64 · zh-CN"
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps or use case"
+      description: "What did you try? What would you like to improve?"
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: "Expected and observed behavior"
+      description: "Redacted screenshots, error codes or short log excerpts are welcome."
