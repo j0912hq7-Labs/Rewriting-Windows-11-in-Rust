@@ -4,7 +4,7 @@
 
 <p align="center">Browse files with Arke and inspect processes with Argus. S2C integrates both Rust apps into a Windows desktop built from a Windows Server preview.</p>
 
-<p align="center"><a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso"><img src="docs/nav-en-0.svg" width="158" alt="Get ISO"></a>&nbsp; <a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html"><img src="docs/nav-en-1.svg" width="158" alt="Website"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/tree/main/source"><img src="docs/nav-en-2.svg" width="158" alt="Explore code"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml"><img src="docs/nav-en-3.svg" width="158" alt="Report an issue"></a></p>
+<p align="center"><a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso"><img src="docs/nav-en-0.svg" width="148" alt="Get ISO"></a>&nbsp; <a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html"><img src="docs/nav-en-1.svg" width="148" alt="Website"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/tree/main/source"><img src="docs/nav-en-2.svg" width="148" alt="Explore code"></a>&nbsp; <a href="#getlogs"><img src="docs/nav-en-logs.svg" width="148" alt="Diagnostics"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml"><img src="docs/nav-en-3.svg" width="148" alt="Report an issue"></a></p>
 
 > [!CAUTION]
 > Offline, isolated VMs only. Administrator signs in with a blank password. UAC is off and the Defender payload is removed.
@@ -148,7 +148,40 @@ The [Arke build guide](source/DesktopBuild/BUILD-Arke.md) and [Argus and compani
 
 ## `07`　Maintaining S2C together
 
-**Report a bug with logs**　 · 　[Collect-SV08.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)　 · 　[Report a bug ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml)　 · 　[Full instructions](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#report)
+<a id="getlogs"></a>
+
+[![Local diagnostics · SV08-GetLogs.cmd · WSL, Wi-Fi, Bluetooth, Audio](docs/getlogs.svg)](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#getlogs)
+
+**[Download SV08-GetLogs.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/SV08-GetLogs.cmd)**　 · 　[View source](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/SV08-GetLogs.cmd)　 · 　[Full instructions ↗](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#getlogs)
+
+Seeing 0x800F0950 when enabling WSL? Wi-Fi, Bluetooth or sound panel unresponsive? Start recording before you reproduce the issue.
+
+> [!WARNING]
+> **Keep the full ZIP private**  
+> Raw logs can reveal accounts, paths, devices and network identifiers. Never attach `SV08_Log_*.zip`, raw events or `.partial` files to a public issue. Share only reviewed error codes and steps to reproduce.
+
+1. **Start recording**　Double-click the script in a local folder with cloud sync off. It may request admin rights. If you decline, it still collects a partial report.
+2. **Reproduce once**　Wait for the green “`正在记录`” message. Reproduce the issue and leave the error visible for a few seconds. Keep Wi-Fi connected if you rely on it for remote access.
+3. **Stop and verify**　Press <kbd>Q</kbd> or <kbd>Enter</kbd> in the console. Wait for ZIP verification to finish before restarting or shutting down. The console shows the final file path.
+
+<details>
+<summary>Contents, file location and checksum</summary>
+
+The script captures CBS, DISM, setup sessions, Windows events, WSL and virtualization status, drivers and wireless interface changes. It does not upload files or repair Windows.
+
+It tries the script folder first, then Desktop, `%LOCALAPPDATA%` and `%TEMP%`. Leave enough disk space. Start with `00_README.txt`. For `0x800F0950`, check `00_WSL_error_index.txt`.
+
+Windows PowerShell 5.1　 · 　51.46 KiB　 · 　SHA-256
+
+```text
+3d205d5015339e86ce60cf9388e586174a8f1c365984d7cfb65a22a4527ae7d2
+```
+
+</details>
+
+---
+
+**A summary for public reports**　 · 　[Collect-SV08.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)　 · 　[Report a bug ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml)　 · 　[Full instructions](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#report)
 
 1. Reproduce the problem in the offline VM. Double-click Collect-SV08.cmd there and press Y. Look on the desktop for S2C-Logs-*.log and a matching ZIP.
 2. Read the .log first. Use a dedicated transfer disk to move the file to a trusted device. Describe when it happened and how to reproduce it. Dropping the ZIP into the form uploads it publicly right away. If you edited the log, attach only the edited .log.

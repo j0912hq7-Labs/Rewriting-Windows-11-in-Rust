@@ -4,7 +4,7 @@
 
 <p align="center">用 Arke 管理文件，用 Argus 查看进程。S2C 把这两款 Rust 应用接入 Windows Server 预览版，做成了一个可安装的 Windows 桌面。</p>
 
-<p align="center"><a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso"><img src="docs/nav-zh-0.svg" width="158" alt="下载 ISO"></a>&nbsp; <a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html"><img src="docs/nav-zh-1.svg" width="158" alt="项目网站"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/tree/main/source"><img src="docs/nav-zh-2.svg" width="158" alt="浏览源码"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=zh.yml"><img src="docs/nav-zh-3.svg" width="158" alt="报告问题"></a></p>
+<p align="center"><a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso"><img src="docs/nav-zh-0.svg" width="148" alt="下载 ISO"></a>&nbsp; <a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html"><img src="docs/nav-zh-1.svg" width="148" alt="项目网站"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/tree/main/source"><img src="docs/nav-zh-2.svg" width="148" alt="浏览源码"></a>&nbsp; <a href="#getlogs"><img src="docs/nav-zh-logs.svg" width="148" alt="诊断工具"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=zh.yml"><img src="docs/nav-zh-3.svg" width="148" alt="报告问题"></a></p>
 
 > [!CAUTION]
 > 仅限断网隔离虚拟机。Administrator 空密码自动登录，UAC 关闭，Defender 功能负载已移除。
@@ -143,7 +143,40 @@ python -I -B -X utf8 DesktopBuild/verify.py Arke
 
 ## `07`　一起维护
 
-**报告故障，附上日志**　 · 　[Collect-SV08.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)　 · 　[提交中文报告 ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=zh.yml)　 · 　[查看完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#report)
+<a id="getlogs"></a>
+
+[![本地诊断工具 · SV08-GetLogs.cmd · WSL, Wi-Fi, Bluetooth, Audio](docs/getlogs.svg)](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#getlogs)
+
+**[下载 SV08-GetLogs.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/SV08-GetLogs.cmd)**　 · 　[查看脚本](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/SV08-GetLogs.cmd)　 · 　[查看完整步骤 ↗](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#getlogs)
+
+启用 WSL 时遇到 0x800F0950，或 Wi-Fi、蓝牙、声音面板没有响应？先启动记录，再复现一次故障。
+
+> [!WARNING]
+> **完整 ZIP 仅供本地排查**  
+> 日志可能含账号、路径、设备和网络标识。请勿公开上传 `SV08_Log_*.zip`、原始事件或 `.partial` 文件。公开反馈只写核对过的错误码与复现步骤。
+
+1. **启动记录**　把脚本放在不参与云同步的本地文件夹，双击运行。可能会请求管理员权限，拒绝后仍会采集部分信息。
+2. **复现一次**　等绿色“`正在记录`”出现，再复现一次问题，保留错误界面几秒。若正通过 Wi-Fi 远程操作，请保持连接。
+3. **停止并校验**　回到脚本窗口按 <kbd>Q</kbd> 或 <kbd>回车</kbd>。待 ZIP 校验结束再关机或重启。保存路径以窗口最后的提示为准。
+
+<details>
+<summary>日志内容、保存位置与校验值</summary>
+
+脚本记录 CBS、DISM、安装会话、Windows 事件、WSL 与虚拟化状态、驱动和无线接口变化。它不会自动上传，也不会修复系统。
+
+优先保存到脚本所在目录，其次是桌面、`%LOCALAPPDATA%` 和 `%TEMP%`。请确保磁盘空间充足。完成后可先看 `00_README.txt`，若遇到 `0x800F0950`，再查 `00_WSL_error_index.txt`。
+
+Windows PowerShell 5.1　 · 　51.46 KiB　 · 　SHA-256
+
+```text
+3d205d5015339e86ce60cf9388e586174a8f1c365984d7cfb65a22a4527ae7d2
+```
+
+</details>
+
+---
+
+**公开反馈用摘要**　 · 　[Collect-SV08.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)　 · 　[提交中文报告 ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=zh.yml)　 · 　[查看完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#report)
 
 1. 复现后，在出问题的离线虚拟机内双击 Collect-SV08.cmd，按 Y。桌面会生成 S2C-Logs-*.log 和同名 ZIP。
 2. 先打开 .log 检查。用独立传输盘把选定文件带到可信设备，在报告中写出时间和操作步骤，再将 ZIP 拖进附件框。拖入就会公开上传。改过内容请只附修改后的 .log。

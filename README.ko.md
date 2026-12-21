@@ -4,7 +4,7 @@
 
 <p align="center">Arke로 파일을 관리하고 Argus로 프로세스를 살펴보세요. S2C는 Windows Server 미리 보기 빌드에 두 Rust 앱을 통합한 데스크톱입니다.</p>
 
-<p align="center"><a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso"><img src="docs/nav-ko-0.svg" width="158" alt="ISO 받기"></a>&nbsp; <a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html"><img src="docs/nav-ko-1.svg" width="158" alt="웹사이트"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/tree/main/source"><img src="docs/nav-ko-2.svg" width="158" alt="소스 보기"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=ko.yml"><img src="docs/nav-ko-3.svg" width="158" alt="문제 제보"></a></p>
+<p align="center"><a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso"><img src="docs/nav-ko-0.svg" width="148" alt="ISO 받기"></a>&nbsp; <a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html"><img src="docs/nav-ko-1.svg" width="148" alt="웹사이트"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/tree/main/source"><img src="docs/nav-ko-2.svg" width="148" alt="소스 보기"></a>&nbsp; <a href="#getlogs"><img src="docs/nav-ko-logs.svg" width="148" alt="진단 도구"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=ko.yml"><img src="docs/nav-ko-3.svg" width="148" alt="문제 제보"></a></p>
 
 > [!CAUTION]
 > 격리된 오프라인 가상 머신 전용입니다. 암호 없이 Administrator로 자동 로그인되며 UAC가 꺼져 있고 Defender 기능 파일이 제거되어 있습니다.
@@ -143,7 +143,40 @@ python -I -B -X utf8 DesktopBuild/verify.py Arke
 
 ## `07`　함께 유지·보수하기
 
-**로그와 함께 오류 제보하기**　 · 　[Collect-SV08.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)　 · 　[한국어로 제보 ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=ko.yml)　 · 　[자세한 안내](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#report)
+<a id="getlogs"></a>
+
+[![로컬 진단 도구 · SV08-GetLogs.cmd · WSL, Wi-Fi, Bluetooth, Audio](docs/getlogs.svg)](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#getlogs)
+
+**[SV08-GetLogs.cmd 받기 ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/SV08-GetLogs.cmd)**　 · 　[코드 보기](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/SV08-GetLogs.cmd)　 · 　[자세한 안내 ↗](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#getlogs)
+
+WSL을 켤 때 0x800F0950 오류가 발생하거나 Wi-Fi, 블루투스, 소리 패널이 반응하지 않는다면 문제를 재현하기 전에 기록을 시작하세요.
+
+> [!WARNING]
+> **원본 ZIP은 로컬 진단용입니다**  
+> 원본 로그에는 계정, 경로, 장치 및 무선 네트워크 식별자가 포함될 수 있습니다. 공개 이슈에 `SV08_Log_*.zip`, 원본 이벤트 또는 `.partial` 파일을 올리지 마세요. 확인한 오류 코드와 재현 절차만 공유하세요.
+
+1. **기록 시작**　클라우드와 동기화되지 않는 로컬 폴더에서 스크립트를 두 번 클릭하세요. 관리자 권한을 요청할 수 있습니다. 거부해도 일부 정보는 수집됩니다.
+2. **오류 재현**　녹색 “`正在记录`” 문구가 뜨면 오류를 한 번 재현하고 오류 화면을 몇 초간 유지하세요. Wi-Fi로 원격 접속 중이라면 연결을 유지하세요.
+3. **종료 및 검증**　콘솔로 돌아가 <kbd>Q</kbd> 또는 <kbd>Enter</kbd>를 누르세요. ZIP 검증이 끝난 뒤 재부팅하거나 종료하세요. 최종 저장 경로는 콘솔에 표시됩니다.
+
+<details>
+<summary>수집 항목, 저장 위치 및 체크섬</summary>
+
+CBS, DISM, 설치 세션, Windows 이벤트, WSL과 가상화 상태, 드라이버 및 무선 인터페이스 변화를 기록합니다. 파일을 자동으로 전송하거나 시스템을 복구하지 않습니다.
+
+스크립트 폴더, 바탕 화면, `%LOCALAPPDATA%`, `%TEMP%` 순으로 저장할 위치를 찾습니다. 디스크 여유 공간을 확보하세요. 먼저 `00_README.txt`를 열고, `0x800F0950` 오류가 났다면 `00_WSL_error_index.txt`를 확인하세요.
+
+Windows PowerShell 5.1　 · 　51.46 KiB　 · 　SHA-256
+
+```text
+3d205d5015339e86ce60cf9388e586174a8f1c365984d7cfb65a22a4527ae7d2
+```
+
+</details>
+
+---
+
+**공개 제보용 요약**　 · 　[Collect-SV08.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)　 · 　[한국어로 제보 ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=ko.yml)　 · 　[자세한 안내](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#report)
 
 1. 문제가 생긴 오프라인 가상 머신에서 오류를 재현하세요. Collect-SV08.cmd를 두 번 클릭하고 Y를 누르면 바탕 화면에 S2C-Logs-*.log와 같은 이름의 ZIP 파일이 생깁니다.
 2. 먼저 .log를 열어 내용을 확인하세요. 전용 전송 디스크로 파일을 신뢰할 수 있는 기기에 옮기고 발생 시각과 재현 절차를 적어 주세요. ZIP 파일을 첨부란에 끌어 놓는 즉시 공개 업로드됩니다. 내용을 수정했다면 수정한 .log만 첨부하세요.
