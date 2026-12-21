@@ -8,8 +8,8 @@
 <g font-family="Segoe UI,Arial,sans-serif" fill="#f7f4ef">
 <text x="109" y="84" font-size="30" font-weight="700" letter-spacing="1">S2C</text>
 <text x="204" y="81" font-family="Consolas,monospace" font-size="18" letter-spacing="3" fill="#abaeb7">DESKTOP PREVIEW</text>
-<text x="58" y="202" font-size="68" letter-spacing="-3" font-weight="700">Rewriting Windows 11</text>
-<text x="58" y="293" font-size="90" font-weight="700" letter-spacing="-5">in <tspan fill="#ff7543">Rust</tspan></text>
+<text x="60" y="213" font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif" font-size="90" letter-spacing="-3" font-weight="700"><tspan fill="#ff7543">Rust</tspan><tspan dx="10">重写</tspan><tspan dx="8">Win11</tspan></text>
+<text x="65" y="284" font-size="40" font-weight="600" letter-spacing="-1">Rewriting-Windows-11-in-Rust</text>
 <path d="M65 353H710" stroke="#34363d"/>
 <text x="66" y="404" font-family="Consolas,monospace" font-size="20" letter-spacing="2" fill="#ff7947">29716.1001</text>
 <text x="248" y="404" font-family="Consolas,monospace" font-size="20" fill="#bcc0c9" letter-spacing="2">SV08  /  x64  /  zh-CN</text>
