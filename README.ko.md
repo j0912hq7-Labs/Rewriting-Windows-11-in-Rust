@@ -36,7 +36,7 @@
 
 ## 직접 빌드하기
 
-이 소스로 비슷한 Windows 시스템을 직접 만들 수 있습니다. Arke, Argus와 입력기 연동 코드를 빌드한 뒤 제작 기록에 따라 사용 권한이 있는 Windows 이미지에 통합하세요. 같은 빌드의 Server 파일, v3 변환 중간 파일, 앱 패키지, 도구 모음과 의존성 캐시가 별도로 필요합니다. 소스 ZIP과 원본 ISO만으로는 동일한 SV08 이미지를 바로 재현할 수 없습니다.
+이 소스로 비슷한 Windows 시스템을 직접 만들 수 있습니다. Arke, Argus와 입력기 연동 코드를 빌드한 뒤 제작 기록에 따라 사용 권한이 있는 Windows 이미지에 통합하세요. 도전해보세요 .
 
 **[소스 ZIP · 39.61 MB](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-Sources.zip)**　 · 　[Arke](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/BUILD-Arke.md)　 · 　[Argus](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/README.md)　 · 　[이미지 제작 기록](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/Image/BUILD.md)
 
