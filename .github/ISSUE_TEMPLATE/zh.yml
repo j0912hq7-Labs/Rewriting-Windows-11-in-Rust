@@ -4,7 +4,7 @@ title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "请用离线隔离虚拟机测试。复现后在来宾系统双击 [Collect-SV08.cmd](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)，按 Y。先检查桌面的 .log，再从可信设备提交。附件拖入即公开上传，请先去掉姓名、密钥、个人路径和序列号。 [查看完整步骤](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/index.html#report)"
+      value: "请用离线隔离虚拟机测试。复现后在来宾系统双击 [Collect-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)，按 Y。先检查桌面的 .log，再从可信设备提交。附件拖入即公开上传，请先去掉姓名、密钥、个人路径和序列号。 [查看完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#report)"
   - type: dropdown
     id: component
     attributes:

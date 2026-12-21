@@ -4,7 +4,7 @@ title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "Test in an isolated, offline VM. After reproducing the bug, double-click [Collect-SV08.cmd](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd) in the guest and press Y. Check the desktop .log, then file from a trusted device. Dropping a file uploads it publicly immediately. Remove names, keys, paths and serial numbers first. [Full instructions](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#report)"
+      value: "Test in an isolated, offline VM. After reproducing the bug, double-click [Collect-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd) in the guest and press Y. Check the desktop .log, then file from a trusted device. Dropping a file uploads it publicly immediately. Remove names, keys, paths and serial numbers first. [Full instructions](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#report)"
   - type: dropdown
     id: component
     attributes:

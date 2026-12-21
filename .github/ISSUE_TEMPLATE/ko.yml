@@ -4,7 +4,7 @@ title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "격리된 오프라인 가상 머신에서 오류를 재현한 뒤 [Collect-SV08.cmd](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)를 두 번 클릭하고 Y를 누르세요. 바탕 화면의 .log를 검토한 뒤 신뢰할 수 있는 기기에서 제보하세요. 파일을 끌어 놓는 즉시 공개 업로드됩니다. 이름, 키, 개인 경로, 일련번호를 먼저 지워 주세요. [자세한 안내](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html#report)"
+      value: "격리된 오프라인 가상 머신에서 오류를 재현한 뒤 [Collect-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)를 두 번 클릭하고 Y를 누르세요. 바탕 화면의 .log를 검토한 뒤 신뢰할 수 있는 기기에서 제보하세요. 파일을 끌어 놓는 즉시 공개 업로드됩니다. 이름, 키, 개인 경로, 일련번호를 먼저 지워 주세요. [자세한 안내](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#report)"
   - type: dropdown
     id: component
     attributes:
