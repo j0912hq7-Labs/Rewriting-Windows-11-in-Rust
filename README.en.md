@@ -36,7 +36,7 @@
 
 ## Build your own
 
-Use this source to build a similar Windows system of your own. Compile Arke, Argus and the input adapter, then follow the build notes to integrate them into a licensed Windows image. You also need matching Server files, the intermediate v3 conversion files, app packages, toolchains and cached dependencies. The ZIP and a stock ISO alone cannot reproduce the exact SV08 image.
+Use this source to build a similar Windows system of your own. Compile Arke, Argus and the input adapter, then follow the build notes to integrate them into a licensed Windows image. Can you do it?
 
 **[Source ZIP · 39.61 MB](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-Sources.zip)**　 · 　[Arke](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/BUILD-Arke.md)　 · 　[Argus](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/README.md)　 · 　[Image build notes](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/Image/BUILD.md)
 
