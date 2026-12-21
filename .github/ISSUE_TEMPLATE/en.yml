@@ -4,7 +4,7 @@ title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "Test in an offline, isolated VM. Redact account names, keys, serial numbers and personal paths. Please leave out system images and full logs with private data."
+      value: "Test in an isolated, offline VM. After reproducing the bug, double-click [Collect-SV08.cmd](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd) in the guest and press Y. Check the desktop .log, then file from a trusted device. Dropping a file uploads it publicly immediately. Remove names, keys, paths and serial numbers first. [Full instructions](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#report)"
   - type: dropdown
     id: component
     attributes:
@@ -13,7 +13,7 @@ body:
         - Arke
         - Argus
         - WinRust / IME
-        - ESD / Setup
+        - ISO / ESD / Setup
         - Hyper-V
         - Build
         - Documentation / Website
@@ -36,3 +36,13 @@ body:
     attributes:
       label: "Expected and observed behavior"
       description: "Redacted screenshots, error codes or short log excerpts are welcome."
+  - type: input
+    id: when-occurred
+    attributes:
+      label: "Time and error code (optional)"
+      description: "Give the time in UTC or include your time zone, the code and how often this happens."
+  - type: textarea
+    id: attachment
+    attributes:
+      label: "Logs or screenshots (optional, public)"
+      description: "Drop the reviewed S2C-Logs-*.zip here. If you edited the log, attach only the edited .log. If you never reached the desktop, tell us where Setup stopped. Omit raw event logs and dumps."

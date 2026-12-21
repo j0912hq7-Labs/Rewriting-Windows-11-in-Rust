@@ -4,7 +4,7 @@ title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "请在离线隔离的虚拟机中测试。提交前请遮挡账户名、密钥、序列号和个人路径，不要上传系统镜像或含隐私的完整日志。"
+      value: "请用离线隔离虚拟机测试。复现后在来宾系统双击 [Collect-SV08.cmd](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)，按 Y。先检查桌面的 .log，再从可信设备提交。附件拖入即公开上传，请先去掉姓名、密钥、个人路径和序列号。 [查看完整步骤](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/index.html#report)"
   - type: dropdown
     id: component
     attributes:
@@ -13,7 +13,7 @@ body:
         - Arke
         - Argus
         - WinRust / IME
-        - ESD / Setup
+        - ISO / ESD / Setup
         - Hyper-V
         - Build
         - Documentation / Website
@@ -36,3 +36,13 @@ body:
     attributes:
       label: "预期结果与实际表现"
       description: "可附去除隐私的截图、错误代码或简短日志。"
+  - type: input
+    id: when-occurred
+    attributes:
+      label: "事发时间与错误码（可选）"
+      description: "注明 UTC 时间或时区、错误码及是否每次都能复现。"
+  - type: textarea
+    id: attachment
+    attributes:
+      label: "日志或截图（可选，公开）"
+      description: "拖入已检查的 S2C-Logs-*.zip。改过 .log 时只附修改后的文件。若进不了桌面，请写明安装卡在哪一步。不要附原始事件日志或转储。"

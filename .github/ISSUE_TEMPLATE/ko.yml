@@ -4,7 +4,7 @@ title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "네트워크가 차단된 격리 가상 머신에서 테스트하세요. 계정 이름, 키, 일련번호와 개인 경로를 가려 주세요. 시스템 이미지와 개인 정보가 포함된 전체 로그는 올리지 마세요."
+      value: "격리된 오프라인 가상 머신에서 오류를 재현한 뒤 [Collect-SV08.cmd](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)를 두 번 클릭하고 Y를 누르세요. 바탕 화면의 .log를 검토한 뒤 신뢰할 수 있는 기기에서 제보하세요. 파일을 끌어 놓는 즉시 공개 업로드됩니다. 이름, 키, 개인 경로, 일련번호를 먼저 지워 주세요. [자세한 안내](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html#report)"
   - type: dropdown
     id: component
     attributes:
@@ -13,7 +13,7 @@ body:
         - Arke
         - Argus
         - WinRust / IME
-        - ESD / Setup
+        - ISO / ESD / Setup
         - Hyper-V
         - Build
         - Documentation / Website
@@ -36,3 +36,13 @@ body:
     attributes:
       label: "예상 결과와 실제 동작"
       description: "개인 정보를 가린 스크린샷, 오류 코드 또는 짧은 로그를 첨부할 수 있습니다."
+  - type: input
+    id: when-occurred
+    attributes:
+      label: "발생 시각과 오류 코드(선택)"
+      description: "UTC 기준 시각 또는 시간대와 함께 오류 코드, 재현 빈도를 적어 주세요."
+  - type: textarea
+    id: attachment
+    attributes:
+      label: "로그 또는 화면 캡처(선택, 공개)"
+      description: "검토한 S2C-Logs-*.zip을 끌어 놓으세요. 수정했다면 수정한 .log만 첨부하세요. 바탕 화면에 들어가지 못했다면 설치가 멈춘 단계를 적어 주세요. 전체 이벤트 로그나 덤프는 제외하세요."
