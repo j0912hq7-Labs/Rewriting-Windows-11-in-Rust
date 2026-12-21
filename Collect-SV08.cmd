@@ -84,6 +84,6 @@ if errorlevel 1 (
   exit /b 1
 )
 echo Only share a reviewed file from a trusted device. No files were uploaded.
-echo https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues/new/choose
+echo https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new/choose
 pause
 exit /b 0

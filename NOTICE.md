@@ -2,7 +2,7 @@
 
 **Rust重写Win11 Rewriting-Windows-11-in-Rust · Rust로 Windows 11 다시 쓰기**
 
-Independent integration by [j0912hq7-a11y](https://github.com/j0912hq7-a11y). This is a modified Windows desktop experiment. Microsoft and the upstream maintainers have neither been listed as co-maintainers nor asked to endorse this build.
+Independent integration by [j0912hq7-Labs](https://github.com/j0912hq7-Labs). This is a modified Windows desktop experiment. Microsoft and the upstream maintainers have neither been listed as co-maintainers nor asked to endorse this build.
 
 > [!CAUTION]
 > 仅限断网的隔离虚拟机。Administrator 空密码自动登录，UAC 已关闭，Defender 功能负载已移除。WinPE 实验脚本会重新分区并格式化磁盘。  

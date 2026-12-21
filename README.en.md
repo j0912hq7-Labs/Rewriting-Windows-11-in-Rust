@@ -1,10 +1,10 @@
-<p align="center"><a href="https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html"><img width="100%" src="docs/cover.svg" alt="Rust重写Win11 Rewriting-Windows-11-in-Rust"></a></p>
+<p align="center"><a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html"><img width="100%" src="docs/cover.svg" alt="Rust重写Win11 Rewriting-Windows-11-in-Rust"></a></p>
 
 <p align="center"><a href="README.md">简体中文</a>　 · 　<strong>English</strong>　 · 　<a href="README.ko.md">한국어</a></p>
 
 <p align="center">Browse files with Arke and inspect processes with Argus. S2C integrates both Rust apps into a Windows desktop built from a Windows Server preview.</p>
 
-<p align="center"><a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso"><img src="docs/nav-en-0.svg" width="158" alt="Get ISO"></a>&nbsp; <a href="https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html"><img src="docs/nav-en-1.svg" width="158" alt="Website"></a>&nbsp; <a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/tree/main/source"><img src="docs/nav-en-2.svg" width="158" alt="Explore code"></a>&nbsp; <a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml"><img src="docs/nav-en-3.svg" width="158" alt="Report an issue"></a></p>
+<p align="center"><a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso"><img src="docs/nav-en-0.svg" width="158" alt="Get ISO"></a>&nbsp; <a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html"><img src="docs/nav-en-1.svg" width="158" alt="Website"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/tree/main/source"><img src="docs/nav-en-2.svg" width="158" alt="Explore code"></a>&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml"><img src="docs/nav-en-3.svg" width="158" alt="Report an issue"></a></p>
 
 > [!CAUTION]
 > Offline, isolated VMs only. Administrator signs in with a blank password. UAC is off and the Defender payload is removed.
@@ -13,7 +13,7 @@
 
 **Use the complete ISO to boot a VM. Sources.zip contains source and build records. The standalone install.esd is an installation payload. Neither file boots a VM.**
 
-[ISO 001](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.001)　 · 　[ISO 002](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.002)　 · 　[ISO 003](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.003)　 · 　**[Join-SV08.cmd](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Join-SV08.cmd)**
+[ISO 001](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.001)　 · 　[ISO 002](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.002)　 · 　[ISO 003](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.003)　 · 　**[Join-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Join-SV08.cmd)**
 
 1. Download all three ISO parts and the joiner. Keep their filenames and put them in the same NTFS or exFAT folder. Leave at least 5 GB free after downloading.
 2. On Windows, double-click Join-SV08.cmd. It checks each part, assembles the ISO and verifies the final SHA-256. Wait for Verified ISO. No Python or administrator rights are required.
@@ -30,7 +30,7 @@
 
 [Boot test screenshot](docs/boot-test.png)　An offline QEMU UEFI VM booted this ISO to the Windows 11 disk selection screen. No disk was attached in this test, so the list is empty. The earlier full installation is documented separately.
 
-[SHA256SUMS-ISO.txt](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/SHA256SUMS-ISO.txt)　 · 　[Installation record](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/Image/Evidence/Installed.json)　 · 　[ESD ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08)
+[SHA256SUMS-ISO.txt](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/SHA256SUMS-ISO.txt)　 · 　[Installation record](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/Image/Evidence/Installed.json)　 · 　[ESD ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08)
 
 </details>
 
@@ -38,15 +38,15 @@
 
 Use this source to build a similar Windows system of your own. Compile Arke, Argus and the input adapter, then follow the build notes to integrate them into a licensed Windows image. You also need matching Server files, the intermediate v3 conversion files, app packages, toolchains and cached dependencies. The ZIP and a stock ISO alone cannot reproduce the exact SV08 image.
 
-**[Source ZIP · 39.61 MB](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-Sources.zip)**　 · 　[Arke](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/BUILD-Arke.md)　 · 　[Argus](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/README.md)　 · 　[Image build notes](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/Image/BUILD.md)
+**[Source ZIP · 39.61 MB](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-Sources.zip)**　 · 　[Arke](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/BUILD-Arke.md)　 · 　[Argus](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/README.md)　 · 　[Image build notes](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/Image/BUILD.md)
 
-[![Arke and Argus side by side](docs/media/04.png)](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#gallery)
+[![Arke and Argus side by side](docs/media/04.png)](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#gallery)
 
 | [![Start and Windows Settings](docs/media/05.png)](docs/media/05.png) | [![File home and taskbar menu](docs/media/02.png)](docs/media/02.png) |
 | :--- | :--- |
 | **01**　Start and Windows Settings | **02**　File home and taskbar menu |
 
-*The Simplified Chinese desktop, captured in an offline virtual machine.*　[View all 12 screenshots ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#gallery)
+*The Simplified Chinese desktop, captured in an offline virtual machine.*　[View all 12 screenshots ↗](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#gallery)
 
 ---
 
@@ -148,7 +148,7 @@ The [Arke build guide](source/DesktopBuild/BUILD-Arke.md) and [Argus and compani
 
 ## `07`　Maintaining S2C together
 
-**Report a bug with logs**　 · 　[Collect-SV08.cmd ↓](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)　 · 　[Report a bug ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml)　 · 　[Full instructions](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#report)
+**Report a bug with logs**　 · 　[Collect-SV08.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)　 · 　[Report a bug ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml)　 · 　[Full instructions](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#report)
 
 1. Reproduce the problem in the offline VM. Double-click Collect-SV08.cmd there and press Y. Look on the desktop for S2C-Logs-*.log and a matching ZIP.
 2. Read the .log first. Use a dedicated transfer disk to move the file to a trusted device. Describe when it happened and how to reproduce it. Dropping the ZIP into the form uploads it publicly right away. If you edited the log, attach only the edited .log.
@@ -162,7 +162,7 @@ If the desktop never opens, include the step that failed, the full error code an
 
 </details>
 
-When filing a report in [Issues](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues), include **SV08, your VM or hardware model, steps to reproduce, the expected result, and what actually happened**. Attach screenshots with identifying details removed. For desktop changes, tell us whether you modified Arke, Argus, or the input mode adapter, and explain how you tested the change. If a fix could also benefit an upstream project, please split it into a small patch so we can discuss it together.
+When filing a report in [Issues](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues), include **SV08, your VM or hardware model, steps to reproduce, the expected result, and what actually happened**. Attach screenshots with identifying details removed. For desktop changes, tell us whether you modified Arke, Argus, or the input mode adapter, and explain how you tested the change. If a fix could also benefit an upstream project, please split it into a small patch so we can discuss it together.
 
 Thank you to Koimsurai, Ray-lea, Lemxy, and everyone who contributes to these projects.
 
@@ -171,6 +171,6 @@ The interface also relies on [Zed GPUI](https://github.com/zed-industries/zed), 
 
 ---
 
-[![S2C · Community](docs/community.svg)](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#contact)
+[![S2C · Community](docs/community.svg)](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#contact)
 
-**[GitHub Issues ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml)**　 · 　[WeChat ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#contact)　 · 　[SV08 ISO ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso)
+**[GitHub Issues ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml)**　 · 　[WeChat ↗](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#contact)　 · 　[SV08 ISO ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso)
