@@ -4,7 +4,7 @@ title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "Test in an isolated, offline VM. After reproducing the bug, double-click [Collect-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd) in the guest and press Y. Check the desktop .log, then file from a trusted device. Dropping a file uploads it publicly immediately. Remove names, keys, paths and serial numbers first. [Full instructions](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#report)"
+      value: "**The full ZIP from SV08-GetLogs.cmd may contain personal data. Never attach `SV08_Log_*.zip`, EVTX files or raw logs.**\n\nTest in an isolated, offline VM. After reproducing the bug, double-click [Collect-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd) in the guest and press Y. Check the desktop .log, then file from a trusted device. Dropping a file uploads it publicly immediately. Remove names, keys, paths and serial numbers first. [Full instructions](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#report)\n\nFor WSL, Wi-Fi, Bluetooth or audio issues, see [Local diagnostics](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#getlogs)."
   - type: dropdown
     id: component
     attributes:
@@ -45,4 +45,4 @@ body:
     id: attachment
     attributes:
       label: "Logs or screenshots (optional, public)"
-      description: "Drop the reviewed S2C-Logs-*.zip here. If you edited the log, attach only the edited .log. If you never reached the desktop, tell us where Setup stopped. Omit raw event logs and dumps."
+      description: "The full ZIP from SV08-GetLogs.cmd may contain personal data. Never attach `SV08_Log_*.zip`, EVTX files or raw logs. Drop the reviewed `S2C-Logs-*.zip` here. If you edited the log, attach only the edited .log. If you never reached the desktop, tell us where Setup stopped. Omit raw event logs and dumps."

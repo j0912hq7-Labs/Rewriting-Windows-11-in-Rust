@@ -4,7 +4,7 @@ title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "请用离线隔离虚拟机测试。复现后在来宾系统双击 [Collect-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)，按 Y。先检查桌面的 .log，再从可信设备提交。附件拖入即公开上传，请先去掉姓名、密钥、个人路径和序列号。 [查看完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#report)"
+      value: "**SV08-GetLogs.cmd 的原始 ZIP 可能含私人信息。不要上传 `SV08_Log_*.zip`、EVTX 或原始日志。**\n\n请用离线隔离虚拟机测试。复现后在来宾系统双击 [Collect-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)，按 Y。先检查桌面的 .log，再从可信设备提交。附件拖入即公开上传，请先去掉姓名、密钥、个人路径和序列号。 [查看完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#report)\n\n需要复现 WSL、Wi-Fi、蓝牙或声音问题时，请查看 [高级本地诊断](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#getlogs)。"
   - type: dropdown
     id: component
     attributes:
@@ -45,4 +45,4 @@ body:
     id: attachment
     attributes:
       label: "日志或截图（可选，公开）"
-      description: "拖入已检查的 S2C-Logs-*.zip。改过 .log 时只附修改后的文件。若进不了桌面，请写明安装卡在哪一步。不要附原始事件日志或转储。"
+      description: "SV08-GetLogs.cmd 的原始 ZIP 可能含私人信息。不要上传 `SV08_Log_*.zip`、EVTX 或原始日志。 拖入已检查的 `S2C-Logs-*.zip`。改过 .log 时只附修改后的文件。若进不了桌面，请写明安装卡在哪一步。不要附原始事件日志或转储。"
