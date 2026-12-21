@@ -36,7 +36,7 @@
 
 ## 构建同类系统
 
-你可以用这份源码构建自己的同类 Windows 系统。先编译 Arke、Argus 和输入法适配，再按构建记录，把它们集成到有权使用的 Windows 镜像中。还需另备同版 Server 素材、v3 转制中间文件、应用包、工具链与依赖缓存。仅凭源码 ZIP 和一张原版 ISO，无法一键复刻相同的 SV08 成品。
+你可以用这份源码构建自己的同类 Windows 系统。先编译 Arke、Argus 和输入法适配，再按构建记录，把它们集成到有权使用的 Windows 镜像中。快试试吧，你也可以！
 
 **[下载源码 ZIP · 39.61 MB](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-Sources.zip)**　 · 　[Arke](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/BUILD-Arke.md)　 · 　[Argus](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/README.md)　 · 　[镜像构建记录](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/source/Image/BUILD.md)
 
