@@ -1,0 +1,52 @@
+name: Import the verified SV08 source snapshot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-sv08.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    if: github.repository == 'j0912hq7-a11y/Rewriting-Windows-11-in-Rust' && github.ref == 'refs/heads/main' && github.actor == 'j0912hq7-a11y'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Fetch the source asset from this repository
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git clone --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY.git" project
+          if test -e project/source; then
+            echo "The source directory already exists. Leaving it untouched."
+            exit 0
+          fi
+          asset="$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[].assets[] | select(.name == "S2C-29716.1001-SV08-Sources.zip")][0].id // empty')"
+          test -n "$asset"
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > sources.zip
+          echo '97446b76aebfdbb7322b5e6d089cc36ea54d612162e0ce964e8d68a9c0462606  sources.zip' | sha256sum --check
+      - name: Check every source file without running archive code
+        if: hashFiles('sources.zip') != ''
+        run: |
+          set -euo pipefail
+          mkdir project/source
+          unzip -q sources.zip -d project/source
+          cd project/source
+          sha256sum --quiet -c SHA256SUMS
+          test "$(find . -type f | wc -l)" -eq 4034
+          test -z "$(find . -type l -print -quit)"
+      - name: Preserve original bytes and publish the tree
+        if: hashFiles('sources.zip') != ''
+        working-directory: project
+        run: |
+          set -euo pipefail
+          printf 'source/** -text -filter -ident -working-tree-encoding\n' > .git/info/attributes
+          git add -f -- source
+          test "$(git ls-files source | wc -l)" -eq 4034
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Import 4,034 verified SV08 source and evidence files'
+          git push origin HEAD:main
