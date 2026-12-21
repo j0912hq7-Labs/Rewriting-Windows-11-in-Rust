@@ -1,0 +1,77 @@
+/* SV08 / Local diagnostics */
+header .lognav,.logshort{display:inline-flex;align-items:center;gap:8px;color:#ffa277;white-space:nowrap}
+header .lognav:hover,.logshort:hover,.to-summary a:hover{color:#ffc6a3}
+.logshort{display:none}
+@media(max-width:1120px){header nav{font-size:14px;gap:16px;margin-left:0}header .bar{gap:17px}}
+@media(max-width:990px){
+ header nav{display:none}
+ .meta .logshort{display:inline-flex;justify-content:center}
+ .meta a:last-child{margin-left:10px}
+}
+@media(max-width:720px){
+ .meta{justify-content:center;display:grid;grid-template-columns:auto auto;gap:14px 20px}
+ .meta span:nth-child(2){display:none}
+ .meta a,.meta a:last-child{width:auto;margin:0;text-align:center}
+ .meta span{font-size:12px}
+}
+@media(max-width:414px){.meta{gap:10px;font-size:12px}.meta .logshort{gap:4px}.meta .logshort svg{width:15px}}
+#getlogs{border-top:1px solid var(--line);padding:clamp(42px,5vw,80px) 0 40px;scroll-margin-top:0;overflow-wrap:anywhere}
+.record-head{position:relative;display:grid;grid-template-columns:48% 52%;align-items:center;padding-bottom:36px}
+.record-copy{z-index:1;position:relative}
+.record-copy small{display:flex;align-items:center;gap:13px;font:600 13px/1.5 var(--mono);color:#ff9b6a;letter-spacing:1.35px}
+.record-copy h2{font-size:clamp(36px,4.15vw,62px);line-height:1.12;letter-spacing:-.048em;text-wrap:balance;margin:20px 0}
+#getlogs p{margin:0;font-size:16px;line-height:1.72;color:#c1c3cb}
+#getlogs .record-copy p{font-size:17px;max-width:490px;text-wrap:pretty}
+.record-copy .actions{margin:24px 0 14px;gap:10px}
+.record-copy .actions a{min-height:48px;padding:12px 20px;font-size:15px}
+.record-copy .primary svg{margin-left:6px;flex:none}.record-copy .logfile{color:#a7a9b2;font:14px/1.5 var(--mono)}
+.trace-art{width:100%;min-width:0;position:relative}
+.trace-art img{display:block;width:100%;height:auto}
+.trace-art div{display:flex;justify-content:center;gap:18px;color:#c7c6cf;font:14px/1.4 var(--mono);align-items:center}
+.trace-art div span+span:before{content:"";display:inline-block;width:3px;height:3px;border-radius:50%;background:#bd7c59;vertical-align:middle;margin-right:18px}
+.privacy-log{padding:21px 25px;display:flex;align-items:flex-start;gap:16px;background:linear-gradient(110deg,#2c201c,#1c1919);border:1px solid #5c3b2d;border-radius:18px}
+.privacy-log svg{flex:none;width:22px;height:22px;margin-top:3px;color:#ffa274}
+.privacy-log strong{color:#ffb088;font-size:17px}
+#getlogs .privacy-log p{font-size:15px;color:#ecd6c8;padding-top:3px;text-wrap:balance}
+#getlogs code{font: .94em/1.5 var(--mono);overflow-wrap:anywhere;color:inherit}
+.diagnosis{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4%;margin:38px 0}
+.diagnosis span{font:500 15px/1 var(--mono);color:#ff915e}
+.diagnosis h3{font-size:21px;letter-spacing:-.025em;line-height:1.35;margin:9px 0 12px}
+.diagnosis kbd{padding:2px 6px;background:#27282d;color:#f9f6f4;font:14px/1.45 var(--mono);border:1px solid #474850;border-bottom-width:2px;border-radius:5px}
+.diagnosis li:nth-child(2) code{color:#9ae3b8!important}
+.log-detail{border-block:1px solid var(--line)}
+.log-detail summary{font-size:16px;font-weight:550;cursor:pointer;color:#ff9e71;padding:18px 0}
+.log-detail summary:hover{color:#ffc2a6}
+#getlogs .log-detail p{margin-bottom:14px;max-width:94ch}
+.log-sha{padding:18px 22px;background:#1a1b20;border-radius:15px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;margin:18px 0 24px}
+.log-sha span{color:var(--soft);font:13px/1.4 var(--mono)}
+.log-sha #logsum{user-select:all;line-height:1.65;color:#f6f6f7;font-size:14px}
+.log-sha button{grid-column:2;grid-row:1/3;align-self:center;background:#2b2d33;border:1px solid #4b4d54;color:white;padding:9px 13px;border-radius:11px;font-size:14px}
+.log-sha button:hover{border-color:var(--heat)}
+.to-summary{font-size:15px;margin-top:23px;color:var(--soft)}.to-summary a{display:inline-block;margin-left:5px;color:#ff9e71}
+#report{scroll-margin-top:0;padding-top:46px}
+#report .actions a.primary{color:#f0f1f5;border-color:#64646a;background:transparent}
+#report .actions a.primary:hover{color:#ffb790;border-color:var(--heat)}
+@media(max-width:860px){
+ .record-head{grid-template-columns:55% 45%}
+ .trace-art div{font-size:12px;gap:8px}.trace-art div span+span:before{margin-right:8px}
+ .diagnosis{grid-template-columns:1fr;gap:24px;margin:30px 0}
+ .diagnosis li{position:relative;padding-left:38px}.diagnosis span{position:absolute;left:0;top:6px}
+ .diagnosis h3{margin:0 0 7px;font-size:20px}
+}
+@media(max-width:700px){
+ .record-head{display:flex;flex-direction:column;align-items:stretch;padding-bottom:24px}
+ .record-copy small{font-size:11px;letter-spacing:.8px;gap:9px}
+ #getlogs .record-copy p{font-size:16px}
+ .record-copy .actions{gap:7px;margin:21px 0 12px}.record-copy .actions a{font-size:14px;padding:10px 13px}
+ .record-copy .actions .text-link{padding-inline:6px}
+ .record-copy .logfile{font-size:13px}
+ .trace-art{margin:10px auto 2px;max-width:420px}
+ .trace-art img{margin:0 auto 4px;width:100%;height:auto;max-width:385px}
+ .trace-art div{font-size:12px}
+ .privacy-log{padding:16px;gap:9px}.privacy-log svg{width:17px;height:17px;margin-top:6px}
+ .privacy-log strong{font-size:16px}
+ .log-sha{display:flex;flex-direction:column;padding:15px}.log-sha button{align-self:flex-start}
+ .to-summary a{margin:0}
+}
+@media(max-width:375px){.record-copy .actions{gap:5px}.record-copy .actions a{font-size:13px;min-height:44px;padding-inline:11px}.record-copy .actions .text-link span{display:none}}
