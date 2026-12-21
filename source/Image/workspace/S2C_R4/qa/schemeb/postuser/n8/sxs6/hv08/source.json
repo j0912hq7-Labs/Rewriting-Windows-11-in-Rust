@@ -1,0 +1,19 @@
+{
+  "cmd": "0a5580fc8720a5671f5e147eb78aa27156a3736710afbb44b9bf339f139da1aa",
+  "identity": "S2C-HV8-REF-29716-1",
+  "iso": "D:\\_s2c_r4_n8\\sxs6\\hv08ref\\input.iso",
+  "iso_sha256": "27f3d04165380b81087b3e31e399eeece937b385713303805b6c8816432f3930",
+  "marker": "cc9b9f22540adf45c1db77fb580a927e489de3d5f6f28a00173cb49bd3006857",
+  "metadata": "727997abc040089f94fad92cf198da1c4c91c36465d6389eec2762272558f3c7",
+  "origin": "E:\\s2c\\29716s\\29716.1001.261118-1651.RS_FLIGHT_SERVERDATACENTER_OEMRET_X64FRE_ZH-CN\\sources\\install.wim",
+  "program": "a81cd8f0ed82823275060cb10cdb2269e4661050efb2f590186ef28064307bfa",
+  "sha256": "d9e6278d649cb3371236360ea112ae00db2fed58a554aecf80688cbd1a8cfefa",
+  "size": 5138636800,
+  "source": {
+    "dev": 1578668037,
+    "ino": 551152534976,
+    "mtime": 1796777282000000000,
+    "size": 5137995521
+  },
+  "utc": "2026-12-21T09:05:26.616339+00:00"
+}

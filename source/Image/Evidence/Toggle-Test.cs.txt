@@ -1,0 +1,117 @@
+// One compiled, single-purpose trial program. No dynamic input, no scripts or policy changes.
+using System;
+using System.Linq;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using Microsoft.Win32;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Management;
+
+
+using System.Threading;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
+using System.ServiceProcess;
+using Doc=System.Collections.Generic.Dictionary<string,object>;
+class Probe {
+ const string root=@"C:\S2C-HCS-QA\",system=@"C:\Windows\System32\",dir=root+@"proof\",heart=root+"heart.vhdx",iso=root+"child.iso";
+ const string token="@@TOKEN@@", vmname="S2C-HV8-@@SHORT@@", wim="@@WIM@@", seed="@@HEART@@";
+ static readonly string[] phases={"enable","restore","final"};
+ static readonly string[] f={"Microsoft-Hyper-V","Microsoft-Hyper-V-Offline","Microsoft-Hyper-V-Online","RSAT-Hyper-V-Tools-Feature","Microsoft-Hyper-V-Management-PowerShell","Microsoft-Hyper-V-Management-Clients"};
+ static readonly string[] p={"ServerManager-Core-RSAT","ServerManager-Core-RSAT-Role-Tools"};
+ static readonly JavaScriptSerializer ser=new JavaScriptSerializer();
+ static readonly Doc r=new Doc();
+ static readonly List<Doc> ops=new List<Doc>();
+ static readonly Encoding enc=new UTF8Encoding(false);
+ static string phase,path,boot;
+ static void Need(bool ok,string reason){if(!ok)throw new InvalidOperationException(reason);}
+ static string Now(){return DateTime.UtcNow.ToString("o");}
+ static void Save(){ File.WriteAllText(path,ser.Serialize(r),enc); }
+ static string Sha(string file){using(var a=SHA256.Create())using(var m=File.OpenRead(file)){return BitConverter.ToString(a.ComputeHash(m)).Replace("-","").ToLowerInvariant();}}
+ static bool Same(string a,string b){return String.Equals(a,b,StringComparison.OrdinalIgnoreCase);}
+ static object Value(string key,string name){return Registry.GetValue("HKEY_LOCAL_MACHINE\\"+key,name,null);}
+ static ManagementObject[] Wmi(string q,string ns=@"root\cimv2"){
+  using(var x=new ManagementObjectSearcher(ns,q)){x.Options.Timeout=TimeSpan.FromSeconds(20);return x.Get().Cast<ManagementObject>().ToArray();}
+ }
+ static Doc Prior(string step){
+  var j=ser.Deserialize<Doc>(File.ReadAllText(dir+step+".json"));
+  Need((bool)j["ok"] && (string)j["source"]==wim && (string)j["phase"]==step && (string)j["token"]==token && (string)j["boot"]!=boot,"phase continuity");
+  return j;
+ }
+ static bool SafeLocal(string file){return (File.GetAttributes(file)&FileAttributes.ReparsePoint)==0;}
+ static string Dism(string args,string name, bool change){
+  var ps=new ProcessStartInfo(system+"dism.exe","/English /Online "+args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.GetEncoding(936)};
+  using(var d=Process.Start(ps)){
+   string text=d.StandardOutput.ReadToEnd();d.WaitForExit();int rc=d.ExitCode;
+   string log=dir+phase+"-"+name+".txt";
+   File.WriteAllText(log,text,enc);
+   if(change){ops.Add(new Doc{{"step",name},{"code",rc},{"args",args},{"record",Sha(log)}});Save();}
+   Need(rc==0 || (change&&rc==3010),"DISM "+name+" rc="+rc);
+   return text;
+  }
+ }
+ static Doc ReadStates(string key){
+  var t=new Doc();
+  foreach(Match m in Regex.Matches(Dism("/Get-Features /Format:Table",key,false),@"(?m)^([a-zA-Z0-9._-]+) +\| *(Enabled|Disabled|Disabled with Payload Removed|Enable Pending|Disable Pending) *\r?$"))
+    t.Add(m.Groups[1].Value,m.Groups[2].Value);
+  Need(t.Count==@@COUNT@@,"unexpected full feature count "+t.Count);
+  return t;
+ }
+ static void Feature(string name,bool on,IEnumerable<string> xs){
+  var names=xs.ToArray();if(names.Length==0)return;
+  Need(names.All(n=>f.Contains(n)||p.Contains(n)),"scope");
+  string args=(on?"/Enable-Feature /All":"/Disable-Feature")+" "+String.Join(" ",names.Select(n=>"/FeatureName:"+n).ToArray())+(on?" /LimitAccess":"")+" /NoRestart";
+  Dism(args,name,true);
+ }
+ static string[] Diff(Doc b,Doc t){Need(t.Count==b.Count&&b.Keys.All(x=>t.ContainsKey(x)),"table changed");return t.Keys.Where(x=>(string)t[x]!=(string)b[x]).ToArray();}
+ static bool Running(string name){try{using(var h=new ServiceController(name))return h.Status==ServiceControllerStatus.Running;}catch{return false;}}
+ static void MainBody(){
+  r["storage"]=Convert.ToInt32(Value(@"SYSTEM\CurrentControlSet\Services\storqosflt","Start"));
+  r["services"]=new Doc{{"vmms",Running("vmms")},{"vmcompute",Running("vmcompute")}};
+  var cpu=Wmi("SELECT VirtualizationFirmwareEnabled,VMMonitorModeExtensions,SecondLevelAddressTranslationExtensions FROM Win32_Processor").First();
+  r["cpu"]=new Doc{{"virtualization",cpu["VirtualizationFirmwareEnabled"]},{"vmMonitor",cpu["VMMonitorModeExtensions"]},{"slat",cpu["SecondLevelAddressTranslationExtensions"]}};
+  var tools=new Doc();foreach(string n in new[]{"vmms.exe","vmconnect.exe","virtmgmt.msc"})tools[n]=File.Exists(system+n);r["tools"]=tools;
+  var table=ReadStates("full");r["table"]=table;Save();
+  if(phase=="enable"){
+   Need(f.All(n=>(string)table[n]=="Disabled")&&p.All(n=>new[]{"Disabled","Enabled"}.Contains((string)table[n]))&&Sha(heart)==seed,"baseline");
+
+   Feature("role-on",true,f.Take(3));Feature("tools-on",true,f.Skip(3));r["pending"]=ReadStates("pending");return;
+  }
+  var baseStates=(Doc)Prior("enable")["table"];var changed=Diff(baseStates,table);r["changed"]=changed;Save();
+  if(phase=="final"){Prior("restore");Need(changed.Length==0,"not restored");r["restored"]=true;return;}
+  Need(!changed.Except(f.Concat(p)).Any()&&f.Concat(p).All(n=>(string)table[n]=="Enabled"),"role not ready");
+  Need(phase=="restore","restore phase");
+  for(int i=0;i<60&&!Running("vmms");i++)Thread.Sleep(1000);
+  r["vmmsLive"]=Running("vmms");r["vmcomputeLive"]=Running("vmcompute");Save();
+  try{r["api"]=Wmi("SELECT * FROM Msvm_VirtualSystemManagementService",@"root\virtualization\v2").Length==1;}
+  catch(Exception e){r["apiError"]=e.Message;}
+  Feature("tools-off",false,f.Skip(3).Reverse());Feature("role-off",false,f.Take(3).Reverse());
+  Feature("parents-off",false,p.Reverse().Where(x=>(string)baseStates[x]=="Disabled"));
+  r["pending"]=ReadStates("pending");
+ }
+ [STAThread] public static int Main(string[] argv){
+  try{
+   Need(argv.Length==2&&argv[1]==token&&phases.Contains(argv[0])&&Same(Process.GetCurrentProcess().MainModule.FileName,root+"probe.exe")&&Environment.Is64BitProcess&&Same(Environment.SystemDirectory,@"C:\Windows\System32"),"target");
+   phase=argv[0];path=dir+phase+".json";
+   Need(!File.Exists(path)&&SafeLocal(root)&&SafeLocal(dir)&&SafeLocal(heart)&&SafeLocal(iso)&&Sha(iso)=="@@CHILD@@","media");
+   const string os=@"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+   string sku=Convert.ToString(Value(os,"EditionID")),build=Convert.ToString(Value(os,"BuildLabEx"));
+   Need(sku=="@@EDITION@@"&&build.StartsWith("29716.1001.")&&Convert.ToInt32(Value(os,"UBR"))==1001,"target build");
+   var box=Wmi("SELECT Manufacturer,Model,TotalPhysicalMemory,NumberOfLogicalProcessors FROM Win32_ComputerSystem").Single();
+   long mem=Convert.ToInt64(box["TotalPhysicalMemory"]);
+   Need((string)box["Manufacturer"]=="Microsoft Corporation"&&(string)box["Model"]=="Virtual Machine"&&mem>=(4L<<30)&&mem<=(6L<<30)&&Convert.ToInt32(box["NumberOfLogicalProcessors"])==2,"isolated machine");
+   Need(!Wmi("SELECT PhysicalAdapter FROM Win32_NetworkAdapter WHERE PhysicalAdapter=TRUE").Any()&&new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),"administrator and network guard");
+   boot=Convert.ToString(Wmi("SELECT LastBootUpTime FROM Win32_OperatingSystem").Single()["LastBootUpTime"]);
+   r["trial"]="toggle-only"; r["admin"]=true;r["phase"]=phase;r["source"]=wim;r["build"]=build;r["token"]=token;r["sku"]=sku;r["utc"]=Now();r["boot"]=boot;r["ok"]=false;r["dism"]=ops;r["nestedISO"]="@@CHILD@@";Save();
+  }catch(Exception e){Console.WriteLine(e.GetType()+" "+e.Message);return 2;}
+  try{MainBody();r["ok"]=true;}
+  catch(Exception e){r["failure"]=new Doc{{"message",e.Message},{"id",e.GetType().FullName},{"code",e.HResult},{"detail",e.InnerException==null?"":e.InnerException.Message}};}
+  r["end"]=Now();Save();return (bool)r["ok"]?0:1;
+ }
+}

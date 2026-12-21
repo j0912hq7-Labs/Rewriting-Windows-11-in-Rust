@@ -1,0 +1,44 @@
+{
+  "cmd": [
+    "C:\\Users\\Administrator\\.rustup\\toolchains\\stable-x86_64-pc-windows-gnu\\bin\\cargo.exe",
+    "test",
+    "--release",
+    "-p",
+    "arke-app",
+    "--lib",
+    "--locked",
+    "--offline",
+    "--",
+    "--test-threads=1",
+    "s2c_shell::"
+  ],
+  "environment": {
+    "ARKE_CHANNEL": "stable",
+    "ARKE_COMMIT": "f1b6b174ac12",
+    "ARKE_RELEASES_REPO": "",
+    "CARGO_BUILD_JOBS": "6",
+    "CARGO_CACHE_AUTO_CLEAN_FREQUENCY": "never",
+    "CARGO_ENCODED_RUSTFLAGS": "-C\u001flinker-flavor=ld.lld\u001f-C\u001flink-self-contained=yes\u001f-Lnative=C:\\_s2c_clean_work\\R4\\nn8a\\imm",
+    "CARGO_HOME": "C:\\_s2c_clean_work\\R4\\nn8a\\home",
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "C:\\_s2c_clean_work\\R4\\nn8a\\target",
+    "S2C_WINDOWS_BUILD": "29716"
+  },
+  "finish": "2026-12-21T09:41:26.118106+00:00",
+  "log": "C:\\_s2c_clean_work\\R4\\nn8a\\logs\\test-1797845438399176800.log",
+  "logsha": "a0439510289d562723cf4d9d7d243c1089f7b84481f31d5ccb97607180e38efc",
+  "mode": "test",
+  "peak": 7141842944,
+  "rc": 0,
+  "results": [
+    [
+      "390",
+      "0",
+      "14"
+    ]
+  ],
+  "script": "db97f6b93104d7b8436a5a7839bd755a4e7479e96bf62c0f9913957d0f24e9c0",
+  "source": "f1b6b174ac12ffbbf69d0030ffc80037c0174b2005f6229bfb08e51b89211fab",
+  "start": "2026-12-21T09:30:38.399176+00:00"
+}

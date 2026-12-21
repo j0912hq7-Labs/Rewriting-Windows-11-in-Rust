@@ -1,0 +1,22 @@
+{
+  "basis": "bb366cf2b78f0b34b1171a8c62cb6b8eda39cfa7efcc94233d8a4f9d4a6d2362",
+  "cmd": "c4a14e78f517b65f04d080803c0fa06c22213df65a299e6a55c92138a9a31818",
+  "edition": "IoTEnterprise",
+  "identity": "S2C-HV8-FRESH-29716-1",
+  "iso": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\hv08\\fresh\\input.iso",
+  "iso_sha256": "fcc3877d8e9cbe190697755c7484c60f599e19599a2178a93427714b5d0f58da",
+  "marker": "1c29ad82252af0abfa715ad2eb5e815501aa4788de5862c02f6aec56411c2885",
+  "metadata": "b4858371075cbdd24d718119550469921a9fc53cdeac83e56e5d2d8c782cae40",
+  "origin": "D:\\_s2c_r4_n8\\sxs6\\hv08profile\\fresh\\ref\\QA.WIM",
+  "program": "a8f49804830148c90ff6e37cb7ac52a525e5416a8540a4bae76020527d54ba12",
+  "sha256": "7ecaa904dfed1aece61bf9f0311292a38b50895d68b95042c128aeafadbdbf3b",
+  "size": 5412190208,
+  "source": {
+    "dev": 4091855131,
+    "ino": 1168775839744,
+    "mtime": 1797848012000000000,
+    "size": 5411547698
+  },
+  "trial": true,
+  "utc": "2026-12-21T10:14:23.710102+00:00"
+}

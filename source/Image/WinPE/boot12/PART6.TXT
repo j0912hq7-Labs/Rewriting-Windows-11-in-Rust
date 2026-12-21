@@ -1,0 +1,5 @@
+select disk 0
+create partition primary align=1024
+format fs=ntfs quick label=S2CF6LAB
+assign letter=R
+exit

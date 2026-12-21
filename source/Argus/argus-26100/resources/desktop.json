@@ -1,0 +1,15 @@
+{
+  "onboardingVersion": 0,
+  "onboardingSteps": [
+    "welcome",
+    "display",
+    "background",
+    "components",
+    "update",
+    "administrator",
+    "privilege",
+    "sensors",
+    "taskManager",
+    "tips"
+  ]
+}

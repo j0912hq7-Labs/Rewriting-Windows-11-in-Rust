@@ -1,0 +1,275 @@
+// One compiled, single-purpose trial program. No dynamic input, no scripts or policy changes.
+using System;
+using System.Linq;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using Microsoft.Win32;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Management;
+using System.Management.Automation;
+using System.Windows.Automation;
+using System.Threading;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
+using System.ServiceProcess;
+using Doc=System.Collections.Generic.Dictionary<string,object>;
+class Probe {
+ const string root=@"C:\S2C-HCS-QA\",system=@"C:\Windows\System32\",dir=root+@"proof\",heart=root+"heart.vhdx",iso=root+"child.iso";
+ const string token="@@TOKEN@@", vmname="S2C-HV8-@@SHORT@@", wim="@@WIM@@", seed="@@HEART@@";
+ static readonly string[] phases={"enable","one","two","restore","final"};
+ static readonly string[] f={"Microsoft-Hyper-V","Microsoft-Hyper-V-Offline","Microsoft-Hyper-V-Online","RSAT-Hyper-V-Tools-Feature","Microsoft-Hyper-V-Management-PowerShell","Microsoft-Hyper-V-Management-Clients"};
+ static readonly string[] p={"ServerManager-Core-RSAT","ServerManager-Core-RSAT-Role-Tools"};
+ static readonly JavaScriptSerializer ser=new JavaScriptSerializer();
+ static readonly Doc r=new Doc();
+ static readonly List<Doc> ops=new List<Doc>();
+ static readonly Encoding enc=new UTF8Encoding(false);
+ static string phase,path,boot;
+ static void Need(bool ok,string reason){if(!ok)throw new InvalidOperationException(reason);}
+ static string Now(){return DateTime.UtcNow.ToString("o");}
+ static void Save(){ File.WriteAllText(path,ser.Serialize(r),enc); }
+ static string Sha(string file){using(var a=SHA256.Create())using(var m=File.OpenRead(file)){return BitConverter.ToString(a.ComputeHash(m)).Replace("-","").ToLowerInvariant();}}
+ static bool Same(string a,string b){return String.Equals(a,b,StringComparison.OrdinalIgnoreCase);}
+ static object Value(string key,string name){return Registry.GetValue("HKEY_LOCAL_MACHINE\\"+key,name,null);}
+ static ManagementObject[] Wmi(string q,string ns=@"root\cimv2"){
+  using(var x=new ManagementObjectSearcher(ns,q)){x.Options.Timeout=TimeSpan.FromSeconds(20);return x.Get().Cast<ManagementObject>().ToArray();}
+ }
+ static Doc Prior(string step){
+  var j=ser.Deserialize<Doc>(File.ReadAllText(dir+step+".json"));
+  Need((bool)j["ok"] && (string)j["source"]==wim && (string)j["phase"]==step && (string)j["token"]==token && (string)j["boot"]!=boot,"phase continuity");
+  return j;
+ }
+ static bool SafeLocal(string file){return (File.GetAttributes(file)&FileAttributes.ReparsePoint)==0;}
+ static string Dism(string args,string name, bool change){
+  var ps=new ProcessStartInfo(system+"dism.exe","/English /Online "+args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.GetEncoding(936)};
+  using(var d=Process.Start(ps)){
+   string text=d.StandardOutput.ReadToEnd();d.WaitForExit();int rc=d.ExitCode;
+   string log=dir+phase+"-"+name+".txt";
+   File.WriteAllText(log,text,enc);
+   if(change){ops.Add(new Doc{{"step",name},{"code",rc},{"args",args},{"record",Sha(log)}});Save();}
+   Need(rc==0 || (change&&rc==3010),"DISM "+name+" rc="+rc);
+   return text;
+  }
+ }
+ static Doc ReadStates(string key){
+  var t=new Doc();
+  foreach(Match m in Regex.Matches(Dism("/Get-Features /Format:Table",key,false),@"(?m)^([a-zA-Z0-9._-]+) +\| *(Enabled|Disabled|Disabled with Payload Removed|Enable Pending|Disable Pending) *\r?$"))
+    t.Add(m.Groups[1].Value,m.Groups[2].Value);
+  Need(t.Count==@@COUNT@@,"unexpected full feature count "+t.Count);
+  return t;
+ }
+ static void Feature(string name,bool on,IEnumerable<string> xs){
+  var names=xs.ToArray();if(names.Length==0)return;
+  Need(names.All(n=>f.Contains(n)||p.Contains(n)),"scope");
+  string args=(on?"/Enable-Feature /All":"/Disable-Feature")+" "+String.Join(" ",names.Select(n=>"/FeatureName:"+n).ToArray())+(on?" /LimitAccess":"")+" /NoRestart";
+  Dism(args,name,true);
+ }
+ static string[] Diff(Doc b,Doc t){Need(t.Count==b.Count&&b.Keys.All(x=>t.ContainsKey(x)),"table changed");return t.Keys.Where(x=>(string)t[x]!=(string)b[x]).ToArray();}
+ [DllImport("user32.dll")]static extern bool PrintWindow(IntPtr w,IntPtr dc,uint options);
+ [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr window,out uint owner);
+ [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr w,[Out] int[] r);
+ static IntPtr Confirm(Process s,string exe){
+   s.Refresh();var h=s.MainWindowHandle;uint id;GetWindowThreadProcessId(h,out id);
+   Need(h!=IntPtr.Zero&&id==s.Id&&Same(s.MainModule.FileName,system+exe)&&s.Responding,"window identity");return h;
+ }
+ static Doc Frame(Process s,string exe,string filename){
+   IntPtr h=Confirm(s,exe);var xy=new int[4];Need(GetWindowRect(h,xy),"window bounds");
+   int w=xy[2]-xy[0],z=xy[3]-xy[1];Need(w>=160&&w<=3600&&z>=140&&z<=2300,"frame limits");
+   var colors=new HashSet<int>();
+   using(var b=new Bitmap(w,z)){
+    using(var g=Graphics.FromImage(b)){IntPtr dc=g.GetHdc();try{Need(PrintWindow(h,dc,2),"frame capture");}finally{g.ReleaseHdc(dc);}}
+    for(int i=5;i<w;i+=9)for(int j=7;j<z;j+=9)colors.Add(b.GetPixel(i,j).ToArgb());
+    using(var stream=new FileStream(dir+filename,FileMode.CreateNew))b.Save(stream,ImageFormat.Png);
+   }
+   return new Doc{{"width",w},{"height",z},{"colors",colors.Count},{"sha256",Sha(dir+filename)}};
+ }
+ static void WaitWindow(Process s,string exe){
+  s.WaitForInputIdle(30000);
+  for(int i=0;i<30;i++){s.Refresh();if(s.HasExited)break;if(s.MainWindowHandle!=IntPtr.Zero&&s.Responding)break;Thread.Sleep(1000);}
+  Confirm(s,exe);
+ }
+ static bool Close(Process s,string exe,Doc meta){
+  if(s==null)return false;
+  try{
+   if(!s.HasExited){Confirm(s,exe);meta["closeRequested"]=s.CloseMainWindow();}
+   return s.WaitForExit(18000);
+  }catch(Exception e){meta["closeError"]=e.Message;return false;}finally{s.Dispose();}
+ }
+ static void Optional(Doc table){
+   const string exe="OptionalFeatures.exe";Process s=null;
+   var frames=new Doc();
+   var v=new Doc{{"frames",frames},{"closed",false},{"toggleAttempt",false},{"selected",false},{"cancelled",false}};
+   r["optional"]=v;Save();
+   try{
+    Need(Process.GetProcessesByName("OptionalFeatures").Length==0,"already running");
+    v["binary"]=Sha(system+exe);
+    s=Process.Start(new ProcessStartInfo(system+exe){UseShellExecute=false});v["pid"]=s.Id;
+    WaitWindow(s,exe);var h=Confirm(s,exe);v["title"]=s.MainWindowTitle;v["mainHandle"]=h.ToInt64();Save();
+    var window=AutomationElement.FromHandle(h);Need(window.Current.ProcessId==s.Id,"UI owner");
+    var filter=new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.TreeItem);
+    AutomationElement[] items=null,found=null;
+    for(int i=0;i<24;i++){
+     Thread.Sleep(1000);
+     items=window.FindAll(TreeScope.Descendants,filter).Cast<AutomationElement>().ToArray();
+     found=items.Where(x=>x.Current.ProcessId==s.Id && x.Current.Name.Trim()=="Hyper-V").ToArray();
+     if(items.Length>5&&found.Length>0)break;
+    }
+    v["treeItems"]=items.Length;v["matches"]=found.Length;
+    v["related"]=items.Where(x=>x.Current.Name.Contains("Hyper-V")).Select(x=>new {name=x.Current.Name,enabled=x.Current.IsEnabled,offscreen=x.Current.IsOffscreen}).ToArray();
+    Need(found.Length==1,"unique role required");var node=found[0];object a;
+    if(node.TryGetCurrentPattern(ScrollItemPattern.Pattern,out a))((ScrollItemPattern)a).ScrollIntoView();
+    Thread.Sleep(750);v["enabled"]=node.Current.IsEnabled;v["visible"]=!node.Current.IsOffscreen;
+    Doc first=Frame(s,exe,"optional-before.png");frames.Add("before",first);Save();
+    Need(node.TryGetCurrentPattern(TogglePattern.Pattern,out a),"no TogglePattern");var toggle=(TogglePattern)a;
+    v["before"]=toggle.Current.ToggleState.ToString();
+    Need((int)first["colors"]>=8 && node.Current.IsEnabled&&!node.Current.IsOffscreen&&node.Current.ProcessId==s.Id&&node.Current.Name.Trim()=="Hyper-V"&&toggle.Current.ToggleState==ToggleState.Off&&Confirm(s,exe)==h,"not safely selectable");
+    v["toggleAttempt"]=true;toggle.Toggle();Thread.Sleep(1000);
+    v["after"]=toggle.Current.ToggleState.ToString();v["selected"]=toggle.Current.ToggleState==ToggleState.On;
+    frames.Add("after",Frame(s,exe,"optional-after.png"));Save();
+   }catch(Exception e){
+    v["error"]=e.Message;
+    if(s!=null&&frames.Count==0)try{Thread.Sleep(2000);frames.Add("list",Frame(s,exe,"optional-list.png"));}catch(Exception x){v["snapshotError"]=x.Message;}
+   }finally{v["closed"]=Close(s,exe,v);Save();}
+   Need(!(bool)v["toggleAttempt"]||(bool)v["closed"],"window still open");
+   var t=ReadStates("cancel");var deltas=Diff(table,t);
+   v["table"]=t;v["deltas"]=deltas;v["identical"]=deltas.Length==0;v["cancelled"]=(bool)v["closed"]&&v.ContainsKey("closeRequested")&&(bool)v["closeRequested"]&&!deltas.Any();Save();
+   Need(deltas.Length==0,"initial feature state changed");
+ }
+ static readonly string[] allowed={"Get-VM","Get-VMFirmware","Get-VMHardDiskDrive","Get-VMDvdDrive","Get-VMNetworkAdapter","New-VM","Set-VM","Add-VMHardDiskDrive","Add-VMDvdDrive","Set-VMFirmware","Start-VM","Remove-VM","Import-Module"};
+ static PSObject[] Command(string cmd,params object[] args){
+   Need(allowed.Contains(cmd)&&args.Length%2==0,"known cmdlet only");
+   using(var engine=PowerShell.Create()){
+    engine.AddCommand(cmd);
+    for(int i=0;i<args.Length;i+=2)engine.AddParameter((string)args[i],args[i+1]);
+    engine.AddParameter("ErrorAction",ActionPreference.Stop);
+    var values=engine.Invoke();
+    if(engine.HadErrors)throw new InvalidOperationException(engine.Streams.Error[0].Exception.Message);
+    return values.ToArray();
+   }
+ }
+ static object Prop(PSObject o,string name){Need(o.Properties[name]!=null,"missing property "+name);return o.Properties[name].Value;}
+ static string Text(PSObject o,string name){return Convert.ToString(Prop(o,name));}
+ static bool Running(string name){try{using(var h=new ServiceController(name))return h.Status==ServiceControllerStatus.Running;}catch{return false;}}
+ static void Provider(){
+  Exception error=null;
+  foreach(var ms in new int[]{0,1000,2000,4000,8000,16000,20000,20000}){
+   Thread.Sleep(ms);
+   try{
+    Need(Running("vmms")&&Running("vmcompute"),"service not ready");
+    var m=Wmi("SELECT * FROM Msvm_VirtualSystemManagementService",@"root\virtualization\v2");
+    r["wmi"]=m.Length==1;Need(m.Length==1,"WMI provider not ready");
+    Command("Get-VM");
+    r["localModuleApi"]=true;Save();return;
+   }catch(Exception ex){error=ex;r["providerWait"]=ex.Message;Save();}
+  }
+  throw new InvalidOperationException("provider: "+error.Message);
+ }
+ static void Manager(PSObject vm){
+  const string exe="mmc.exe",msc=system+"virtmgmt.msc";Process s=null;
+  var m=new Doc{{"vmms",Running("vmms")},{"compute",Running("vmcompute")},{"storageFilter",r["storage"]},{"wmi",r["wmi"]},{"ok",false},{"snapshot",false},{"window",false},{"closed",false}};
+  r["manager"]=m;
+  try{
+   var id=Prop(vm,"Id");m["api"]=Text(Command("Get-VM","Id",id).Single(),"Id")==id.ToString();
+   m["generation"]=Convert.ToInt32(Prop(vm,"Generation"));m["mmcHash"]=Sha(system+exe);m["snapinHash"]=Sha(msc);Save();
+   s=Process.Start(new ProcessStartInfo(system+exe,msc){UseShellExecute=false});m["pid"]=s.Id;
+   WaitWindow(s,exe);
+   for(int i=0;i<24&&!s.MainWindowTitle.Contains("Hyper-V");i++){Thread.Sleep(1000);s.Refresh();}
+   Thread.Sleep(3000);
+   var h=Confirm(s,exe);
+   var line=Convert.ToString(Wmi("SELECT CommandLine FROM Win32_Process WHERE ProcessId="+s.Id).Single()["CommandLine"]);
+   m["processPath"]=Same(s.MainModule.FileName,system+exe);m["argMatches"]=line.TrimEnd(' ','"').EndsWith(msc,StringComparison.OrdinalIgnoreCase);
+   m["titleMatches"]=s.MainWindowTitle.Contains("Hyper-V");m["title"]=s.MainWindowTitle;m["responding"]=s.Responding;m["mainHandle"]=h.ToInt64();
+   m["window"]=(bool)m["processPath"]&&(bool)m["argMatches"]&&(bool)m["titleMatches"]&&s.Responding;Save();
+   try{
+    var e=AutomationElement.FromHandle(h);
+    m["class"]=e.Current.ClassName;m["enabled"]=e.Current.IsEnabled;m["ownWindow"]=e.Current.ProcessId==s.Id;m["visible"]=!e.Current.IsOffscreen;
+   }catch(Exception x){m["automationError"]=x.Message;}
+   var image=Frame(s,exe,"manager.png");m["frame"]=image["sha256"];m["image"]=image;m["snapshot"]=true;
+  }catch(Exception x){m["error"]=x.Message;}
+  finally{
+   m["closed"]=Close(s,exe,m);
+   m["ok"]=(bool)m["vmms"]&&(bool)m["compute"]&&(bool)m["wmi"]&&m.ContainsKey("api")&&(bool)m["api"]&&(bool)m["window"]&&(bool)m["closed"]&&Convert.ToInt32(r["storage"])==2;
+   Save();
+  }
+ }
+ static void Child(){
+  var vms=Command("Get-VM");PSObject vm=null;string before=Sha(heart);r["diskBefore"]=before;
+  if(phase=="one"){
+   Need(!vms.Any()&&!Directory.Exists(root+"test")&&before==seed,"fresh inner VM");
+   vm=Command("New-VM","Name",vmname,"Generation",2,"NoVHD",true,"MemoryStartupBytes",1536L<<20,"Path",root+"test").Single();
+   Command("Set-VM","Name",vmname,"AutomaticStartAction","Nothing","AutomaticStopAction","TurnOff","AutomaticCheckpointsEnabled",false);
+   Command("Add-VMHardDiskDrive","VMName",vmname,"ControllerType","SCSI","ControllerNumber",0,"ControllerLocation",0,"Path",heart);
+   var dvd=Command("Add-VMDvdDrive","VMName",vmname,"ControllerNumber",0,"ControllerLocation",1,"Path",iso,"PassThru",true).Single();
+   Command("Set-VMFirmware","VMName",vmname,"FirstBootDevice",dvd.BaseObject);
+   vm=Command("Get-VM","Name",vmname).Single();
+  }else{
+   var previous=Prior(phase=="two"?"one":"two");
+   vm=vms.Single();Need(Text(vm,"Id")== (string)previous["vmId"] && (string)previous["diskAfter"]==before,"L2 continuity");
+  }
+  Need(Text(vm,"Name")==vmname&&Text(vm,"Generation")=="2"&&Text(vm,"State")=="Off"&&Convert.ToInt64(Prop(vm,"MemoryStartup"))==(1536L<<20),"VM identity");
+  var links=Command("Get-VMNetworkAdapter","VMName",vmname).Where(x=>!String.IsNullOrEmpty(Text(x,"SwitchName"))).Count();
+  Need(links==0&&Same(Text(Command("Get-VMHardDiskDrive","VMName",vmname).Single(),"Path"),heart)&&Same(Text(Command("Get-VMDvdDrive","VMName",vmname).Single(),"Path"),iso),"VM media");
+  r["vmId"]=Text(vm,"Id");r["generation"]=2;r["network"]=links;r["ram"]=1536L<<20;
+  r["secureBoot"]=Text(Command("Get-VMFirmware","VMName",vmname).Single(),"SecureBoot");
+  Need((string)r["secureBoot"]=="On","secure boot");Save();
+  if(phase=="restore"){
+   Command("Remove-VM","Name",vmname,"Confirm",false);Need(!Command("Get-VM").Any(),"VM remains");r["childRemoved"]=true;
+   Feature("tools-off",false,f.Skip(3).Reverse());Feature("role-off",false,f.Take(3).Reverse());
+   var initial=(Doc)Prior("enable")["table"];
+   Feature("parents-off",false,p.Reverse().Where(x=>(string)initial[x]=="Disabled"));
+   r["pending"]=ReadStates("pending");return;
+  }
+  if(phase=="one")Manager(vm);
+  Command("Start-VM","Name",vmname);
+  var watch=Stopwatch.StartNew();var samples=new List<Doc>();r["samples"]=samples;
+  do{
+   Thread.Sleep(1000);var current=Command("Get-VM","Id",Prop(vm,"Id")).Single();
+   string state=Text(current,"State");
+   samples.Add(new Doc{{"utc",Now()},{"state",state},{"seconds",watch.Elapsed.TotalSeconds}});Save();
+   if(state=="Off")break;
+  }while(watch.Elapsed.TotalSeconds<220);
+  Need(samples.Any(x=>(string)x["state"]=="Running")&&(string)samples.Last()["state"]=="Off","L2 not booted or shut down");
+  r["childStopped"]=true;r["diskAfter"]=Sha(heart);
+ }
+ static void MainBody(){
+  r["storage"]=Convert.ToInt32(Value(@"SYSTEM\CurrentControlSet\Services\storqosflt","Start"));
+  r["services"]=new Doc{{"vmms",Running("vmms")},{"vmcompute",Running("vmcompute")}};
+  var cpu=Wmi("SELECT VirtualizationFirmwareEnabled,VMMonitorModeExtensions,SecondLevelAddressTranslationExtensions FROM Win32_Processor").First();
+  r["cpu"]=new Doc{{"virtualization",cpu["VirtualizationFirmwareEnabled"]},{"vmMonitor",cpu["VMMonitorModeExtensions"]},{"slat",cpu["SecondLevelAddressTranslationExtensions"]}};
+  var tools=new Doc();foreach(string n in new[]{"vmms.exe","vmconnect.exe","virtmgmt.msc"})tools[n]=File.Exists(system+n);r["tools"]=tools;
+  var table=ReadStates("full");r["table"]=table;Save();
+  if(phase=="enable"){
+   Need(f.All(n=>(string)table[n]=="Disabled")&&p.All(n=>new[]{"Disabled","Enabled"}.Contains((string)table[n]))&&Sha(heart)==seed,"baseline");
+   Optional(table);
+   Feature("role-on",true,f.Take(3));Feature("tools-on",true,f.Skip(3));r["pending"]=ReadStates("pending");return;
+  }
+  var baseStates=(Doc)Prior("enable")["table"];var changed=Diff(baseStates,table);r["changed"]=changed;Save();
+  if(phase=="final"){Prior("restore");Need(changed.Length==0,"not restored");r["restored"]=true;return;}
+  Need(!changed.Except(f.Concat(p)).Any()&&f.Concat(p).All(n=>(string)table[n]=="Enabled")&&tools.Values.All(t=>(bool)t),"role not ready");
+  Provider();Child();
+ }
+ [STAThread] public static int Main(string[] argv){
+  try{
+   Need(argv.Length==2&&argv[1]==token&&phases.Contains(argv[0])&&Same(Process.GetCurrentProcess().MainModule.FileName,root+"probe.exe")&&Environment.Is64BitProcess&&Same(Environment.SystemDirectory,@"C:\Windows\System32"),"target");
+   phase=argv[0];path=dir+phase+".json";
+   Need(!File.Exists(path)&&SafeLocal(root)&&SafeLocal(dir)&&SafeLocal(heart)&&SafeLocal(iso)&&Sha(iso)=="@@CHILD@@","media");
+   const string os=@"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+   string sku=Convert.ToString(Value(os,"EditionID")),build=Convert.ToString(Value(os,"BuildLabEx"));
+   Need(sku=="@@EDITION@@"&&build.StartsWith("29716.1001.")&&Convert.ToInt32(Value(os,"UBR"))==1001,"target build");
+   var box=Wmi("SELECT Manufacturer,Model,TotalPhysicalMemory,NumberOfLogicalProcessors FROM Win32_ComputerSystem").Single();
+   long mem=Convert.ToInt64(box["TotalPhysicalMemory"]);
+   Need((string)box["Manufacturer"]=="Microsoft Corporation"&&(string)box["Model"]=="Virtual Machine"&&mem>=(4L<<30)&&mem<=(6L<<30)&&Convert.ToInt32(box["NumberOfLogicalProcessors"])==2,"isolated machine");
+   Need(!Wmi("SELECT PhysicalAdapter FROM Win32_NetworkAdapter WHERE PhysicalAdapter=TRUE").Any()&&new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),"administrator and network guard");
+   boot=Convert.ToString(Wmi("SELECT LastBootUpTime FROM Win32_OperatingSystem").Single()["LastBootUpTime"]);
+   r["admin"]=true;r["phase"]=phase;r["source"]=wim;r["build"]=build;r["token"]=token;r["sku"]=sku;r["utc"]=Now();r["boot"]=boot;r["ok"]=false;r["dism"]=ops;r["nestedISO"]="@@CHILD@@";Save();
+  }catch(Exception e){Console.WriteLine(e.GetType()+" "+e.Message);return 2;}
+  try{MainBody();r["ok"]=true;}
+  catch(Exception e){r["failure"]=new Doc{{"message",e.Message},{"id",e.GetType().FullName},{"code",e.HResult},{"detail",e.InnerException==null?"":e.InnerException.Message}};}
+  r["end"]=Now();Save();return (bool)r["ok"]?0:1;
+ }
+}

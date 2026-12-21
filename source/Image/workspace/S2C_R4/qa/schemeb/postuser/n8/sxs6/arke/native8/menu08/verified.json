@@ -1,0 +1,67 @@
+{
+  "acceptor": "c2f126c69d76423c57da49ebda8579d1171441e52b6d201fa0a81acb5d59af4f",
+  "audit": "a301a044facbc86034f08be0f555476e9dd8550d218774535d485119bf0b9c86",
+  "base": "8b795043f190459f2495763c55f88c296f9d0fcbd3e420c4b4bef742f5d64da3",
+  "binary": {
+    "bytes": 46157824,
+    "executed": false,
+    "machine": "x64",
+    "path": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\arke\\native8\\menu08\\explorer.exe",
+    "sha256": "9bbc29598ffb07dc173ec322e27d4df6379d9633827ce787b9654c08177d7a02",
+    "strings": {
+      "f1b6b174ac12": 2,
+      "msinfo32.exe": 1,
+      "optionalfeatures.exe": 1,
+      "s2c-featctl.exe": 0,
+      "s2cfeatures.exe": 0
+    },
+    "subsystem": "GUI",
+    "version": "10.0.29716.1001"
+  },
+  "boundary": "Only x64 29716 release and s2c_shell release tests. Existing directory-wide lint debt persists. No separate 26100 build, VM, GUI or physical machine validation.",
+  "changedZip": "426e626996353bc4b2a0b376fa9f3f05337c5583f514b7c30421d59bc0d70512",
+  "countCorrection": "Initial outer receipt helper expected 393 by using 387 from another worktree that included three tests for a retired product panel. The r04 source contains 384 passing and 14 ignored tests. Enforced all original named statuses plus exactly six new passing cases. All retained Cargo receipts and logs are byte-for-byte copies.",
+  "inputs": "ba3f290ea5a1a4d04307d3a6390c8a482fe281f41b21450ae67b503c809d7f98",
+  "label": "menu08",
+  "matrix": "306fd89c4f01333812897ec2f7fff4c15c2c305ab7d1fe97c97c5080a370afc1",
+  "patch": "b6ec6c554b7213014dd29254f3afc871c147b920e37d43de3cf61027bd1fefb4",
+  "recipe": "529f2c5774d72d7236f35e1c1c99e370f67bd205155392a4bfcf46e5fca31b75",
+  "release": {
+    "finish": "2026-12-21T09:30:36.972573+00:00",
+    "log": "8cb85777b6e3fc5bcab7cd7045198a15150d0e97c5025f238f7c59658071726f",
+    "rc": 0,
+    "receipt": "c8a989a4a7e9d5fd2c006e9c591b800f72403cfdb2e21d5b9298c280aba44c9e",
+    "start": "2026-12-21T09:23:32.375378+00:00"
+  },
+  "releaseReceipt": "5596f26b40aaab79b4aba84874a52ed2746f4541c9cd9e5e80c1df2a30b77b00",
+  "results": [
+    [
+      "390",
+      "0",
+      "14"
+    ]
+  ],
+  "selected": [
+    "native_tools::tests::feature_selection_ignores_stray_tool_on_native_desktops",
+    "native_tools::tests::native_targets_never_fall_back_to_working_directory_or_legacy_tools",
+    "native_tools::tests::absent_or_directory_shaped_targets_cannot_launch",
+    "native_tools::tests::legacy_feature_choice_does_not_depend_on_the_29716_resolver",
+    "start_menu::tests::native_feature_place_uses_one_system_program_and_never_a_stray_manager",
+    "control_route::tests::native_about_is_internal_only_and_does_not_redirect_other_uris",
+    "start_menu::tests::all_37_builtin_system_and_admin_shortcuts_localize_in_zh_and_en",
+    "start_menu::tests::renders_all_four_144dpi_argus_1to1_preview_pngs",
+    "desktop::tests::desktop_this_pc_properties_and_icon_location",
+    "control_route::tests::internal_settings_follow_the_product_even_with_a_stock_protocol_handler"
+  ],
+  "source": "f1b6b174ac12ffbbf69d0030ffc80037c0174b2005f6229bfb08e51b89211fab",
+  "sourceReceipt": "406d5810c2aaa0013689344e1a54cdc445560b7d3cd5f8b9943b768748b94f32",
+  "sourceZip": "be56f6eb059e69dcde33df3a4c811a02eeb7b1a610f14c1a83e5ac633d42e2a2",
+  "test": {
+    "finish": "2026-12-21T09:41:26.118106+00:00",
+    "log": "a0439510289d562723cf4d9d7d243c1089f7b84481f31d5ccb97607180e38efc",
+    "rc": 0,
+    "receipt": "0ca232bca58b72c0645471160b390f402079deef1a400a682e8364fdfa52c594",
+    "start": "2026-12-21T09:30:38.399176+00:00"
+  },
+  "verifier": "733b2b566d61492a31264abcbe79a1ec1b038610085260093b87537b0a8c3164"
+}

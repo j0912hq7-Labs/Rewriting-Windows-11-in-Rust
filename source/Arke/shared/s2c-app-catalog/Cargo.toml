@@ -1,0 +1,18 @@
+[package]
+name = "s2c-app-catalog"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+windows = { version = "0.62.2", features = [
+    "ApplicationModel_Core",
+    "Management_Deployment",
+    "Win32_System_WinRT",
+] }
+
+[lib]
+doctest = false
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

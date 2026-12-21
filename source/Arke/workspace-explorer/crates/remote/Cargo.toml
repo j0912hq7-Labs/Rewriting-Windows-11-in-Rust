@@ -1,0 +1,57 @@
+[package]
+name = "arke-remote"
+description = "Remote locations for Arke: SFTP, WebDAV and phones (WPD) behind the Fs trait"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+arke-core.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+rust-i18n.workspace = true
+# Pure-Rust build without C/ring toolchain (WebDAV + MTP/WPD + SMB/UNC fully intact)
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros"] }
+# PROPFIND responses
+roxmltree = "0.21"
+percent-encoding.workspace = true
+jiff.workspace = true
+base64.workspace = true
+flume.workspace = true
+
+[target.'cfg(windows)'.dependencies.windows]
+workspace = true
+features = [
+    "Win32_Devices_PortableDevices",
+    "Win32_Foundation",
+    "Win32_Networking_WinHttp",
+    "Win32_Security_Credentials",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Time",
+    "Win32_System_Variant",
+]
+
+[target.'cfg(windows)'.dependencies]
+windows-core.workspace = true
+
+# `#[implement]` (wpd/bulk.rs) expands to `::windows_core`, which cargo shear can't see in the
+# source.
+[package.metadata.cargo-shear]
+ignored = ["windows-core"]
+
+[features]
+# A local SFTP server for the app's end-to-end tests (`testing`)
+test-support = []
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

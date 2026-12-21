@@ -1,0 +1,16 @@
+[package]
+name = "s2c-taskmgr-svc"
+version = "1.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "TaskmgrSvc"
+path = "src/main.rs"
+
+[dependencies]
+s2c-ipc-contract = { path = "../../../shared/s2c-ipc-contract" }
+s2c-pe-runtime = { path = "../../../shared/s2c-pe-runtime" }
+
+[build-dependencies]
+s2c-win-hardening = { path = "../../../shared/s2c-win-hardening" }

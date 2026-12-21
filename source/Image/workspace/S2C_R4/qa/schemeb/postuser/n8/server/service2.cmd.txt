@@ -1,0 +1,88 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+if /i not "%SystemDrive%"=="X:" exit /b 1
+reg query HKLM\SYSTEM\CurrentControlSet\Control\MiniNT >nul 2>&1 || exit /b 2
+wpeinit
+echo Service environment >COM1
+reg query "HKLM\HARDWARE\DESCRIPTION\System\BIOS" /v SystemProductName >COM1
+reg query "HKLM\HARDWARE\DESCRIPTION\System\BIOS" /v SystemProductName | find /i "S2C8-OFFLINE-31E50CFD58" >nul || exit /b 3
+if exist R:\ exit /b 4
+set "DVD="
+for %%V in (C D E F G H I J K L M N O P Q S T U V W Y Z) do if exist %%V:\sv3.wim if exist %%V:\Apps\list.txt if exist %%V:\SV3MEDIA.TXT set "DVD=%%V:"
+if not defined DVD exit /b 5
+set "S="
+set /p S=<%DVD%\SV3MEDIA.TXT
+if not "%S%"=="S2C8-OFFLINE-31E50CFD58" exit /b 6
+echo Start dedicated work disk >COM1
+diskpart /s X:\Windows\System32\SVPART.TXT
+if errorlevel 1 goto fail
+if not exist R:\ goto fail
+vol R: | find "S2C8STOCK" >nul || goto fail
+md R:\logs || goto fail
+md R:\mount || goto fail
+md R:\tmp || goto fail
+set "TEMP=R:\tmp"
+set "TMP=R:\tmp"
+echo PE %date% %time% >R:\logs\audit.txt
+set "D=dism.exe /English /ScratchDir:R:\tmp /LogLevel:2"
+echo Unmodified source copy >COM1
+copy /b "%DVD%\sv3.wim" R:\sv3.wim >R:\logs\copy.txt || goto fail
+attrib -R R:\sv3.wim
+echo Mount dedicated image >COM1
+%D% /Mount-Image /ImageFile:R:\sv3.wim /Index:1 /MountDir:R:\mount /LogPath:R:\logs\mount.log >R:\logs\mount.txt 2>&1
+if errorlevel 1 goto fail
+set "OFF=%D% /Image:R:\mount"
+%OFF% /Get-CurrentEdition /LogPath:R:\logs\edition.log >R:\logs\edition.txt 2>&1
+if errorlevel 1 goto fail
+find "IoTEnterprise" R:\logs\edition.txt >nul || goto fail
+find "10.0.29716.1001" R:\logs\edition.txt >nul || goto fail
+%OFF% /Get-ProvisionedAppxPackages /LogPath:R:\logs\before.log >R:\logs\before.txt 2>&1
+if errorlevel 1 goto fail
+%OFF% /Get-Features /Format:Table /LogPath:R:\logs\f1.log >R:\logs\f1.txt 2>&1
+if errorlevel 1 goto fail
+echo Store and Xbox >COM1
+set /a total=0
+set /a failed=0
+pushd %DVD%\Apps || goto fail
+for /f "usebackq tokens=1,2,*" %%A in ("list.txt") do call :install %%A %%B "%%C"
+popd
+if not "%total%"=="5" goto fail
+if not "%failed%"=="0" goto fail
+set /a omitted=0
+for /f "tokens=1,2,3" %%A in (R:\logs\before.txt) do if "%%A"=="PackageName" if "%%B"==":" for /f "tokens=1 delims=_" %%X in ("%%C") do for %%T in (AV1VideoExtension AVCEncoderVideoExtension HEIFImageExtension HEVCVideoExtension MPEG2VideoExtension RawImageExtension VP9VideoExtensions WebMediaExtensions WebpImageExtension) do if /i "%%X"=="Microsoft.%%T" call :omit %%T %%C
+if not "%failed%"=="0" goto fail
+echo Total media extensions %omitted% >>R:\logs\audit.txt
+if not "%omitted%"=="9" goto fail
+%OFF% /Get-ProvisionedAppxPackages /LogPath:R:\logs\after.log >R:\logs\after.txt 2>&1
+if errorlevel 1 goto fail
+%OFF% /Get-Features /Format:Table /LogPath:R:\logs\f2.log >R:\logs\f2.txt 2>&1
+if errorlevel 1 goto fail
+for %%A in (Microsoft.XboxGamingOverlay Microsoft.XboxSpeechToTextOverlay Microsoft.XboxIdentityProvider Microsoft.Xbox.TCUI Microsoft.GamingApp Microsoft.WindowsStore Microsoft.StorePurchaseApp) do find /i "%%A_" R:\logs\after.txt >nul || goto fail
+echo Committing changes to private source >COM1
+%D% /Unmount-Image /MountDir:R:\mount /Commit /CheckIntegrity /LogPath:R:\logs\commit.log >R:\logs\commit.txt 2>&1
+if errorlevel 1 goto fail
+echo Committed %date% %time% >>R:\logs\audit.txt
+echo Committed >COM1
+wpeutil shutdown
+exit /b 0
+:install
+set /a total+=1
+echo Adding %1 >COM1
+%OFF% /LogPath:R:\logs\%1.log /Add-ProvisionedAppxPackage %~3 >R:\logs\%1.txt 2>&1
+set "rc=%errorlevel%"
+echo %1 %2 %rc% >>R:\logs\audit.txt
+if not "%rc%"=="0" set /a failed+=1
+exit /b 0
+:omit
+set /a omitted+=1
+echo Excluding %1 >COM1
+%OFF% /LogPath:R:\logs\%1.log /Remove-ProvisionedAppxPackage /PackageName:%2 >R:\logs\%1.txt 2>&1
+set "rc=%errorlevel%"
+echo %1 %2 %rc% >>R:\logs\audit.txt
+if not "%rc%"=="0" set /a failed+=1
+exit /b 0
+:fail
+if exist R:\logs\ echo Refused %date% %time% >>R:\logs\audit.txt
+echo Failed at %time% >COM1
+wpeutil shutdown
+exit /b 1

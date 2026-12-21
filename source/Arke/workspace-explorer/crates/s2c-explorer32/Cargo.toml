@@ -1,0 +1,17 @@
+[package]
+name = "s2c-explorer32"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "explorer32"
+path = "src/main.rs"
+
+[dependencies]
+s2c-pe-runtime = { path = "../../../shared/s2c-pe-runtime" }
+
+[build-dependencies]
+s2c-win-hardening = { path = "../../../shared/s2c-win-hardening" }
+
+[lints]

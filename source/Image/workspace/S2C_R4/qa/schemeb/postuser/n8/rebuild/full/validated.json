@@ -1,0 +1,32 @@
+{
+  "base": "61278c4cead9308989b4440842bb7db5d00de5a07fb90e2b3cf7eaa549b2b4a6",
+  "blobs": 64283,
+  "bytes": 5461616105,
+  "canonical": "c534358feb8d6639c190b7ca2c4ee6c6c726424e47ac8eae895de1bcdee6ce66",
+  "counts": {
+    "added": 23824,
+    "additionalFileData": 0,
+    "components": 11314,
+    "directories": 12108,
+    "final": 125776,
+    "groupCount": 29997,
+    "ids": 23812,
+    "initial": 89844,
+    "logical": 6965785738,
+    "newIds": 22174
+  },
+  "dism": "6ace25872b8174b071d9f01b5fc8de4c4322dfe395f8a794d86f927f59ffa780",
+  "groups": 29997,
+  "image": "D:\\_s2c_r4_n8\\relink01\\restored.wim",
+  "integrity": "08c63af870e4b044d709e46a41b71311e967d31bddddd20d3c6994524d24e526",
+  "inventory": "034db64f3802149ad417c22e1afcf10359fe75f3ce584aaed1775a9c9fc794b7",
+  "metadata": "f289dfe0d6e9224b120619364901860ccb69657f",
+  "origin": "d9e6278d649cb3371236360ea112ae00db2fed58a554aecf80688cbd1a8cfefa",
+  "paths": 125776,
+  "priorBlobs": 64610,
+  "script": "77406cfc68a51081cee13d34083ce1878bf435c7de935a8d1b5757019cc78501",
+  "sha256": "cbfd01e129261c2158b613b582fdfc5afe04a34a63eab450a36da61db3aba17b",
+  "signature": "native DISM read + full wimlib verify + prior link geometry and security descriptors",
+  "stage": "2cb77ec6fc21b95b0282713a18830223d1dc5042cdd1e93c1303153a8cb55b4f",
+  "unusedByExport": 327
+}

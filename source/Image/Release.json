@@ -1,0 +1,38 @@
+{
+  "aboutPageHidden": true,
+  "answers": {
+    "external": "9b24a59600c84667ae50c818d28af73554a79f2173587f348db3d0281fe9b63c",
+    "internal": "e24d262cbd84e40923a730b7e306224c25070b011f326ebbbe13cf4590016e73"
+  },
+  "build": "29716.1001",
+  "componentSourceArchive": "be56f6eb059e69dcde33df3a4c811a02eeb7b1a610f14c1a83e5ac633d42e2a2",
+  "desktopSourceArchive": "6280f39f4db16e77d8585ab63d2644177f47588c064e2ecd2a06f428fd45feed",
+  "edition": "IoTEnterprise",
+  "esd": {
+    "bytes": 4000746470,
+    "compression": "LZMS:100, solid, 64 MiB",
+    "file": "sources/install.esd",
+    "sha256": "f1077f189825c05ba81eaa6f8f77df5e48b1f9a3ac66ef9e8d30546cd55e6040"
+  },
+  "installationEvidence": "Evidence/Installed.json",
+  "iso": {
+    "bytes": 4933343232,
+    "file": "297161001 S2C WinRust Argus Arke IoT Enterprise ExtremeOpt x64 zh-CN.iso",
+    "format": "UDF 1.02 BIOS+UEFI",
+    "masterName": "S2C_29716.1001_x64_zh-CN.iso",
+    "members": 981,
+    "sha256": "8ec647cf8bad7eaab47913bdc5e32cd133f4fa5d1f90fbc039598a4aff85fe07",
+    "volume": "S2C_29716"
+  },
+  "language": "zh-CN",
+  "oscdimg": "f85ea8e2b46b59b13ea3cf9b5a9489e092ecd51b2c3ea3ca28cd3ed5d0df3e76",
+  "previewExpiryUnchanged": true,
+  "publication": "b9f34414c0f228b6d0bf50608cb0938e4674d0561de89294fc80e800ac2d7eb1",
+  "runtime": "13736480c5c94215e543e29c7ca67fdf012b835ee0e09aca84e5379594bd4143",
+  "wim": {
+    "bytes": 5455795539,
+    "filesAndDirectories": 125854,
+    "hardLinkGroups": 30205,
+    "sha256": "3387e8fe7f67f719d35ea46a618f1c1ad7924cef76cd9966dd5a5739ca6647d3"
+  }
+}

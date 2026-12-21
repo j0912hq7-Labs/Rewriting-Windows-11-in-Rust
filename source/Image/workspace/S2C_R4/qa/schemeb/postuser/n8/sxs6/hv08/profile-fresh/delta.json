@@ -1,0 +1,21 @@
+{
+  "catalogue": "be9e812f1de28b292037c4805654a45d3c78a46d9ec128f1a42eaaf209de94ff",
+  "delta": "b63daf87b7d7c48a41c2be53789ad64f3f98cb731c4389f33410c3d8390810b4",
+  "differenceMap": "4452c51dc05e5d0c475cf52f29ddd49e68e1f2048c778b7a8a52c3eb61e8d6b7",
+  "metrics": {
+    "meta": "712167035947ebccf8799f6804c59189098366ed",
+    "profileBytes": 1695568931,
+    "profileStreams": 2543,
+    "serverBytes": 10420238491,
+    "serverStreams": 61740,
+    "sha256": "b5e8e8437ce1d215a3d16d32889334f0eeb174494327a7f55d9ebb37cb182091",
+    "source": "D:\\_s2c_r4_n8\\sxs6\\hv08c1\\ref\\QA.WIM",
+    "storedDifference": 1130086643,
+    "totalBytes": 12115807422,
+    "totalStreams": 64283
+  },
+  "program": "be9cb4689d98573bb51a8695a36031fc39bccbc606e46876c0ea50dd494d4e88",
+  "serverMap": "8eb09387f19908e94ef016a1c7241a309aba501f1f1dff74e5d73b7e91a480ff",
+  "source": "c4a3c33a52679237c592c8420b9e2e14b3c46d0ce65e158361846191d58e9214",
+  "when": "2026-12-21T10:13:14.822724+00:00"
+}

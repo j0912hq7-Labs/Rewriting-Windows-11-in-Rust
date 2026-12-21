@@ -1,0 +1,19 @@
+[package]
+name = "rex-ext-host"
+description = "S2C out-of-process STA COM Shell Extension Sandbox (500ms JobObject + 2-crash circuit breaker + HIGH_ENTROPY_VA=NO)"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "rex-ext-host"
+path = "src/main.rs"
+
+[dependencies]
+s2c-ipc-contract.workspace = true
+s2c-pe-runtime.workspace = true
+
+[build-dependencies]
+s2c-win-hardening.workspace = true
+
+[lints]

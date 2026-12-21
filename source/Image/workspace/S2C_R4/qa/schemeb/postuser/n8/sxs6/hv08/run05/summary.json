@@ -1,0 +1,32 @@
+{
+  "after": 152,
+  "before": 314,
+  "checks": "==================95.3%=======================   ] \n[===========================95.5%=======================   ] \n[===========================96.4%=======================   ] \n[===========================96.5%=======================   ] \n[===========================97.5%========================  ] \n[==========================100.0%==========================] \nNo component store corruption detected.\nThe operation completed successfully.\n",
+  "healthy": true,
+  "origin": "9f10b7e70f479d1945393d4c519173e4e14c5a762c5c9d25880e6467794fb538",
+  "script": "ce56c103c61350e9735b9f0ef2edabd9c265d87407d617adbf5a9b31cf6270b0",
+  "selected": {
+    "BitLocker": "Enabled",
+    "Bitlocker-Utilities": "Enabled",
+    "DiskIo-QoS": "Enabled",
+    "EnhancedStorage": "Enabled",
+    "HostGuardian": "Disabled",
+    "HostGuardianService-Package": null,
+    "HypervisorPlatform": "Disabled",
+    "MSRDC-Infrastructure": "Enabled",
+    "Microsoft-Hyper-V": "Disabled",
+    "Microsoft-Hyper-V-Management-Clients": "Disabled",
+    "Microsoft-Hyper-V-Management-PowerShell": "Disabled",
+    "Microsoft-Hyper-V-Offline": "Disabled",
+    "Microsoft-Hyper-V-Online": "Disabled",
+    "PKIClient-PSH-Cmdlets": "Enabled",
+    "Printing-AdminTools-Collection": "Enabled",
+    "Printing-InternetPrinting-Client": "Enabled",
+    "RSAT-Hyper-V-Tools-Feature": "Disabled",
+    "Server-Gui-Mgmt": "Enabled",
+    "ServerManager-Core-RSAT": "Disabled",
+    "ServerManager-Core-RSAT-Role-Tools": "Disabled",
+    "VirtualMachinePlatform": "Disabled",
+    "WebDAV-Redirector": "Enabled"
+  }
+}

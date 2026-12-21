@@ -1,0 +1,215 @@
+{
+  "batch": "255e8994a38ac3a7e3c52fa82451f12f05bfbdb01563c828f070b92f130ae147",
+  "commands": 17,
+  "directInput": "28b33c447852b5b92a1beb9d66a9b26617f1b3baa4fa571d46d532cce10a247f",
+  "featurePanel": false,
+  "generator": "ef3996c93db94e5abd2ed1e8bb2daa1a77d5c62375216caa1514b0135544953a",
+  "inputs": {
+    "/Program Files/S2C": {
+      "acl": "847e663ad100f702e69a58c3bb77909c146f352eeb519b942e5b68cdf131e005",
+      "attributes": 16,
+      "kind": "directory",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\S2C"
+    },
+    "/Program Files/S2C/Features": {
+      "acl": "847e663ad100f702e69a58c3bb77909c146f352eeb519b942e5b68cdf131e005",
+      "attributes": 16,
+      "kind": "directory",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\S2C\\Features"
+    },
+    "/Program Files/S2C/Features/XPS": {
+      "acl": "847e663ad100f702e69a58c3bb77909c146f352eeb519b942e5b68cdf131e005",
+      "attributes": 16,
+      "kind": "directory",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\S2C\\Features\\XPS"
+    },
+    "/Program Files/S2C/Features/XPS/FoDMetadata_Client.cab": {
+      "acl": "1ac534c48eced727bb8246d856d94e9f31f524ebe31340201f8b4ed2c0c47a3a",
+      "attributes": 32,
+      "bytes": 308147,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\S2C\\Features\\XPS\\FoDMetadata_Client.cab",
+      "sha1": "ceb9997e536b2ac8fdfcf3acf115c8ad569d265f",
+      "sha256": "38d7cbc1abe50f608178833653f2440b3b0b9d5762e72b65a1f86d6bb941061f",
+      "source": "D:\\_s2c_r4_qa_20261218\\lang-repo\\FOD29716\\FoDMetadata_Client.cab"
+    },
+    "/Program Files/S2C/Features/XPS/Microsoft-Windows-Xps-Xps-Viewer-Opt-Package~31bf3856ad364e35~amd64~~.cab": {
+      "acl": "1ac534c48eced727bb8246d856d94e9f31f524ebe31340201f8b4ed2c0c47a3a",
+      "attributes": 32,
+      "bytes": 3751534,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\S2C\\Features\\XPS\\Microsoft-Windows-Xps-Xps-Viewer-Opt-Package~31bf3856ad364e35~amd64~~.cab",
+      "sha1": "da267821e05c1edf0ce09efc53014a26dde22740",
+      "sha256": "34de24798975098ef17e293d6fba0036deea420f6fd05ba3c398e5339a5ceaeb",
+      "source": "D:\\_s2c_r4_qa_20261218\\lang-repo\\FOD29716\\Microsoft-Windows-Xps-Xps-Viewer-Opt-Package~31bf3856ad364e35~amd64~~.cab"
+    },
+    "/Program Files/S2C/LICENSE-WinRust-MIT.txt": {
+      "acl": "1ac534c48eced727bb8246d856d94e9f31f524ebe31340201f8b4ed2c0c47a3a",
+      "attributes": 32,
+      "bytes": 1062,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\S2C\\LICENSE-WinRust-MIT.txt",
+      "sha1": "3eb562b02cf8dfed7caacecb92ada79e9795a6a2",
+      "sha256": "630c5cccefd2caa9ba80491e656994311e636fa7a9cabedcc904b56a2a80aef3",
+      "source": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\prep02\\extra\\S2C\\LICENSE-WinRust-MIT.txt"
+    },
+    "/Program Files/S2C/ProgramTasks.xml": {
+      "acl": "1ac534c48eced727bb8246d856d94e9f31f524ebe31340201f8b4ed2c0c47a3a",
+      "attributes": 32,
+      "bytes": 4180,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\S2C\\ProgramTasks.xml",
+      "sha1": "b82952de5448698b53a5ee81622df0168faf2fba",
+      "sha256": "fe2e1d8da85e876c478da8b635cf1d6bfc5e4ca9e6d64bbfc2c087cb633f6e79",
+      "source": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\sv08\\profile\\ProgramTasks.xml"
+    },
+    "/Users/Default/NTUSER.DAT": {
+      "acl": "0839160572b9b731624e0535ea08ec0609096d7457702507798dfbe058f502db",
+      "attributes": 32,
+      "bytes": 167936,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p01-NTUSER.DAT",
+      "sha1": "d8da4d41fa43d24c017cf164280ba8b9023b936c",
+      "sha256": "d80cc074ccebc2ab27fdfb3b82d05a81a2ce048f1c152d28352183b40bf233c0",
+      "source": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\sv08\\profile\\NTUSER.DAT"
+    },
+    "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{5D052938-DA98-4B1B-A76C-774B04A1E887}.xml": {
+      "acl": "596e4c5931c8439d91bea8005c2d761d928afe6abc5d62a06855b3af6f02121b",
+      "attributes": 32,
+      "bytes": 1740964,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p03-AllSystemSettings_{5D052938-DA98-4B1B-A76C-774B04A1E887}.xml",
+      "sha1": "f74779b7ca2d185c6797bcbe3da5d7d6db7238b3",
+      "sha256": "645d2002edd35fd6ddc6719456f95bf46fbc5b2c1591f50a1d0df24e4deb05b5",
+      "source": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\sv08\\profile\\AllSystemSettings_{5D052938-DA98-4B1B-A76C-774B04A1E887}.xml"
+    },
+    "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{D6E2A6C6-627C-44F2-8A5C-4959AC0C2B2D}.xml": {
+      "acl": "596e4c5931c8439d91bea8005c2d761d928afe6abc5d62a06855b3af6f02121b",
+      "attributes": 32,
+      "bytes": 1532559,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p04-AllSystemSettings_{D6E2A6C6-627C-44F2-8A5C-4959AC0C2B2D}.xml",
+      "sha1": "77c81acd2714dadc5c789c7adbc191bc67f4d3c4",
+      "sha256": "d782c464da69e2a562a667506621e233dec855170620f3a0184e790d44f36dac",
+      "source": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\sv08\\profile\\AllSystemSettings_{D6E2A6C6-627C-44F2-8A5C-4959AC0C2B2D}.xml"
+    },
+    "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{FDB289F3-FCFC-4702-8015-18926E996EC1}.xml": {
+      "acl": "596e4c5931c8439d91bea8005c2d761d928afe6abc5d62a06855b3af6f02121b",
+      "attributes": 32,
+      "bytes": 1409647,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p05-AllSystemSettings_{FDB289F3-FCFC-4702-8015-18926E996EC1}.xml",
+      "sha1": "594b52d7b62ad782442785a94216fc5f105952e2",
+      "sha256": "a81a50801da34796a9084fc1dc7f91534013969042484b26c382bd8c8bc764df",
+      "source": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\sv08\\profile\\AllSystemSettings_{FDB289F3-FCFC-4702-8015-18926E996EC1}.xml"
+    },
+    "/Windows/Panther/unattend.xml": {
+      "acl": "cba9147eb4b1420f6b302c31bb5b6ccd2f359d14a806d0ace97024ddb2760908",
+      "attributes": 32,
+      "bytes": 4141,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p13-unattend.xml",
+      "sha1": "7d90988288da084a8e24f5ea400d8c1116b5047c",
+      "sha256": "e24d262cbd84e40923a730b7e306224c25070b011f326ebbbe13cf4590016e73",
+      "source": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\owner\\answer6\\unattend.xml"
+    },
+    "/Windows/SysWOW64/Taskmgr.exe": {
+      "acl": "596e4c5931c8439d91bea8005c2d761d928afe6abc5d62a06855b3af6f02121b",
+      "attributes": 32,
+      "bytes": 53760,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p09-program-3.exe",
+      "sha1": "b6bb8c5f69e05ca8e71e588d37582a48eb693dfb",
+      "sha256": "3d7da372a325a1007b867d0dfa77bfa04d3b0f1a9942db72ab83f87240c7c093",
+      "source": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\native-programs\\program-3.exe"
+    },
+    "/Windows/SysWOW64/explorer.exe": {
+      "acl": "596e4c5931c8439d91bea8005c2d761d928afe6abc5d62a06855b3af6f02121b",
+      "attributes": 32,
+      "bytes": 6144,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p08-program-2.exe",
+      "sha1": "814f1d492e7028de9b539b17dec8b45bcddbb2e8",
+      "sha256": "a5ed54d169d8123a9258b394c92bc302c7d51ac3be0b8a82044bea108d2fccba",
+      "source": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\native-programs\\program-2.exe"
+    },
+    "/Windows/System32/Container.Policy.Manager.dll": {
+      "acl": "0dc3f130977304b9701d85585e40a0a87470fec036f7b688a1a62aa1c384cffd",
+      "attributes": 32,
+      "bytes": 80040,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p12-container.policy.manager.dll",
+      "sha1": "6f57756812f9f7b54ddeb74c36a73a8ee4d16052",
+      "sha256": "0764ee8c0c988dbd2341d2dd9dbbc1a449c5a2f5f85a8e2545fcdb618a06bebc",
+      "source": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\prep02\\config\\container.policy.manager.dll"
+    },
+    "/Windows/System32/Taskmgr.exe": {
+      "acl": "596e4c5931c8439d91bea8005c2d761d928afe6abc5d62a06855b3af6f02121b",
+      "attributes": 32,
+      "bytes": 41730048,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p07-Taskmgr.exe",
+      "sha1": "e370f2bcb699ef99e9fb4e9d3dbb62c08ba1bf6d",
+      "sha256": "59bd8a841d8cdd8b15f9c0def79e6ecf6da84b07e9699bbdca6aa8dc83c369d1",
+      "source": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\desktop\\r04\\Taskmgr.exe"
+    },
+    "/Windows/System32/config/SOFTWARE": {
+      "acl": "320fbb02d48ffe59f549ca042aa0f5ae76c3456744a89ba46d5140ef4334e2a1",
+      "attributes": 32,
+      "bytes": 74854400,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p00-SOFTWARE",
+      "sha1": "7f077fa3661eb66db893408f0491d09aed541b1c",
+      "sha256": "f623dd334e4b0d14246fc80243a9055ddf377f21db0dd36e6b62a80e06767f2c",
+      "source": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\sv08\\profile\\SOFTWARE"
+    },
+    "/Windows/System32/config/SYSTEM": {
+      "acl": "320fbb02d48ffe59f549ca042aa0f5ae76c3456744a89ba46d5140ef4334e2a1",
+      "attributes": 32,
+      "bytes": 10379264,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p02-SYSTEM",
+      "sha1": "5ab81b18cfb01b601b4f8f3a649e14131f1bc23d",
+      "sha256": "fbdf4a5f9da7fd631a9ea779cf221f8bfe1b078dd5057bfc124af73b7638dfb6",
+      "source": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\sv08\\profile\\SYSTEM"
+    },
+    "/Windows/System32/rex-ext-host.exe": {
+      "acl": "1ac534c48eced727bb8246d856d94e9f31f524ebe31340201f8b4ed2c0c47a3a",
+      "attributes": 32,
+      "bytes": 566272,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p10-app-0.exe",
+      "sha1": "f6498d2b4767d558ac97066530b3a68514901016",
+      "sha256": "615dba05466cb888402a99356d669e2ea1b16d12c26536e96158855d2a70c627",
+      "source": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\app-0.exe"
+    },
+    "/Windows/explorer.exe": {
+      "acl": "596e4c5931c8439d91bea8005c2d761d928afe6abc5d62a06855b3af6f02121b",
+      "attributes": 32,
+      "bytes": 46157824,
+      "kind": "file",
+      "path": "F:\\S2C_R4_Verified\\29716-work\\media\\r4nn29716\\n8\\sv08\\payload\\p06-explorer.exe",
+      "sha1": "cd3c58c1862d83e930682aced0c18ed85cfa69cf",
+      "sha256": "9bbc29598ffb07dc173ec322e27d4df6379d9633827ce787b9654c08177d7a02",
+      "source": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\arke\\native8\\menu08\\explorer.exe"
+    }
+  },
+  "label": "sv08",
+  "pair": {
+    "external": "9b24a59600c84667ae50c818d28af73554a79f2173587f348db3d0281fe9b63c",
+    "externalBytes": 5510,
+    "externalFile": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\owner\\answer6\\autounattend.xml",
+    "internal": "e24d262cbd84e40923a730b7e306224c25070b011f326ebbbe13cf4590016e73",
+    "internalBytes": 4141,
+    "internalFile": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\owner\\answer6\\unattend.xml",
+    "manualPE": "e27f7f657850b40cc8294232711c99469595f680bac859c0153e7fff379921b4",
+    "reference": "094ac5664ca92bc9cfe63d125d255e674b7c672c59069b172cafff9f473b42be",
+    "source": "0be51a21f7e6544bcec0f5854e8201f2519014bf4a7171d4fca24ba3412aa631"
+  },
+  "pre": "c676ea76d9cdcf5fe4ead97fffdce03ed425bb621ac79a87d1b17a2ec1b485fc",
+  "profile": "31d517c37f9743b9d2f62ae1fae2ffcb1f3c2dbe4bc531e3e110c6e114e87a1c",
+  "server": "d9e6278d649cb3371236360ea112ae00db2fed58a554aecf80688cbd1a8cfefa",
+  "stage": "5527ce7e00d939aeae75fb5c60675fa802f6f9a28c48576512aff2f2247dac42",
+  "started": "2026-12-21T10:22:00.333121+00:00",
+  "tool": "01168a00ffc84ebfa1bd3b9c841214ed114b9ae4e9b23d555c0686448fd56bde"
+}

@@ -1,0 +1,105 @@
+{
+  "added": [
+    "Microsoft.GamingApp",
+    "Microsoft.Xbox.TCUI",
+    "Microsoft.XboxGamingOverlay",
+    "Microsoft.XboxIdentityProvider",
+    "Microsoft.XboxSpeechToTextOverlay"
+  ],
+  "after": [
+    "Microsoft.DesktopAppInstaller",
+    "Microsoft.GamingApp",
+    "Microsoft.PowerShell",
+    "Microsoft.StorePurchaseApp",
+    "Microsoft.WindowsStore",
+    "Microsoft.WindowsTerminal",
+    "Microsoft.Xbox.TCUI",
+    "Microsoft.XboxGamingOverlay",
+    "Microsoft.XboxIdentityProvider",
+    "Microsoft.XboxSpeechToTextOverlay"
+  ],
+  "archiveBitOnly": 29341,
+  "code": "25c8c365576636f6ff56fdbce97d9d963ed0eeecc4bf45f419eb1512a27330c1",
+  "converted": "11391daf8c6d24b3e41507b6472d68303ff0ef79d8c46900fdaf259a69ab363f",
+  "directInput": "61278c4cead9308989b4440842bb7db5d00de5a07fb90e2b3cf7eaa549b2b4a6",
+  "featureCount": 142,
+  "featureList": "9ba3c01e28d4295a2a733d08e5110cbc8cfb2cfe734925d267183469052b2914",
+  "manifest": "a9e8d56d1fe7a29047207a9615db6f4cf53b304a76124ecadf6cd510aee3983c",
+  "provenance": "ca57bbb4c0f4ee078937c81f40bdf282d6302603d3f58fc12195a427a86d5136",
+  "removed": [
+    "Microsoft.AV1VideoExtension",
+    "Microsoft.AVCEncoderVideoExtension",
+    "Microsoft.HEIFImageExtension",
+    "Microsoft.HEVCVideoExtension",
+    "Microsoft.MPEG2VideoExtension",
+    "Microsoft.RawImageExtension",
+    "Microsoft.VP9VideoExtensions",
+    "Microsoft.WebMediaExtensions",
+    "Microsoft.WebpImageExtension"
+  ],
+  "retained": {
+    "Fonts": {
+      "archiveBitOnly": 346,
+      "files": 348,
+      "paths": 348
+    },
+    "IME": {
+      "archiveBitOnly": 18,
+      "files": 18,
+      "paths": 30
+    },
+    "System32/DriverStore": {
+      "archiveBitOnly": 1864,
+      "files": 2774,
+      "paths": 3521
+    },
+    "System32/inputmethod": {
+      "archiveBitOnly": 22,
+      "files": 22,
+      "paths": 26
+    },
+    "WinSxS": {
+      "archiveBitOnly": 622,
+      "files": 28860,
+      "paths": 31519
+    },
+    "servicing/Packages": {
+      "archiveBitOnly": 0,
+      "files": 7190,
+      "paths": 7190
+    }
+  },
+  "server": "cc8ba7fa034efacf555acc277e6103b91eb83d86b28855bc3e9540efd42d3abb",
+  "staged": {
+    "Microsoft.DesktopAppInstaller": [
+      "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"
+    ],
+    "Microsoft.GamingApp": [
+      "Microsoft.GamingApp_8wekyb3d8bbwe"
+    ],
+    "Microsoft.PowerShell": [
+      "Microsoft.PowerShell_8wekyb3d8bbwe"
+    ],
+    "Microsoft.StorePurchaseApp": [
+      "Microsoft.StorePurchaseApp_8wekyb3d8bbwe"
+    ],
+    "Microsoft.WindowsStore": [
+      "Microsoft.WindowsStore_8wekyb3d8bbwe"
+    ],
+    "Microsoft.WindowsTerminal": [
+      "Microsoft.WindowsTerminal_8wekyb3d8bbwe"
+    ],
+    "Microsoft.Xbox.TCUI": [
+      "Microsoft.Xbox.TCUI_8wekyb3d8bbwe"
+    ],
+    "Microsoft.XboxGamingOverlay": [
+      "Microsoft.XboxGamingOverlay_8wekyb3d8bbwe"
+    ],
+    "Microsoft.XboxIdentityProvider": [
+      "Microsoft.XboxIdentityProvider_8wekyb3d8bbwe"
+    ],
+    "Microsoft.XboxSpeechToTextOverlay": [
+      "Microsoft.XboxSpeechToTextOverlay_8wekyb3d8bbwe"
+    ]
+  }
+}

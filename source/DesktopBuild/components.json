@@ -1,0 +1,209 @@
+{
+  "argus": {
+    "cargoConfig": {
+      "change": "Use portable linker name in place of the previous compiler path.",
+      "original": "7d7a4aa5e4418c636c72c2f9cc7105298d0467008027ce78cd8bedaf5a23b7ba",
+      "packaged": "f1e7d8f283b3f78d778458108a5f14447d6c0a69dd2c5e134f96237c7a45b6a3",
+      "path": "argus-26100/.cargo/config.toml"
+    },
+    "deletedSinceN7": 35,
+    "directlyUnchanged": 2212,
+    "embeddedModuleInputs": [
+      "argus-26100/crates/argus-service/vendor/pawnio/AMDFamily10.bin",
+      "argus-26100/crates/argus-service/vendor/pawnio/AMDFamily17.bin",
+      "argus-26100/crates/argus-service/vendor/pawnio/IntelMCHBAR.bin",
+      "argus-26100/crates/argus-service/vendor/pawnio/IntelMSR.bin",
+      "argus-26100/crates/argus-service/vendor/pawnio/LpcIO.bin",
+      "argus-26100/crates/argus-service/vendor/pawnio/RyzenSMU.bin"
+    ],
+    "fixtureInputs": [
+      "argus-26100/crates/argus-service/vendor/cpu-layouts/fixtures/vermeer-core0_load.bin",
+      "argus-26100/crates/argus-service/vendor/cpu-layouts/fixtures/vermeer-idle_01.bin"
+    ],
+    "license": "AGPL-3.0-or-later",
+    "locksWithChecksum": 888,
+    "modifiedSinceN7": 93,
+    "notDistributed": [
+      "tools/argus_product.py",
+      "tools/build_argus.py"
+    ],
+    "originalFileCount": 2214,
+    "productionSourceDigest": "cda1ea66c1f8f1489918566d2506b5de3c0429298f9b6b3749fa9aa6205e3261",
+    "recordedCrateArchiveHashes": 551,
+    "releaseMetadata": "r4.cda1ea66c1f8",
+    "unchangedRelaySources": [
+      "argus-26100/Cargo.lock",
+      "argus-26100/Cargo.toml",
+      "argus-26100/crates/s2c-taskmgr32/Cargo.toml",
+      "argus-26100/crates/s2c-taskmgr32/build.rs",
+      "argus-26100/crates/s2c-taskmgr32/src/amd64.rs",
+      "argus-26100/crates/s2c-taskmgr32/src/forwarder.rs",
+      "argus-26100/crates/s2c-taskmgr32/src/main.rs",
+      "argus-26100/crates/s2c-taskmgr32/src/x86_load_config.rs",
+      "argus-26100/crates/s2c-taskmgr32/x86_rsrc.rs",
+      "shared/s2c-pe-runtime/Cargo.toml",
+      "shared/s2c-pe-runtime/src/lib.rs",
+      "shared/s2c-win-hardening/Cargo.toml",
+      "shared/s2c-win-hardening/src/lib.rs"
+    ],
+    "upstream": "https://github.com/Ray-lea/Argus",
+    "variant": "ag08a",
+    "vendorSource": {
+      "excludedToolPackages": [
+        {
+          "name": "PawnIO.Modules-0.2.11/_pawn/pawn-4.1.7152-1.el9.src.rpm",
+          "sha256": "6426be835416df4ac8296739289825fda03388324b15e677cec3589b2a22c032"
+        },
+        {
+          "name": "PawnIO.Modules-0.2.11/_pawn/pawn-4.1.7152-1.el9.x86_64.rpm",
+          "sha256": "7b02fa557fa2e3dcdc40a76579f30b2d7387566c102c98f105316ce0ab052f25"
+        }
+      ],
+      "originalSha256": "afe6ec8b43189376107d860d9ba875a0d481dbc2a5a5e965d6232d6ce267cc4a",
+      "path": "argus-26100/crates/argus-service/vendor/pawnio/source-0.2.11.tar.gz",
+      "unpacked": 37
+    },
+    "version": "0.8.0"
+  },
+  "commands": {
+    "Argus": [
+      "cargo",
+      "build",
+      "--offline",
+      "--release",
+      "--locked",
+      "-j",
+      "4",
+      "-p",
+      "argus",
+      "--bin",
+      "argus"
+    ],
+    "Taskmgr32": [
+      "cargo",
+      "build",
+      "--offline",
+      "--release",
+      "--locked",
+      "-j",
+      "1",
+      "-p",
+      "s2c-taskmgr32",
+      "--bin",
+      "Taskmgr32",
+      "--target",
+      "i686-pc-windows-msvc"
+    ],
+    "explorer32": [
+      "cargo",
+      "build",
+      "--locked",
+      "--offline",
+      "-p",
+      "s2c-explorer32",
+      "--bin",
+      "explorer32",
+      "--target",
+      "i686-pc-windows-msvc",
+      "--release"
+    ],
+    "rexExtHost": [
+      "cargo",
+      "build",
+      "--locked",
+      "--offline",
+      "--release",
+      "-p",
+      "rex-ext-host",
+      "--bin",
+      "rex-ext-host"
+    ]
+  },
+  "companionSourceFiles": 18,
+  "inputReceipts": {
+    "SV05DesktopSources": "06d0dcdade457e40916b56403f32671c981c93986b1f9c3fa5e9b068fff11d5f",
+    "SV05Stage": "7baaa34b9e9e90140776e064d31e14ec19a65f9cdeece9085b9b205451a9c5d1",
+    "argusArchive": "2e539eabd0476a45804e1b9943d26eebbbcfadbc583bad22f63bfb9c843ef479",
+    "arkeMenuOriginal": "be56f6eb059e69dcde33df3a4c811a02eeb7b1a610f14c1a83e5ac633d42e2a2",
+    "companionArchive": "94381c3ed4356f5d198e6261b79d029c5109805ada903571bad7fa9130cee9f9",
+    "companionArgusArchive": "7e7abad054479cbbc14be2ec670bd2f7a8f1410bc4b6a468bab71893fc6f1872",
+    "companionArkeArchive": "29b745d560db4114dafdb6ed9eb20338385472416e838022bb83a229f3268155"
+  },
+  "programPins": [
+    {
+      "batch": "ag02g",
+      "bytes": 53760,
+      "path": "/Windows/SysWOW64/Taskmgr.exe",
+      "peVersion": "10.0.29716.1001",
+      "sha256": "3d7da372a325a1007b867d0dfa77bfa04d3b0f1a9942db72ab83f87240c7c093",
+      "sourceTree": "ebb80c3ab9ed6805f5623bab8ead8e923090e8fc0f312babe91253ed81a37807",
+      "target": "i686-pc-windows-msvc"
+    },
+    {
+      "batch": "q09z9bb",
+      "bytes": 6144,
+      "path": "/Windows/SysWOW64/explorer.exe",
+      "peVersion": "10.0.29716.1001",
+      "sha256": "a5ed54d169d8123a9258b394c92bc302c7d51ac3be0b8a82044bea108d2fccba",
+      "sourceTree": "8e7159a7419c8ebebba13007aa93c2f8e6000bdb7964a886264ff8ba7adcdfba",
+      "target": "i686-pc-windows-msvc"
+    },
+    {
+      "batch": "ag08a",
+      "bytes": 41730048,
+      "path": "/Windows/System32/Taskmgr.exe",
+      "peVersion": "10.0.29716.1001",
+      "sha256": "59bd8a841d8cdd8b15f9c0def79e6ecf6da84b07e9699bbdca6aa8dc83c369d1",
+      "sourceTree": "cda1ea66c1f8f1489918566d2506b5de3c0429298f9b6b3749fa9aa6205e3261",
+      "target": "x86_64-pc-windows-gnu"
+    },
+    {
+      "batch": "q09z9bb",
+      "bytes": 566272,
+      "path": "/Windows/System32/rex-ext-host.exe",
+      "peVersion": "10.0.29716.1001",
+      "sha256": "615dba05466cb888402a99356d669e2ea1b16d12c26536e96158855d2a70c627",
+      "sourceTree": "8e7159a7419c8ebebba13007aa93c2f8e6000bdb7964a886264ff8ba7adcdfba",
+      "target": "x86_64-pc-windows-gnu"
+    }
+  ],
+  "target": "Windows 10.0.29716.1001",
+  "tools": {
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "targetStd": "rust-std-1.100.1-i686-pc-windows-msvc",
+    "targetStdArchiveSha256": "b43ddc5c2b65e467f3c57f5c5bacb699581d87f9410105f3ffc6cf6f99b96c8c",
+    "toolsSha256": {
+      "cargo.exe": "659c0875b8f79566558f96c72da6043ae635bf54e8d0e3f026b10eb3aa4e2693",
+      "dlltool.exe": "757f050a9ff58bb64d485c9f0117c01dcdd988c23b185bfe4318876757eb105c",
+      "rust-lld.exe": "8e516893ce45348e1038b25612593d3c2c8b83a6cdedbd14edcd4c2912e2b138",
+      "rustc.exe": "367c3e35a480e00fb9110b175995a2aa4a23693ae71d268bf740debb5eefbab8",
+      "rustdoc.exe": "04e4aaa324c0552353133fafbce5edb5ab8e6550189d77d8db18123cb9ee6c01"
+    }
+  },
+  "verification": "Comparison with the SV05 stage and the original source archives. No Windows media, log files, installed executables or toolchain archives are distributed here. No independent rebuild was performed during this packaging step.",
+  "winRust": {
+    "installedNotice": {
+      "bytes": 1062,
+      "path": "/Program Files/S2C/LICENSE-WinRust-MIT.txt",
+      "sha256": "630c5cccefd2caa9ba80491e656994311e636fa7a9cabedcc904b56a2a80aef3"
+    },
+    "integratedFile": "workspace-explorer/crates/app/src/s2c_shell/keyboard/winrust_input.rs",
+    "integratedSha256": "20db1f55b35671784514fc2d580e3747eebdde5943ffebd99d3be2ab4123fe96",
+    "license": "MIT",
+    "upstream": {
+      "commit": "544e8c9194aee47f280dd52441d1fbc4d0aa9f1e",
+      "git_blobs": {
+        "Cargo.toml": "f1c011b734074a06a10539f6e4e4b024872ac43d0f2f1235dea11abf255c9aab",
+        "LICENSE-MIT": "630c5cccefd2caa9ba80491e656994311e636fa7a9cabedcc904b56a2a80aef3",
+        "plugins/topbar/src/lang.rs": "c970daf9913c2856ba145f37158150cecbe0286f5355633442eafb3fec4324dc"
+      },
+      "parts": [
+        "plugins/topbar/src/lang.rs:15-33",
+        "plugins/topbar/src/lang.rs:225-234"
+      ],
+      "repo": "Lemxy/WinRust",
+      "tag": "0.8.3"
+    }
+  }
+}

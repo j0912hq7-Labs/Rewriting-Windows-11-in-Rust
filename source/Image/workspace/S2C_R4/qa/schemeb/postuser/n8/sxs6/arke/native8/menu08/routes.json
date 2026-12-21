@@ -1,0 +1,72 @@
+{
+  "activeBin": "arke-app/arke",
+  "arkeRecursiveGraphIncludingRoot": 518,
+  "cargoMeta": "61da6deb3a452290f094973366ce54a25cede85663b57602c8ec7be29c2d6889",
+  "classicStartInArkeGraph": false,
+  "locators": {
+    "AddOptionalFeatures": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/app_catalog/aliases.rs",
+      "line": 107,
+      "source": "uri: \"ms-settings:optionalfeatures\","
+    },
+    "CompatibilityProperties": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/fallback_explorer.rs",
+      "line": 2332,
+      "source": "(20, _) => super::control_route::Setting::About.open(),"
+    },
+    "ExistingInformationAlias": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/l10n.rs",
+      "line": 1088,
+      "source": "&[\"System Information\", \"msinfo32\"],"
+    },
+    "ExistingInformationTitle": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/l10n.rs",
+      "line": 1089,
+      "source": "\"系统信息\","
+    },
+    "InternalAbout": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/control_route.rs",
+      "line": 177,
+      "source": "Ok(system) if page == Page::Settings(Setting::About) && super::native_tools::applies() => {"
+    },
+    "NativeFeatures": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/native_tools.rs",
+      "line": 36,
+      "source": "Self::Features => \"OptionalFeatures.exe\","
+    },
+    "NativeInformation": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/native_tools.rs",
+      "line": 37,
+      "source": "Self::Information => \"msinfo32.exe\","
+    },
+    "StartFeatures": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/start_menu.rs",
+      "line": 740,
+      "source": "&& let Some(exe) = super::native_tools::features(&caps)"
+    },
+    "SystemDirectory": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/session.rs",
+      "line": 104,
+      "source": "let n = unsafe { GetSystemDirectoryW(path.as_mut_ptr(), path.len() as u32) } as usize;"
+    },
+    "ThisPCProperties": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/desktop.rs",
+      "line": 2390,
+      "source": "DesktopTarget::ThisPc if super::native_tools::applies() => {"
+    },
+    "WinPause": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/taskbar.rs",
+      "line": 3132,
+      "source": "HK_WIN_PAUSE if super::native_tools::applies() => {"
+    },
+    "WinXFeatures": {
+      "file": "workspace-explorer/crates/app/src/s2c_shell/taskbar.rs",
+      "line": 2428,
+      "source": "if let Some(file) = super::native_tools::features(&caps) {"
+    }
+  },
+  "recipe": "7f2aa29ddb1d7e5f2f821c7b93649fa264342145bd9498c19ad20df9d616a6b1",
+  "scope": "Static Rust and Cargo provenance. No Windows settings or live shell activity.",
+  "tree": "f1b6b174ac12ffbbf69d0030ffc80037c0174b2005f6229bfb08e51b89211fab",
+  "workspace": 530
+}

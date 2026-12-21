@@ -1,0 +1,19 @@
+[package]
+name = "s2c-classic-start"
+description = "S2C 1:1 Arke+Argus Bottom-Left Classic Dual-Column Start Menu"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "s2c-classic-start"
+path = "src/main.rs"
+
+[dependencies]
+s2c-ipc-contract.workspace = true
+s2c-pe-runtime.workspace = true
+
+[build-dependencies]
+s2c-win-hardening.workspace = true
+
+[lints]

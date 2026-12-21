@@ -1,0 +1,1432 @@
+{
+  "aboutPolicy": "hide:about",
+  "changes": {
+    "/Users/Default/NTUSER.DAT": {
+      "new": "d80cc074ccebc2ab27fdfb3b82d05a81a2ce048f1c152d28352183b40bf233c0",
+      "operations": [
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          "name": "AppsUseLightTheme"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          "name": "SystemUsesLightTheme"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Programs",
+          "name": "NoInstalledUpdates"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Folder\\shell\\open\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Folder\\shell\\open\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Folder\\shell\\explore\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Folder\\shell\\explore\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Folder\\shell\\opennewwindow\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Folder\\shell\\opennewwindow\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Folder\\shell\\opennewtab\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Folder\\shell\\opennewtab\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Folder\\shell\\opennewprocess\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Folder\\shell\\opennewprocess\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Directory\\shell\\open\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Directory\\shell\\open\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Directory\\shell\\explore\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Directory\\shell\\explore\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Directory\\shell\\opennewwindow\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Directory\\shell\\opennewwindow\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Directory\\shell\\opennewtab\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Directory\\shell\\opennewtab\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Drive\\shell\\open\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Drive\\shell\\open\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" \"%1\"",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\Drive\\shell\\explore\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\Drive\\shell\\explore\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" --home",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\\shell\\open\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\\shell\\open\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" --home",
+            "type": 2
+          },
+          "before": null,
+          "key": "Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\\shell\\OpenNewWindow\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\\shell\\OpenNewWindow\\command",
+          "name": "DelegateExecute"
+        },
+        {
+          "after": {
+            "data": "Microsoft.Recovery",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer\\DisallowCpl",
+          "name": "1"
+        },
+        {
+          "after": {
+            "data": "Microsoft.Troubleshooting",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer\\DisallowCpl",
+          "name": "2"
+        },
+        {
+          "after": {
+            "data": "Microsoft.BackupAndRestore",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer\\DisallowCpl",
+          "name": "3"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "name": "DisallowCpl"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\Input\\TSF\\Tsf3Override\\{03b5835f-f03c-411b-9ce2-aa23e1171e36}",
+          "name": "NoTsf3Override2"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Software\\Policies\\Microsoft\\Control Panel\\International",
+          "name": "HideLanguageSelection"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\GameBar",
+          "name": "UseNexusForGameBarEnabled"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\GameBar",
+          "name": "ShowStartupPanel"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+          "name": "HistoricalCaptureEnabled"
+        },
+        {
+          "after": {
+            "data": "Microsoft.ActionCenter",
+            "type": 1
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer\\DisallowCpl",
+          "name": "4"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Software\\Microsoft\\InputMethod\\Settings\\Shared",
+          "name": "Enable Cloud Candidate"
+        }
+      ],
+      "original": "b929b0c5428ee0caddb49c58c1ac69c55d5795185f1a73795740563deff69fa2"
+    },
+    "/Windows/System32/config/SOFTWARE": {
+      "new": "5421b78d31a626227029f54295dc30466068f0aa71852ebf4ee8b6f251127fb7",
+      "operations": [
+        {
+          "key": "Microsoft\\Windows\\CurrentVersion\\Appx\\AppxAllUserStore\\Config\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy",
+          "removed_key": true
+        },
+        {
+          "key": "Microsoft\\Windows\\CurrentVersion\\Appx\\AppxAllUserStore\\InboxApplications\\Microsoft.Windows.StartMenuExperienceHost_10.0.29716.1001_neutral_neutral_cw5n1h2txyewy",
+          "removed_key": true
+        },
+        {
+          "key": "Microsoft\\Windows\\CurrentVersion\\Appx\\AppxAllUserStore\\Config\\MicrosoftWindows.Client.FileExp_cw5n1h2txyewy",
+          "removed_key": true
+        },
+        {
+          "key": "Microsoft\\Windows\\CurrentVersion\\Appx\\AppxAllUserStore\\InboxApplications\\MicrosoftWindows.Client.FileExp_1000.26100.12.0_x64__cw5n1h2txyewy",
+          "removed_key": true
+        },
+        {
+          "after": {
+            "data": "Arke Folder Delegate",
+            "type": 1
+          },
+          "before": null,
+          "key": "Classes\\CLSID\\{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Classes\\CLSID\\{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+          "name": "AppID"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" -Embedding",
+            "type": 2
+          },
+          "before": null,
+          "key": "Classes\\CLSID\\{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}\\LocalServer32",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" --s2c-folder-options general",
+            "type": 2
+          },
+          "before": {
+            "data": "%SystemRoot%\\System32\\rundll32.exe %SystemRoot%\\System32\\shell32.dll,Options_RunDLL 0",
+            "type": 2
+          },
+          "key": "Classes\\CLSID\\{6DFD7C5C-2451-11D3-A299-00C04F8EF6AF}\\shell\\open\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" --s2c-folder-options general",
+            "type": 2
+          },
+          "before": {
+            "data": "%SystemRoot%\\System32\\rundll32.exe %SystemRoot%\\System32\\shell32.dll,Options_RunDLL 0",
+            "type": 2
+          },
+          "key": "Classes\\CLSID\\{6DFD7C5C-2451-11D3-A299-00C04F8EF6AF}\\shell\\runas\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "Arke Folder Delegate",
+            "type": 1
+          },
+          "before": null,
+          "key": "Classes\\WOW6432Node\\CLSID\\{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Classes\\WOW6432Node\\CLSID\\{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+          "name": "AppID"
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" -Embedding",
+            "type": 2
+          },
+          "before": null,
+          "key": "Classes\\WOW6432Node\\CLSID\\{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}\\LocalServer32",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" --s2c-folder-options general",
+            "type": 2
+          },
+          "before": {
+            "data": "%SystemRoot%\\System32\\rundll32.exe %SystemRoot%\\System32\\shell32.dll,Options_RunDLL 0",
+            "type": 2
+          },
+          "key": "Classes\\WOW6432Node\\CLSID\\{6DFD7C5C-2451-11D3-A299-00C04F8EF6AF}\\shell\\open\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "\"%SystemRoot%\\explorer.exe\" --s2c-folder-options general",
+            "type": 2
+          },
+          "before": {
+            "data": "%SystemRoot%\\System32\\rundll32.exe %SystemRoot%\\System32\\shell32.dll,Options_RunDLL 0",
+            "type": 2
+          },
+          "key": "Classes\\WOW6432Node\\CLSID\\{6DFD7C5C-2451-11D3-A299-00C04F8EF6AF}\\shell\\runas\\command",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "Arke Folder Delegate",
+            "type": 1
+          },
+          "before": null,
+          "key": "Classes\\AppID\\{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+          "name": ""
+        },
+        {
+          "after": {
+            "data": "Interactive User",
+            "type": 1
+          },
+          "before": null,
+          "key": "Classes\\AppID\\{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}",
+          "name": "RunAs"
+        },
+        {
+          "after": {
+            "data": "hide:windowsupdate;windowsupdate-action;windowsupdate-activehours;windowsupdate-anotheruser;windowsupdate-history;windowsupdate-ipu;windowsupdate-optionalupdates;windowsupdate-options;windowsupdate-restartoptions;windowsupdate-uninstallupdates;windowsupdate-seekerondemand;windowsupdate-ux;windowsupdate-allowupdateservice;windowsinsider;windowsinsider-optin;delivery-optimization;delivery-optimization-activity;delivery-optimization-advanced;recovery;troubleshoot;a9;recall;recall-advanced;clicktodo;aicomponents;personalization-copilot;personalization-textinput-copilot-hardwarekey;privacy-backgroundaitasks;agenttools;privacy-agenttools;maps;maps-downloadmaps;crossdevice;mobile-devices;mobile-devices-addphone;mobile-devices-addphone-direct;system-resume;windowsdefender;findmydevice;privacy-systemaimodels;appactions;security-baseline;security-virusandthreatprotection;security-deviceprotection;privacy-feedback",
+            "type": 1
+          },
+          "before": null,
+          "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "name": "SettingsPageVisibility"
+        },
+        {
+          "after": {
+            "data": "{9B35C9B4-3E67-4D0C-A5C7-2C7C6D24A8F1}",
+            "type": 1
+          },
+          "before": null,
+          "key": "Microsoft\\Windows NT\\CurrentVersion\\Containers\\Policy",
+          "name": "Profile"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Microsoft\\Windows NT\\CurrentVersion\\Containers\\Policy\\D285CF5B-E55D-4A7A-AF84-5C675F95A38C\\9B35C9B4-3E67-4D0C-A5C7-2C7C6D24A8F1",
+          "name": "IsVisible"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows NT\\SystemRestore",
+          "name": "DisableSR"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\AutoRemediation",
+          "name": "CloudRemediation"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\AutoRemediation",
+          "name": "AutoRemediation"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Troubleshooting\\AllowRecommendations",
+          "name": "TroubleshootingAllowRecommendations"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\ScriptedDiagnostics",
+          "name": "EnableDiagnostics"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\ScriptedDiagnosticsProvider\\Policy",
+          "name": "EnableQueryRemoteServer"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\ScheduledDiagnostics",
+          "name": "EnabledExecution"
+        },
+        {
+          "after": {
+            "data": 5,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\OneDrive",
+          "name": "GPOSetUpdateRing"
+        },
+        {
+          "after": null,
+          "before": {
+            "data": 0,
+            "type": 4
+          },
+          "key": "Policies\\Microsoft\\Windows\\GameDVR",
+          "name": "AllowGameDVR"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": {
+            "data": 1,
+            "type": 4
+          },
+          "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "name": "EnableLUA"
+        },
+        {
+          "after": {
+            "data": "zh-CN",
+            "type": 1
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\MUI\\Settings",
+          "name": "PreferredUILanguages"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\MUI\\Settings",
+          "name": "MachineUILock"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows NT\\Terminal Services",
+          "name": "fAllowUnsolicited"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Maps",
+          "name": "AutoDownloadAndUpdateMapData"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Maps",
+          "name": "AllowUntriggeredNetworkTrafficOnSettingsPage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\PreviewBuilds",
+          "name": "AllowBuildPreview"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": {
+            "data": 99,
+            "type": 4
+          },
+          "key": "Policies\\Microsoft\\Windows\\DeliveryOptimization",
+          "name": "DODownloadMode"
+        },
+        {
+          "after": {
+            "data": 2,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "ConfigureAgentConnectors"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\WindowsAI",
+          "name": "AllowRecallExport"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableCocreator"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableImageCreator"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+          "name": "DisableGenerativeFill"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "SetDisableUXWUAccess"
+        },
+        {
+          "after": {
+            "data": 2,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\AppPrivacy",
+          "name": "LetAppsAccessSystemAIModels"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.BingNews_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.BingWeather_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Clipchamp.Clipchamp_yxz26nhyzhsrt",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.Copilot_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.GamingApp_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\MSTeams_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.ZuneMusic_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.MicrosoftSolitaireCollection_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.OutlookForWindows_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.Paint_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.Windows.Photos_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.ScreenSketch_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.Todos_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.WindowsCalculator_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.WindowsCamera_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.WindowsFeedbackHub_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.WindowsNotepad_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.WindowsTerminal_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.XboxIdentityProvider_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.XboxSpeechToTextOverlay_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 0,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages\\Microsoft.Xbox.TCUI_8wekyb3d8bbwe",
+          "name": "RemovePackage"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Appx\\RemoveDefaultMicrosoftStorePackages",
+          "name": "Enabled"
+        },
+        {
+          "after": {
+            "data": "C:\\Program Files\\S2C\\ProgramTasks.xml",
+            "type": 1
+          },
+          "before": {
+            "data": "Internal",
+            "type": 1
+          },
+          "key": "Classes\\CLSID\\{7B81BE6A-CE2B-4676-A29E-EB907A5126C5}",
+          "name": "System.Software.TasksFileUrl"
+        },
+        {
+          "after": {
+            "data": "C:\\Program Files\\S2C\\ProgramTasks.xml",
+            "type": 1
+          },
+          "before": {
+            "data": "Internal",
+            "type": 1
+          },
+          "key": "Classes\\Wow6432Node\\CLSID\\{7B81BE6A-CE2B-4676-A29E-EB907A5126C5}",
+          "name": "System.Software.TasksFileUrl"
+        },
+        {
+          "after": null,
+          "before": {
+            "data": 2,
+            "type": 4
+          },
+          "key": "Policies\\Microsoft\\WindowsStore",
+          "name": "AutoDownload"
+        },
+        {
+          "after": null,
+          "before": {
+            "data": 1,
+            "type": 4
+          },
+          "key": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\Maintenance",
+          "name": "MaintenanceDisabled"
+        },
+        {
+          "after": {
+            "data": "hex:17000000000000000007ba99ff7f000000000000000000000007010000000100ffffffffffffffffc81142424848484893b2425a4848484818000000484848484c006f00630061006c00530079007300740065006d00000000000000484848480048484848484848004848484848484805000000484848480c000000484848480101000000000005120000004848484800000000484848482c0000004848484800000000ffffffff40380000ffffffff0700000000000000000000000000000000000000000000000000000048484848dddd000000000000000701000000010000c0f2698406cf0100000000000000000000000000000000000000000000000000000000000000008051010000000000ffffffff0000000000000000000000000001ae180100000080510100f4010000000000004848484866660000000000000007ba99ff7f000000000000000000000007ba99ff7f0000ffffffffffffffff201c0000ffffffff0000000000000000000000000000000001364a39f401000080364a39f4010000200000003700350032003400420043004100330033004500300036003800330030004400484848487524bca33e06830d0000000000000000dddd000000000000000701000000010000c0f2698406cf0100000000000000000000000000000000000000000000000000000000000000000000000000000000ffffffff0000000000000000000000000000ae180100000000000000000000003e0000005300650072007600650072005200650063006f006d006d0065006e006400650064005300630068006500640075006c006500640052006500740072007900484848484848",
+            "type": 3
+          },
+          "before": {
+            "data": "hex:17000000000000000007ba99ff7f000000000000000000000007010000000100ffffffffffffffffc81102424848484893b2425a4848484818000000484848484c006f00630061006c00530079007300740065006d00000000000000484848480048484848484848004848484848484805000000484848480c000000484848480101000000000005120000004848484800000000484848482c0000004848484800000000ffffffff40380000ffffffff0700000000000000000000000000000000000000000000000000000048484848dddd000000000000000701000000010000c0f2698406cf0100000000000000000000000000000000000000000000000000000000000000008051010000000000ffffffff0000000000000000000000000001ae180100000080510100f4010000000000004848484866660000000000000007ba99ff7f000000000000000000000007ba99ff7f0000ffffffffffffffff201c0000ffffffff0000000000000000000000000000000001364a39f401000080364a39f4010000200000003700350032003400420043004100330033004500300036003800330030004400484848487524bca33e06830d0000000000000000dddd000000000000000701000000010000c0f2698406cf0100000000000000000000000000000000000000000000000000000000000000000000000000000000ffffffff0000000000000000000000000000ae180100000000000000000000003e0000005300650072007600650072005200650063006f006d006d0065006e006400650064005300630068006500640075006c006500640052006500740072007900484848484848",
+            "type": 3
+          },
+          "key": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tasks\\{106E8929-A7D8-4137-B9C0-C526F1228C51}",
+          "name": "Triggers"
+        },
+        {
+          "after": {
+            "data": "hex:170000000000000000ffffffffffffffffffffffffffffff00ffffffffffffff0000000000000000c891404248484848c0fc3f3e48484848120000004848484841006c006c0055007300650072007300000048484848484800000000484848480048484848484848004848484848484805000000484848480c00000048484848010100000000000504000000484848480000000048484848580000004848484800000000ffffffff40380000ffffffff070000000000000000000000000000000000000000000000000000004600520000000000000000000000000000000100000000000000000000000000030000000000000000000000",
+            "type": 3
+          },
+          "before": {
+            "data": "hex:170000000000000000ffffffffffffffffffffffffffffff00ffffffffffffff0000000000000000c891004248484848c0fc3f3e48484848120000004848484841006c006c0055007300650072007300000048484848484800000000484848480048484848484848004848484848484805000000484848480c00000048484848010100000000000504000000484848480000000048484848580000004848484800000000ffffffff40380000ffffffff070000000000000000000000000000000000000000000000000000004600520000000000000000000000000000000100000000000000000000000000030000000000000000000000",
+            "type": 3
+          },
+          "key": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tasks\\{7A6AA0DB-69B3-43DB-8C29-230C647DBC79}",
+          "name": "Triggers"
+        },
+        {
+          "after": null,
+          "before": {
+            "data": "\"X:\\Program Files (x86)\\Microsoft\\EdgeUpdate\\MicrosoftEdgeUpdate.exe\" /uninstall",
+            "type": 1
+          },
+          "key": "Wow6432Node\\Microsoft\\EdgeUpdate",
+          "name": "UninstallCmdLine"
+        },
+        {
+          "after": null,
+          "before": {
+            "data": "X:\\Program Files (x86)\\Microsoft\\EdgeUpdate\\MicrosoftEdgeUpdate.exe",
+            "type": 1
+          },
+          "key": "Wow6432Node\\Microsoft\\EdgeUpdate",
+          "name": "path"
+        },
+        {
+          "after": null,
+          "before": {
+            "data": "1.3.207.5",
+            "type": 1
+          },
+          "key": "Wow6432Node\\Microsoft\\EdgeUpdate",
+          "name": "version"
+        },
+        {
+          "key": "Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Microsoft Edge Update",
+          "removed_key": true
+        },
+        {
+          "key": "Wow6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3C4FE00-EFD5-403B-9569-398A20F1BA4A}",
+          "removed_key": true
+        },
+        {
+          "key": "Wow6432Node\\Microsoft\\EdgeUpdate\\ClientState\\{F3C4FE00-EFD5-403B-9569-398A20F1BA4A}",
+          "removed_key": true
+        }
+      ],
+      "original": "812d34922087d5c7a3268a88aa68ebb4f4d6b1e7472e899ba418ebea6ea7c6dd"
+    },
+    "/Windows/System32/config/SYSTEM": {
+      "new": "429497b77ce42391884bdb4441d4a946a99cee4d24d092c872571c9f1cc106a3",
+      "operations": [
+        {
+          "after": {
+            "data": 3,
+            "type": 4
+          },
+          "before": {
+            "data": 4,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\InventorySvc",
+          "name": "Start"
+        },
+        {
+          "after": {
+            "data": 2,
+            "type": 4
+          },
+          "before": {
+            "data": 3,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\AppXSvc",
+          "name": "Start"
+        },
+        {
+          "after": {
+            "data": 2,
+            "type": 4
+          },
+          "before": {
+            "data": 3,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\UsoSvc",
+          "name": "Start"
+        },
+        {
+          "after": {
+            "data": 3,
+            "type": 4
+          },
+          "before": {
+            "data": 4,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\WaaSMedicSvc",
+          "name": "Start"
+        },
+        {
+          "after": {
+            "data": 2,
+            "type": 4
+          },
+          "before": {
+            "data": 3,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\StorSvc",
+          "name": "Start"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": {
+            "data": 0,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\StorSvc",
+          "name": "DelayedAutoStart"
+        },
+        {
+          "after": {
+            "data": 2,
+            "type": 4
+          },
+          "before": {
+            "data": 4,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\iphlpsvc",
+          "name": "Start"
+        },
+        {
+          "after": {
+            "data": 3,
+            "type": 4
+          },
+          "before": {
+            "data": 4,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\SensorService",
+          "name": "Start"
+        },
+        {
+          "after": {
+            "data": 3,
+            "type": 4
+          },
+          "before": {
+            "data": 4,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\XblAuthManager",
+          "name": "Start"
+        },
+        {
+          "after": {
+            "data": 3,
+            "type": 4
+          },
+          "before": {
+            "data": 4,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\DisplayEnhancementService",
+          "name": "Start"
+        },
+        {
+          "after": {
+            "data": 3,
+            "type": 4
+          },
+          "before": {
+            "data": 4,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\GraphicsPerfSvc",
+          "name": "Start"
+        },
+        {
+          "key": "ControlSet001\\Services\\edgeupdate",
+          "removed_key": true
+        },
+        {
+          "key": "ControlSet001\\Services\\edgeupdatem",
+          "removed_key": true
+        }
+      ],
+      "original": "19a491ce2ef1dd79af5b4d4c4e4eade01bd513be0413d1b9f918a999a01620d3"
+    }
+  },
+  "desktop": "a71ffcc280473dc685ffcf65ea1069d8c059b605d15be4e114291705bf421b93",
+  "desktopTree": "f1b6b174ac12ffbbf69d0030ffc80037c0174b2005f6229bfb08e51b89211fab",
+  "extra": {
+    "/Windows/System32/config/SOFTWARE": {
+      "new": "f623dd334e4b0d14246fc80243a9055ddf377f21db0dd36e6b62a80e06767f2c",
+      "operations": [
+        {
+          "after": {
+            "data": "C:\\Program Files\\S2C\\Features\\XPS",
+            "type": 2
+          },
+          "before": null,
+          "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\Servicing",
+          "name": "LocalSourcePath"
+        },
+        {
+          "after": {
+            "data": 1,
+            "type": 4
+          },
+          "before": null,
+          "key": "Policies\\Microsoft\\Windows\\Server\\ServerManager",
+          "name": "DoNotOpenAtLogon"
+        },
+        {
+          "after": {
+            "data": "hide:windowsupdate;windowsupdate-action;windowsupdate-activehours;windowsupdate-anotheruser;windowsupdate-history;windowsupdate-ipu;windowsupdate-optionalupdates;windowsupdate-options;windowsupdate-restartoptions;windowsupdate-uninstallupdates;windowsupdate-seekerondemand;windowsupdate-ux;windowsupdate-allowupdateservice;windowsinsider;windowsinsider-optin;delivery-optimization;delivery-optimization-activity;delivery-optimization-advanced;recovery;troubleshoot;a9;recall;recall-advanced;clicktodo;aicomponents;personalization-copilot;personalization-textinput-copilot-hardwarekey;privacy-backgroundaitasks;agenttools;privacy-agenttools;maps;maps-downloadmaps;crossdevice;mobile-devices;mobile-devices-addphone;mobile-devices-addphone-direct;system-resume;windowsdefender;findmydevice;privacy-systemaimodels;appactions;security-baseline;security-virusandthreatprotection;security-deviceprotection;privacy-feedback;about",
+            "type": 1
+          },
+          "before": {
+            "data": "hide:windowsupdate;windowsupdate-action;windowsupdate-activehours;windowsupdate-anotheruser;windowsupdate-history;windowsupdate-ipu;windowsupdate-optionalupdates;windowsupdate-options;windowsupdate-restartoptions;windowsupdate-uninstallupdates;windowsupdate-seekerondemand;windowsupdate-ux;windowsupdate-allowupdateservice;windowsinsider;windowsinsider-optin;delivery-optimization;delivery-optimization-activity;delivery-optimization-advanced;recovery;troubleshoot;a9;recall;recall-advanced;clicktodo;aicomponents;personalization-copilot;personalization-textinput-copilot-hardwarekey;privacy-backgroundaitasks;agenttools;privacy-agenttools;maps;maps-downloadmaps;crossdevice;mobile-devices;mobile-devices-addphone;mobile-devices-addphone-direct;system-resume;windowsdefender;findmydevice;privacy-systemaimodels;appactions;security-baseline;security-virusandthreatprotection;security-deviceprotection;privacy-feedback",
+            "type": 1
+          },
+          "key": "Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "name": "SettingsPageVisibility"
+        }
+      ],
+      "original": "5421b78d31a626227029f54295dc30466068f0aa71852ebf4ee8b6f251127fb7"
+    },
+    "/Windows/System32/config/SYSTEM": {
+      "new": "fbdf4a5f9da7fd631a9ea779cf221f8bfe1b078dd5057bfc124af73b7638dfb6",
+      "operations": [
+        {
+          "after": {
+            "data": 2,
+            "type": 4
+          },
+          "before": {
+            "data": 4,
+            "type": 4
+          },
+          "key": "ControlSet001\\Services\\storqosflt",
+          "name": "Start"
+        }
+      ],
+      "original": "429497b77ce42391884bdb4441d4a946a99cee4d24d092c872571c9f1cc106a3"
+    }
+  },
+  "features": "%windir%\\system32\\OptionalFeatures.exe",
+  "hives": {
+    "/Users/Default/NTUSER.DAT": "d80cc074ccebc2ab27fdfb3b82d05a81a2ce048f1c152d28352183b40bf233c0",
+    "/Windows/System32/config/SOFTWARE": "f623dd334e4b0d14246fc80243a9055ddf377f21db0dd36e6b62a80e06767f2c",
+    "/Windows/System32/config/SYSTEM": "fbdf4a5f9da7fd631a9ea779cf221f8bfe1b078dd5057bfc124af73b7638dfb6"
+  },
+  "information": "msinfo32.exe",
+  "label": "sv08",
+  "licensedTermUnchanged": true,
+  "navigation": "73227569c6e78275b9eacfda72e2892e6c09478e2c208b1de4359e2dbe524516",
+  "program": "b68a8d58c6d3a66644179699f133f8c542d19b5622df5e00cce3f507d9644ebd",
+  "routes": {
+    "/Program Files/S2C/ProgramTasks.xml": {
+      "bytes": 4180,
+      "changed": [
+        [
+          "%windir%\\system32\\ServerManager.exe -arw",
+          "%windir%\\system32\\OptionalFeatures.exe"
+        ]
+      ],
+      "entries": 1,
+      "excluded": [],
+      "sha256": "fe2e1d8da85e876c478da8b635cf1d6bfc5e4ca9e6d64bbfc2c087cb633f6e79",
+      "source": "6ece40c9ebbf6eefa8395cc702cc2174964caeddc1bcee55a2fedadd9b4b9f4c"
+    },
+    "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{5D052938-DA98-4B1B-A76C-774B04A1E887}.xml": {
+      "bytes": 1740964,
+      "changed": [
+        [
+          "%windir%\\system32\\ServerManager.exe -arw",
+          "%windir%\\system32\\OptionalFeatures.exe"
+        ]
+      ],
+      "entries": 1546,
+      "excluded": [
+        "AAA_SettingsGroupPCSystemDeviceDetails-2",
+        "AAA_SettingsGroupPCSystemDeviceDetails",
+        "AAA_SettingsGroupPCSystemDeviceDetails_v2-2",
+        "AAA_SettingsGroupPCSystemDeviceDetails_v2",
+        "AAA_SettingsGroupPCSystemReuseAndRecycle_ExpanderHeader",
+        "AAA_SettingsGroupPCSystemSupportInfo",
+        "AAA_SettingsGroupPCSystemWindowDetails",
+        "AAA_SettingsGroupPCSystemWindowDetails_v2",
+        "AAA_SettingsPageAbout",
+        "AAA_SystemSettings_PCSystem_DeviceStorage",
+        "AAA_SystemSettings_PCSystem_DisplayAdapterStatus",
+        "AAA_SystemSettings_PCSystem_GetPCName",
+        "AAA_SystemSettings_PCSystem_InstalledRamStatus",
+        "AAA_SystemSettings_PCSystem_PenAndTouchStatus",
+        "AAA_SystemSettings_PCSystem_ProcessorStatus",
+        "AAA_SystemSettings_PCSystem_ProductIdStatus",
+        "AAA_SystemSettings_PCSystem_RenamePC",
+        "AAA_SystemSettings_PCSystem_SystemTypeStatus"
+      ],
+      "sha256": "645d2002edd35fd6ddc6719456f95bf46fbc5b2c1591f50a1d0df24e4deb05b5",
+      "source": "ee1a28adc87f53ff2537cefe1f7d560242ccb18fc80a001153e4de44e49ceb10"
+    },
+    "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{D6E2A6C6-627C-44F2-8A5C-4959AC0C2B2D}.xml": {
+      "bytes": 1532559,
+      "changed": [
+        [
+          "%windir%\\system32\\ServerManager.exe -arw",
+          "%windir%\\system32\\OptionalFeatures.exe"
+        ]
+      ],
+      "entries": 1372,
+      "excluded": [
+        "AAA_SettingsGroupPCSystemDeviceDetails-2",
+        "AAA_SettingsGroupPCSystemDeviceDetails",
+        "AAA_SettingsGroupPCSystemDeviceDetails_v2-2",
+        "AAA_SettingsGroupPCSystemDeviceDetails_v2",
+        "AAA_SettingsGroupPCSystemReuseAndRecycle_ExpanderHeader",
+        "AAA_SettingsGroupPCSystemSupportInfo",
+        "AAA_SettingsGroupPCSystemWindowDetails",
+        "AAA_SettingsGroupPCSystemWindowDetails_v2",
+        "AAA_SettingsPageAbout",
+        "AAA_SystemSettings_PCSystem_DeviceStorage",
+        "AAA_SystemSettings_PCSystem_DisplayAdapterStatus",
+        "AAA_SystemSettings_PCSystem_GetPCName",
+        "AAA_SystemSettings_PCSystem_InstalledRamStatus",
+        "AAA_SystemSettings_PCSystem_PenAndTouchStatus",
+        "AAA_SystemSettings_PCSystem_ProcessorStatus",
+        "AAA_SystemSettings_PCSystem_ProductIdStatus",
+        "AAA_SystemSettings_PCSystem_RenamePC",
+        "AAA_SystemSettings_PCSystem_SystemTypeStatus"
+      ],
+      "sha256": "d782c464da69e2a562a667506621e233dec855170620f3a0184e790d44f36dac",
+      "source": "cbd5a9206346974676e745b5d2a66a713bfcc0471abb940867cd0afc36731942"
+    },
+    "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{FDB289F3-FCFC-4702-8015-18926E996EC1}.xml": {
+      "bytes": 1409647,
+      "changed": [
+        [
+          "%windir%\\system32\\ServerManager.exe -arw",
+          "%windir%\\system32\\OptionalFeatures.exe"
+        ]
+      ],
+      "entries": 1372,
+      "excluded": [
+        "AAA_SettingsGroupPCSystemDeviceDetails-2",
+        "AAA_SettingsGroupPCSystemDeviceDetails",
+        "AAA_SettingsGroupPCSystemDeviceDetails_v2-2",
+        "AAA_SettingsGroupPCSystemDeviceDetails_v2",
+        "AAA_SettingsGroupPCSystemReuseAndRecycle_ExpanderHeader",
+        "AAA_SettingsGroupPCSystemSupportInfo",
+        "AAA_SettingsGroupPCSystemWindowDetails",
+        "AAA_SettingsGroupPCSystemWindowDetails_v2",
+        "AAA_SettingsPageAbout",
+        "AAA_SystemSettings_PCSystem_DeviceStorage",
+        "AAA_SystemSettings_PCSystem_DisplayAdapterStatus",
+        "AAA_SystemSettings_PCSystem_GetPCName",
+        "AAA_SystemSettings_PCSystem_InstalledRamStatus",
+        "AAA_SystemSettings_PCSystem_PenAndTouchStatus",
+        "AAA_SystemSettings_PCSystem_ProcessorStatus",
+        "AAA_SystemSettings_PCSystem_ProductIdStatus",
+        "AAA_SystemSettings_PCSystem_RenamePC",
+        "AAA_SystemSettings_PCSystem_SystemTypeStatus"
+      ],
+      "sha256": "a81a50801da34796a9084fc1dc7f91534013969042484b26c382bd8c8bc764df",
+      "source": "fc3ae3751c5956766d447b67f9d60110ef8dd4b6755910bf12c1c57f09d3d89c"
+    }
+  },
+  "serviceStart": {
+    "storqosflt": 2
+  },
+  "source": "c676ea76d9cdcf5fe4ead97fffdce03ed425bb621ac79a87d1b17a2ec1b485fc",
+  "stagePolicy": "7baaa34b9e9e90140776e064d31e14ec19a65f9cdeece9085b9b205451a9c5d1"
+}

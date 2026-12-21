@@ -1,0 +1,8 @@
+[package]
+name = "s2c-win32-fallback"
+version = "1.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+s2c-ipc-contract = { path = "../s2c-ipc-contract" }

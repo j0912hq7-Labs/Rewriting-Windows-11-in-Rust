@@ -1,0 +1,19 @@
+S2C-HV08-PROD-008 7ecaa904dfed1aece61bf9f0311292a38b50895d68b95042c128aeafadbdbf3b E: 19:15:53.09 
+edition 0 19:16:48.62 
+table-before 0 19:16:51.65 
+add-0-0 0 19:17:06.46 
+add-0-1 0 19:17:15.09 
+add-1-0 0 19:17:26.07 
+add-1-1 0 19:17:33.77 
+add-2-0 0 19:17:40.36 
+add-2-1 0 19:17:46.32 
+add-zh-cn 0 19:17:52.05 
+table-configured 0 19:17:55.05 
+configured OptionalFeatures.exe 
+check-0 0 19:17:57.63 
+check-1 0 19:18:00.12 
+check-2 0 19:18:02.64 
+check-3 0 19:18:05.17 
+check-4 0 19:18:07.66 
+check-5 0 19:18:10.14 
+COMPLETE 19:19:43.65 

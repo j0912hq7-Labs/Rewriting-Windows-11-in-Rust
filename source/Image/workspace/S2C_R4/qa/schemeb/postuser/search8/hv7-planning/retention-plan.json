@@ -1,0 +1,3381 @@
+{
+  "caution": [
+    "Preserve native ownership for every protected identity. Omit both preparation step 20 and remove step 22, not just step 22.",
+    "The Hyper-V tools require ServerManager-Core-RSAT-Role-Tools. Its neutral and Chinese parent packages are touched earlier by steps 2 and 10.",
+    "The failover clustering reference is a separate detect clause. Only a real servicing trial establishes applicability after conversion.",
+    "HostGuardian is off by default in the source MUM. HgsClient-Core is inside the role package tree and must not be confused with the separate HostGuardian feature or HostGuardianService role.",
+    "No assertion of support for a Server to IoT edition conversion. No post-conversion activation, runtime virtualization or hardware tests were performed."
+  ],
+  "gateEvidence": {
+    "microsoft-windows-editionpack-server-optional-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "foreignToRoleTree": true,
+      "id": "microsoft-windows-editionpack-server-optional-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+      "serverCBS": {
+        "CurrentState": 112,
+        "Visibility": 2
+      },
+      "serverMum": true,
+      "sourceSha256": "4997ee4d093eb3dd9cfdc21ee2300bbebaf98954275a4c86979b7392dae79c0a",
+      "v3CBS": {
+        "CurrentState": 112,
+        "Visibility": 2
+      },
+      "v3Mum": true
+    },
+    "microsoft-windows-editionpack-server-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "foreignToRoleTree": true,
+      "id": "microsoft-windows-editionpack-server-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+      "serverCBS": {
+        "CurrentState": 112,
+        "Visibility": 2
+      },
+      "serverMum": true,
+      "sourceSha256": "0d434cb3317ff0a5810d9393f1bcff4844d7f05652e6736a3f0f3a21e6aada48",
+      "v3CBS": {
+        "CurrentState": 112,
+        "Visibility": 2
+      },
+      "v3Mum": true
+    },
+    "microsoft-windows-foundation-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "foreignToRoleTree": true,
+      "id": "microsoft-windows-foundation-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+      "serverCBS": {
+        "CurrentState": 112,
+        "Visibility": 1
+      },
+      "serverMum": true,
+      "sourceSha256": "e97ff82c873d6c9bdca6071e8c36c08fc159634291f57ac6a3d1fc4908f4b08d",
+      "v3CBS": {
+        "CurrentState": 112,
+        "Visibility": 1
+      },
+      "v3Mum": true
+    },
+    "microsoft-windows-server-desktopux-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "foreignToRoleTree": true,
+      "id": "microsoft-windows-server-desktopux-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+      "serverCBS": {
+        "CurrentState": 112,
+        "Visibility": 2
+      },
+      "serverMum": true,
+      "sourceSha256": "e71599b1b3897f814cd8038b8299e25fb1ce02cda9475b78eaf190617626d6cc",
+      "v3CBS": {
+        "CurrentState": 112,
+        "Visibility": 2
+      },
+      "v3Mum": true
+    },
+    "microsoft-windows-server-gui-mgmt-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "foreignToRoleTree": true,
+      "id": "microsoft-windows-server-gui-mgmt-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+      "serverCBS": {
+        "CurrentState": 112,
+        "Visibility": 2
+      },
+      "serverMum": true,
+      "sourceSha256": "10ee786d8e82952f1b40d79557b418ef8e7130fe7857a1add7b336c97e3f3021",
+      "v3CBS": {
+        "CurrentState": 112,
+        "Visibility": 2
+      },
+      "v3Mum": true
+    },
+    "microsoft-windows-servercore-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "foreignToRoleTree": true,
+      "id": "microsoft-windows-servercore-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+      "serverCBS": {
+        "CurrentState": 112,
+        "Visibility": 1
+      },
+      "serverMum": true,
+      "sourceSha256": "1a4bbbe7d4e72c85e1cafee3742bf9d6ca839de4b795b22cefc7380bdf124431",
+      "v3CBS": {
+        "CurrentState": 112,
+        "Visibility": 1
+      },
+      "v3Mum": true
+    }
+  },
+  "hostClientWithinHyperV": [
+    "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+    "microsoft-hyper-v-package-base-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+    "microsoft-windows-hgsclient-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+  ],
+  "legacySha": "b607dd8ab83f65b97fab08798d6711226f56963ffeb8848b0989acce547ff25e",
+  "legacySteps": [
+    {
+      "entries": 325,
+      "kind": "YAYA-pass1",
+      "omitWholeStep": false,
+      "originalOperation": "yaya",
+      "reserved": [
+        {
+          "configLines": [
+            255,
+            650
+          ],
+          "id": "Microsoft-Windows-CoreSystem-ServerManager-Core-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            256,
+            651
+          ],
+          "id": "Microsoft-Windows-CoreSystem-ServerManager-Core-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        }
+      ],
+      "step": 2,
+      "untouched": 323
+    },
+    {
+      "entries": 40,
+      "kind": "REMOVE batch 7 (mgmt)",
+      "omitWholeStep": false,
+      "originalOperation": "remove-packages",
+      "reserved": [
+        {
+          "configLines": [
+            255,
+            650
+          ],
+          "id": "Microsoft-Windows-CoreSystem-ServerManager-Core-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            256,
+            651
+          ],
+          "id": "Microsoft-Windows-CoreSystem-ServerManager-Core-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        }
+      ],
+      "step": 10,
+      "untouched": 38
+    },
+    {
+      "entries": 27,
+      "kind": "YAYA-pass3 (Hyper-V server role)",
+      "omitWholeStep": true,
+      "originalOperation": "yaya",
+      "reserved": [
+        {
+          "configLines": [
+            839,
+            874
+          ],
+          "id": "HyperV-Compute-System-AzureVirtualMachine-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            840,
+            875
+          ],
+          "id": "HyperV-Compute-System-VirtualMachine-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            841,
+            876
+          ],
+          "id": "HyperV-IntegrationComponents-VirtualDevice-Server-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            842,
+            877
+          ],
+          "id": "HyperV-LegacyChipset-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            843,
+            878
+          ],
+          "id": "HyperV-Networking-VirtualDevice-Emulated-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            844,
+            879
+          ],
+          "id": "HyperV-Storage-QoS-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            845,
+            880
+          ],
+          "id": "HyperV-Storage-VirtualDevice-FibreChannel-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            846,
+            881
+          ],
+          "id": "HyperV-Storage-VirtualDevice-IDE-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            847,
+            882
+          ],
+          "id": "HyperV-UX-Common-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            848,
+            883
+          ],
+          "id": "HyperV-UX-PowerShell-Module-HyperV-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            849,
+            884
+          ],
+          "id": "HyperV-UX-PowerShell-Module-HyperV-WOW64-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            850,
+            885
+          ],
+          "id": "HyperV-UX-UI-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            851,
+            886
+          ],
+          "id": "HyperV-UX-UI-Wrapper-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            852,
+            887
+          ],
+          "id": "HyperV-VMMS-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            853,
+            888
+          ],
+          "id": "HyperV-VmTpm-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            854,
+            889
+          ],
+          "id": "HyperV-Vpci-VirtualDevice-DDA-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            855,
+            890
+          ],
+          "id": "Microsoft-Hyper-V-Offline-Common-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            856,
+            891
+          ],
+          "id": "Microsoft-Hyper-V-Offline-Core-Group-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            857,
+            892
+          ],
+          "id": "Microsoft-Hyper-V-Offline-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            858,
+            893
+          ],
+          "id": "Microsoft-Hyper-V-Online-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            859,
+            894
+          ],
+          "id": "Microsoft-Hyper-V-Online-Services-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            860,
+            895
+          ],
+          "id": "Microsoft-Hyper-V-Package-base-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            861,
+            896
+          ],
+          "id": "Microsoft-Hyper-V-ServerEdition-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            862,
+            897
+          ],
+          "id": "Microsoft-Onecore-SPP-VirtualDevice-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            863,
+            898
+          ],
+          "id": "Microsoft-Windows-HgsClient-Core-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            864,
+            899
+          ],
+          "id": "HyperV-UX-UI-Wrapper-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            865,
+            900
+          ],
+          "id": "Microsoft-Hyper-V-ServerEdition-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        }
+      ],
+      "step": 20,
+      "untouched": 0
+    },
+    {
+      "entries": 27,
+      "kind": "REMOVE batch 12 (Hyper-V server edition role + Hyper-V management holder)",
+      "omitWholeStep": true,
+      "originalOperation": "remove-packages",
+      "reserved": [
+        {
+          "configLines": [
+            839,
+            874
+          ],
+          "id": "HyperV-Compute-System-AzureVirtualMachine-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            840,
+            875
+          ],
+          "id": "HyperV-Compute-System-VirtualMachine-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            841,
+            876
+          ],
+          "id": "HyperV-IntegrationComponents-VirtualDevice-Server-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            842,
+            877
+          ],
+          "id": "HyperV-LegacyChipset-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            843,
+            878
+          ],
+          "id": "HyperV-Networking-VirtualDevice-Emulated-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            844,
+            879
+          ],
+          "id": "HyperV-Storage-QoS-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            845,
+            880
+          ],
+          "id": "HyperV-Storage-VirtualDevice-FibreChannel-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            846,
+            881
+          ],
+          "id": "HyperV-Storage-VirtualDevice-IDE-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            847,
+            882
+          ],
+          "id": "HyperV-UX-Common-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            848,
+            883
+          ],
+          "id": "HyperV-UX-PowerShell-Module-HyperV-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            849,
+            884
+          ],
+          "id": "HyperV-UX-PowerShell-Module-HyperV-WOW64-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            850,
+            885
+          ],
+          "id": "HyperV-UX-UI-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            851,
+            886
+          ],
+          "id": "HyperV-UX-UI-Wrapper-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            852,
+            887
+          ],
+          "id": "HyperV-VMMS-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            853,
+            888
+          ],
+          "id": "HyperV-VmTpm-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            854,
+            889
+          ],
+          "id": "HyperV-Vpci-VirtualDevice-DDA-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            855,
+            890
+          ],
+          "id": "Microsoft-Hyper-V-Offline-Common-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            856,
+            891
+          ],
+          "id": "Microsoft-Hyper-V-Offline-Core-Group-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            857,
+            892
+          ],
+          "id": "Microsoft-Hyper-V-Offline-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            858,
+            893
+          ],
+          "id": "Microsoft-Hyper-V-Online-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            859,
+            894
+          ],
+          "id": "Microsoft-Hyper-V-Online-Services-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            860,
+            895
+          ],
+          "id": "Microsoft-Hyper-V-Package-base-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            861,
+            896
+          ],
+          "id": "Microsoft-Hyper-V-ServerEdition-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            862,
+            897
+          ],
+          "id": "Microsoft-Onecore-SPP-VirtualDevice-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            863,
+            898
+          ],
+          "id": "Microsoft-Windows-HgsClient-Core-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            864,
+            899
+          ],
+          "id": "HyperV-UX-UI-Wrapper-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        },
+        {
+          "configLines": [
+            865,
+            900
+          ],
+          "id": "Microsoft-Hyper-V-ServerEdition-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        }
+      ],
+      "step": 22,
+      "untouched": 0
+    }
+  ],
+  "records": {
+    "basis.json": "38dc0e6a2e80c6078af67481dd14c7eef66c0ab3f0437c6faa1b1e81f601b9c1",
+    "dependencies.json": "e972bc5437355915cb9f73671c4d3e260923647ebeaeb8278ae8325d87d6bef3",
+    "mum-evidence.json": "e11254734dd19e5ecac2d99e28eff24d16af6170bc5c896577b2bfffcfd168c0",
+    "physical.json": "19f3b63d54272a52502f4780ab04187752a5d6fd4dde5bcc37a6ddc1dd8ec282",
+    "uup-index.json": "a03a057f2f9a5e9aff1fb9065ef5003f909e1aee197c009ff009aa0c23592e73"
+  },
+  "reserveDistinct": 29,
+  "roleClosure": {
+    "checks": [
+      {
+        "bytes": 1053,
+        "metadataIndex3Match": true,
+        "name": "hyperv-chipset-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "1f8ab15af81733ff13541c75b301fdc1c76b89d6"
+      },
+      {
+        "bytes": 11615,
+        "metadataIndex3Match": true,
+        "name": "hyperv-chipset-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "7c20540dfda8fb7bbbdda23b7e1d99f2a6704cdd"
+      },
+      {
+        "bytes": 800,
+        "metadataIndex3Match": true,
+        "name": "hyperv-chipset-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "76bd78dce00cf8bd3c1396a8b59e0d89a6492c5b"
+      },
+      {
+        "bytes": 13472,
+        "metadataIndex3Match": true,
+        "name": "hyperv-chipset-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "35c63fdf92111fbf2e5b57ba520200a5ff575a43"
+      },
+      {
+        "bytes": 1415,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-host-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "8198fd8155cf435acbfe31d8c8d2f1b8172db46e"
+      },
+      {
+        "bytes": 13154,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-host-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "47ca2ccc900066bd61432b7504b07e764bd4ed67"
+      },
+      {
+        "bytes": 1909,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-host-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "6c3655c02824a92f5a04974ccac52e79aa38618b"
+      },
+      {
+        "bytes": 18950,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-host-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "71f5d670ebb0361229b9ba49239d540faa853d80"
+      },
+      {
+        "bytes": 1470,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-host-virtualmachines-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "14aff0360b212b0934afcd823fc76dabd393457e"
+      },
+      {
+        "bytes": 11256,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-host-virtualmachines-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "91aef7757cc6e65fb24a278650751e0e7610b337"
+      },
+      {
+        "bytes": 1581,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-host-virtualmachines-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "a443e5354f1c80ab40d848f993647dc22275facb"
+      },
+      {
+        "bytes": 14148,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-host-virtualmachines-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "aa336aade3d3765e009a720d60c4284406ddbe61"
+      },
+      {
+        "bytes": 6345,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-system-azurevirtualmachine-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "06feda21a4a04fc023d005cf9fa2ac4098ae1139"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-system-azurevirtualmachine-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "848c9ebcb56a831fffb127127a2974f00623de78"
+      },
+      {
+        "bytes": 6095,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-system-azurevirtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "0863fee1d76a552a2addf365f5f74d3f952c6bf2"
+      },
+      {
+        "bytes": 11063,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-system-azurevirtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "53f589598fab23ac082eaa08ef5369de35efbdf2"
+      },
+      {
+        "bytes": 2531,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "9ed831389455f81b7820a096565eb4cd5b5621d0"
+      },
+      {
+        "bytes": 11615,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "5a0bcb5614596f04fe7d201bcd524e751e9ac7be"
+      },
+      {
+        "bytes": 2264,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "68a13922b834ac43b149ee52c4e961be97d430a3"
+      },
+      {
+        "bytes": 12163,
+        "metadataIndex3Match": true,
+        "name": "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "7f1f67a129426f09ca85f25b1543c22e1125fd8d"
+      },
+      {
+        "bytes": 1133,
+        "metadataIndex3Match": true,
+        "name": "hyperv-dynamicmemory-virtualdevice-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "db013a30f27b309b71653cb7d3a2ae9257dae1bc"
+      },
+      {
+        "bytes": 11259,
+        "metadataIndex3Match": true,
+        "name": "hyperv-dynamicmemory-virtualdevice-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "87a958458fd2a21b279fcd347a3ed0f7259763c4"
+      },
+      {
+        "bytes": 860,
+        "metadataIndex3Match": true,
+        "name": "hyperv-dynamicmemory-virtualdevice-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "1fb6329ab48663f4b1b43640511730b1eac199bd"
+      },
+      {
+        "bytes": 11642,
+        "metadataIndex3Match": true,
+        "name": "hyperv-dynamicmemory-virtualdevice-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "687ba8aa31c267f2c1759ae0501234741da46913"
+      },
+      {
+        "bytes": 1057,
+        "metadataIndex3Match": true,
+        "name": "hyperv-hvsocket-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "6b0aa27f5cfaf55434e5c723cdd91ec62330697a"
+      },
+      {
+        "bytes": 10847,
+        "metadataIndex3Match": true,
+        "name": "hyperv-hvsocket-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "347bc593bccd22a3b9ee585f2d980bd7a0796641"
+      },
+      {
+        "bytes": 803,
+        "metadataIndex3Match": true,
+        "name": "hyperv-hvsocket-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "f4dfdd29a5d72c968d1b734d524df3a7b49e402d"
+      },
+      {
+        "bytes": 13514,
+        "metadataIndex3Match": true,
+        "name": "hyperv-hvsocket-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "a671ea45ddb14bbeede8c84f38abeb75ff2d65d8"
+      },
+      {
+        "bytes": 3003,
+        "metadataIndex3Match": true,
+        "name": "hyperv-hypervisor-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "c3f736b03859d9c0a57bd06b1f8947a1e82a5e94"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "hyperv-hypervisor-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "b95571790b77e9064cf4bb391ffdba300e2c4a40"
+      },
+      {
+        "bytes": 2755,
+        "metadataIndex3Match": true,
+        "name": "hyperv-hypervisor-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "5a2805f78771ee3221f9a152b95d715deedcbdff"
+      },
+      {
+        "bytes": 11531,
+        "metadataIndex3Match": true,
+        "name": "hyperv-hypervisor-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "e459984441c67f208d74a361dc2d10955332c7cb"
+      },
+      {
+        "bytes": 1185,
+        "metadataIndex3Match": true,
+        "name": "hyperv-integrationcomponents-virtualdevice-core-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "b0663683160f5c01bd596e54736b6fd6a75c8b23"
+      },
+      {
+        "bytes": 11259,
+        "metadataIndex3Match": true,
+        "name": "hyperv-integrationcomponents-virtualdevice-core-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "99d89e166cc0cb2143ca409e829d98b93f408da1"
+      },
+      {
+        "bytes": 899,
+        "metadataIndex3Match": true,
+        "name": "hyperv-integrationcomponents-virtualdevice-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "870a3addb216ba776c9b96e932c0870bbec11b29"
+      },
+      {
+        "bytes": 11645,
+        "metadataIndex3Match": true,
+        "name": "hyperv-integrationcomponents-virtualdevice-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "73f369cbad5e326b97ba05217eeea4a697c251ea"
+      },
+      {
+        "bytes": 1193,
+        "metadataIndex3Match": true,
+        "name": "hyperv-integrationcomponents-virtualdevice-server-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "e100ce81fa8ddcaccaf87f889693b2ddd1ae8cb4"
+      },
+      {
+        "bytes": 11256,
+        "metadataIndex3Match": true,
+        "name": "hyperv-integrationcomponents-virtualdevice-server-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "df44c491840eb44f677443bed2f4376d7034451b"
+      },
+      {
+        "bytes": 905,
+        "metadataIndex3Match": true,
+        "name": "hyperv-integrationcomponents-virtualdevice-server-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "44b7c408a644ef8c716f4c9ae6fdb43ff9c57c0d"
+      },
+      {
+        "bytes": 11642,
+        "metadataIndex3Match": true,
+        "name": "hyperv-integrationcomponents-virtualdevice-server-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "d9483489e7dbd2b29dc60189294a0cf68bc997ce"
+      },
+      {
+        "bytes": 1400,
+        "metadataIndex3Match": true,
+        "name": "hyperv-isolatedvm-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "6e2e7246cfd9d6fa9a4091a41f8543433ea94981"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "hyperv-isolatedvm-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "2abb0df23ecb00b61e2a10a37d334ca52cbdf485"
+      },
+      {
+        "bytes": 1146,
+        "metadataIndex3Match": true,
+        "name": "hyperv-isolatedvm-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "0abd0d7ea24cb513e41e07e1bc8d2d78fd115c80"
+      },
+      {
+        "bytes": 13052,
+        "metadataIndex3Match": true,
+        "name": "hyperv-isolatedvm-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "3df2a83dac6827da12eddb9d57049370a6f063a2"
+      },
+      {
+        "bytes": 1580,
+        "metadataIndex3Match": true,
+        "name": "hyperv-isolatedvm-svc-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "86533ba6a9a06a311d57a698dc252e9c0a8adba5"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "hyperv-isolatedvm-svc-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "ec9da0923b0aaea4556490cd981ba171307b7573"
+      },
+      {
+        "bytes": 1322,
+        "metadataIndex3Match": true,
+        "name": "hyperv-isolatedvm-svc-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "d0322c14c457cf178c230aa5954aa91e76a91213"
+      },
+      {
+        "bytes": 11488,
+        "metadataIndex3Match": true,
+        "name": "hyperv-isolatedvm-svc-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "2b4b80ff82046d24dd8c69256e6c98eef235553d"
+      },
+      {
+        "bytes": 1061,
+        "metadataIndex3Match": true,
+        "name": "hyperv-kmcl-host-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "aba0d8e33364fc1bfb078a4943911380e92f1ae4"
+      },
+      {
+        "bytes": 10874,
+        "metadataIndex3Match": true,
+        "name": "hyperv-kmcl-host-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "4b74759379f767322370eef0a9935c297a7b14cb"
+      },
+      {
+        "bytes": 806,
+        "metadataIndex3Match": true,
+        "name": "hyperv-kmcl-host-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "eb1166c08272d726ec2585ae0e13b850a9e8dd0f"
+      },
+      {
+        "bytes": 11683,
+        "metadataIndex3Match": true,
+        "name": "hyperv-kmcl-host-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "bf7ad72bbed49e1f1686227584062395e36a94ae"
+      },
+      {
+        "bytes": 1405,
+        "metadataIndex3Match": true,
+        "name": "hyperv-legacychipset-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "606753cc74c3f16ad350a8194be647f64bbbd62b"
+      },
+      {
+        "bytes": 11259,
+        "metadataIndex3Match": true,
+        "name": "hyperv-legacychipset-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "abed499a3513e8b539a449ebeaf871437b20e77b"
+      },
+      {
+        "bytes": 1148,
+        "metadataIndex3Match": true,
+        "name": "hyperv-legacychipset-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "38462c78756f2b1031a76d877683198cd7ec7dab"
+      },
+      {
+        "bytes": 12336,
+        "metadataIndex3Match": true,
+        "name": "hyperv-legacychipset-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "703b7fcc1d3790b2ccc966d4e60e41e8eb3d9729"
+      },
+      {
+        "bytes": 3164,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "5065d9080cc3836b73bddc13cd3ee1676ca9b512"
+      },
+      {
+        "bytes": 14255,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "2ed6f09542abbbce4ea42742f11be73ade4fd9aa"
+      },
+      {
+        "bytes": 3180,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "b19cbf8bbb754b3495b850fe635d0cfef3726a8c"
+      },
+      {
+        "bytes": 18464,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "12c91d199f419ef11f75920b98686089efa93eae"
+      },
+      {
+        "bytes": 1157,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-virtualdevice-emulated-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "af0c9f07a0d91bc95f54e1b2246f92754c425ae7"
+      },
+      {
+        "bytes": 11231,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-virtualdevice-emulated-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "aaf5f5320d79a31ec8b29aa52c53c23bf79162dd"
+      },
+      {
+        "bytes": 878,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-virtualdevice-emulated-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "f6938a61f4289566ea033dbf670eec79440fb23f"
+      },
+      {
+        "bytes": 11690,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-virtualdevice-emulated-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "cd0325d4ddbfae6a8b78e44bf8240baec090b3e1"
+      },
+      {
+        "bytes": 1492,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-virtualdevice-synthetic-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "fe16bfc23ccf7a549edc03ac05305bb7182996f6"
+      },
+      {
+        "bytes": 11259,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-virtualdevice-synthetic-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "c1c77fb14a74defe669edbfc4f1a47aa9d99d9b2"
+      },
+      {
+        "bytes": 1214,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-virtualdevice-synthetic-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "9af586f6187e486b8756258e31fecc526abb8e56"
+      },
+      {
+        "bytes": 11674,
+        "metadataIndex3Match": true,
+        "name": "hyperv-networking-virtualdevice-synthetic-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "88a6c25bedf071ef82c1b1ba9bbf23f39e87c51a"
+      },
+      {
+        "bytes": 2751,
+        "metadataIndex3Match": true,
+        "name": "hyperv-primitive-virtualmachine-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "0fcf87e38a86ee7fa0997cef24562ee25c5a80e9"
+      },
+      {
+        "bytes": 10686,
+        "metadataIndex3Match": true,
+        "name": "hyperv-primitive-virtualmachine-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "0c21a4d8727a12b24bfd5314efacf1e593da1ef7"
+      },
+      {
+        "bytes": 2504,
+        "metadataIndex3Match": true,
+        "name": "hyperv-primitive-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "417614621159f06d5694c3dc97e6dbd56ddb6137"
+      },
+      {
+        "bytes": 10683,
+        "metadataIndex3Match": true,
+        "name": "hyperv-primitive-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "fd60b7a7715d618c4b9a701d3708353c57181ba7"
+      },
+      {
+        "bytes": 1389,
+        "metadataIndex3Match": true,
+        "name": "hyperv-rdp4vs-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "3741402bdde2d00207ce672ec4a0c340b7546e47"
+      },
+      {
+        "bytes": 10873,
+        "metadataIndex3Match": true,
+        "name": "hyperv-rdp4vs-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "83d0c4696b0d9dd54c69430e3b6410e434ce1ff3"
+      },
+      {
+        "bytes": 1139,
+        "metadataIndex3Match": true,
+        "name": "hyperv-rdp4vs-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "49ca1027fec1bc8d104ca6bef5f58cfa3be36c75"
+      },
+      {
+        "bytes": 11529,
+        "metadataIndex3Match": true,
+        "name": "hyperv-rdp4vs-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "9849d047f4d4e41a1feb1f8c5a965c68ba9b2a6b"
+      },
+      {
+        "bytes": 1069,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-qos-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "07d77ee875f34ac2b8305d2c29125ce3312943df"
+      },
+      {
+        "bytes": 11234,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-qos-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "f2bb05566ab7a8024c9458ae6b1d5cd9b32e2557"
+      },
+      {
+        "bytes": 812,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-qos-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "b87f01d19a9f729429dd0fc0cee2dfdbb13e0fe1"
+      },
+      {
+        "bytes": 11714,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-qos-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "8ecf738cbbcb2c356343e2de73ffa2ba1d3759e7"
+      },
+      {
+        "bytes": 1493,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-fibrechannel-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "3de24de8c25947b76faff9df0f503b063fb7f310"
+      },
+      {
+        "bytes": 11231,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-fibrechannel-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "44ac77289828658686e317cf85056fab6def7b72"
+      },
+      {
+        "bytes": 1215,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-fibrechannel-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "7bad3d54b7294d3391597d2eabda5911279636df"
+      },
+      {
+        "bytes": 12145,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-fibrechannel-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "4092ea10a00e570d8372bb385338df5c319f55b9"
+      },
+      {
+        "bytes": 1457,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-ide-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "4c97d56fe1b9ed5a25562df831bd61799b73b192"
+      },
+      {
+        "bytes": 11643,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-ide-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "a95174497fc5d8e8bd68049f47786f3d9090cf8d"
+      },
+      {
+        "bytes": 1188,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-ide-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "11ea6930b1f3c0bb00583d5075a1207f37524a50"
+      },
+      {
+        "bytes": 13479,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-ide-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "dca0cbef1cbc45ee69bcb68be2e8b7bc81317e45"
+      },
+      {
+        "bytes": 1461,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-pmem-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "ad6fd2e90bf920161377c73e40fde16a4d7ac17c"
+      },
+      {
+        "bytes": 11256,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-pmem-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "5a95ed51b5b6dbb82088353eb583d852eae23ab2"
+      },
+      {
+        "bytes": 1191,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-pmem-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "7cd13c83de50200d5aaf1be2b2e625518d21510f"
+      },
+      {
+        "bytes": 12105,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-pmem-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "e0f60ddedc5e76100be3a863a0e61dd3f86aba52"
+      },
+      {
+        "bytes": 1461,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-scsi-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "f93f0b8bc6e4101a538f12fb7052a860f6f356b1"
+      },
+      {
+        "bytes": 11643,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-scsi-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "6ea0f8595ee808bfb5c385d67002784682573417"
+      },
+      {
+        "bytes": 1191,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-scsi-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "828e71e2dbc333065738d7a3c30e5ce2d61198a4"
+      },
+      {
+        "bytes": 13421,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-scsi-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "add3fe5c8cf6d7e88ef4a6947cb0a018366297b7"
+      },
+      {
+        "bytes": 1457,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-smb-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "fa0856c9d63e9197ffb8c0e848942082e15cc3af"
+      },
+      {
+        "bytes": 11256,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-smb-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "32d9b4183aa189169e798360aeb6894ac6c75be5"
+      },
+      {
+        "bytes": 1188,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-smb-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "c61f0b2668fa132c28f8c1e04e4163e7a7d00771"
+      },
+      {
+        "bytes": 13173,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-virtualdevice-smb-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "6023c5af292ca12127504eb9ca77ea4a395b574d"
+      },
+      {
+        "bytes": 1720,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-vsp-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "08189da63c7d750ba557583b597a2d98c77503cb"
+      },
+      {
+        "bytes": 11607,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-vsp-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "f98d37367db2bef7dddd2044ebc8ef8d4719f374"
+      },
+      {
+        "bytes": 1530,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-vsp-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "7c9728da1df46ca682a722f309bee0404c965d28"
+      },
+      {
+        "bytes": 11635,
+        "metadataIndex3Match": true,
+        "name": "hyperv-storage-vsp-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "60dfca542e7b45ed4254cb8919e6b2a706a1b46e"
+      },
+      {
+        "bytes": 1061,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-common-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "f448a7997dc691993fd54f83ca911989507d0cdc"
+      },
+      {
+        "bytes": 12215,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-common-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "f95ab4fc70c4a2f7c98e38cbce8195be37c335b8"
+      },
+      {
+        "bytes": 806,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "8bef16b4fe6e903b4c4f64dcddc23db280f7f041"
+      },
+      {
+        "bytes": 13784,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "d7661190d7dd34ea12ab14167ee787d8c32bac9f"
+      },
+      {
+        "bytes": 1463,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-powershell-module-hyperv-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "080247f6effb61852127bdd65cff54209abf6060"
+      },
+      {
+        "bytes": 11618,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-powershell-module-hyperv-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "18dc559496aa133e6f1b8b1f829fade90df97b91"
+      },
+      {
+        "bytes": 1192,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-powershell-module-hyperv-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "5adc2d3eb4693c7b0a84a960b61ac2edc80ff225"
+      },
+      {
+        "bytes": 15136,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-powershell-module-hyperv-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "cee9978818b4046f2c42e2c15199c34af835f9d0"
+      },
+      {
+        "bytes": 1157,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-powershell-module-hyperv-wow64-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "236afa865a1aa38976a2a24dda2e334a8fa0c89a"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-powershell-module-hyperv-wow64-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "e20fc0178494e277caa92aecb39f2d0a9826975b"
+      },
+      {
+        "bytes": 878,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-powershell-module-hyperv-wow64-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "55283db7689b07d13884eaf170a48ae8a1cd54ab"
+      },
+      {
+        "bytes": 13733,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-powershell-module-hyperv-wow64-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "b81e3765ecea4566624938d0c7979efacfed2644"
+      },
+      {
+        "bytes": 1375,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-ui-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "adafa4e5a740c29d6fb0bd40f6cc257a9da8e262"
+      },
+      {
+        "bytes": 14682,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-ui-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "2135a6cfa28d6b230a5956f73edf78bb8931ae42"
+      },
+      {
+        "bytes": 1126,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-ui-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "8f5023a66bffe4bb6e87f104cccfbc62be6f9afe"
+      },
+      {
+        "bytes": 18973,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-ui-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "ffafe3bd6b4d75da22d482161f7b19ee13ff0726"
+      },
+      {
+        "bytes": 1877,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-ui-wrapper-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "6f3f78cb34f8f18ccfb06cc5430908d825da3e48"
+      },
+      {
+        "bytes": 10686,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-ui-wrapper-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "e8d4a04cf94a99bca01d7eab04af7d5b29f6655b"
+      },
+      {
+        "bytes": 3031,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-ui-wrapper-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "eb44c082bc1773aaa3e79ac1e4d1f3a2c8888fd6"
+      },
+      {
+        "bytes": 10657,
+        "metadataIndex3Match": true,
+        "name": "hyperv-ux-ui-wrapper-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "68578f5731eb30bfebf7db720364ad1436e2dcab"
+      },
+      {
+        "bytes": 1353,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vid-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "5f3fd4877bbe0101972a6bdaf44a487f9e36903b"
+      },
+      {
+        "bytes": 11795,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vid-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "9141f9d9f2456f3ebdf8cf3e9ab4c5298f3e0f07"
+      },
+      {
+        "bytes": 1165,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vid-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "89640d0619379e199648e2615ec9932920368b71"
+      },
+      {
+        "bytes": 12421,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vid-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "a9b9129abc60dbe70e6702b8ee7471f2f61551bb"
+      },
+      {
+        "bytes": 1049,
+        "metadataIndex3Match": true,
+        "name": "hyperv-virtio-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "7a017e81061f28494ba8ee5fbda556ba8d8b803d"
+      },
+      {
+        "bytes": 10847,
+        "metadataIndex3Match": true,
+        "name": "hyperv-virtio-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "e6e9644c014322bc70522c12dfc9cb30b8728ff6"
+      },
+      {
+        "bytes": 797,
+        "metadataIndex3Match": true,
+        "name": "hyperv-virtio-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "a8faea535a3e66b7424c8dea31aa7282b9083b49"
+      },
+      {
+        "bytes": 11450,
+        "metadataIndex3Match": true,
+        "name": "hyperv-virtio-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "3d9da394e13dd22ecb2f7af591814c34e4699613"
+      },
+      {
+        "bytes": 1714,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmbus-host-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "8ec6c289a65be134cc36e3545db2582d2875299a"
+      },
+      {
+        "bytes": 11610,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmbus-host-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "a899dab687e7574aa7ef506a2cc0a5a64e598858"
+      },
+      {
+        "bytes": 1524,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmbus-host-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "c02aa06128b6eb23373e638ec500de77b4e01674"
+      },
+      {
+        "bytes": 13697,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmbus-host-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "0b0326de4927df556342cf7e9ddbc701fd759c2a"
+      },
+      {
+        "bytes": 1432,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmbus-virtualdevice-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "f033306ec720dc0b4d3f9b1d373c7d2a41478961"
+      },
+      {
+        "bytes": 11234,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmbus-virtualdevice-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "edc03b6a37f7f583b2a85be13f7493690a5ae718"
+      },
+      {
+        "bytes": 1169,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmbus-virtualdevice-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "2db278adebaa9305362980eef8e3ee55b9bd686a"
+      },
+      {
+        "bytes": 11671,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmbus-virtualdevice-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "f563da263acd6fa5adf4d59bc38dc4ba469fb57f"
+      },
+      {
+        "bytes": 1041,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmms-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "ef8e4d20dffd78194e7e1b472ad137abb3372d9a"
+      },
+      {
+        "bytes": 11991,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmms-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "edd0f1a63c08f14be52a7ceb438c07f592d5759c"
+      },
+      {
+        "bytes": 791,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmms-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "4655f94f4cd036244c83de879532f023c57ec433"
+      },
+      {
+        "bytes": 15623,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmms-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "641165c170dbe5bd5ba7f040f4ca666263c64ac2"
+      },
+      {
+        "bytes": 1057,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmserial-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "a7eacee7f361a446f8a07e293e540bd66718b199"
+      },
+      {
+        "bytes": 11233,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmserial-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "86f0b95aa680a439ad56b21b2aae246d67976a91"
+      },
+      {
+        "bytes": 803,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmserial-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "76b07074a293bf550fd95d5bfb489745e65a0288"
+      },
+      {
+        "bytes": 11642,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmserial-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "7547f0521a5ef6840642e4b648d6658cc70bc4b9"
+      },
+      {
+        "bytes": 1045,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmtpm-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "d8de5e30d72df1d0a93ed906f80eaffe1f67bab9"
+      },
+      {
+        "bytes": 11615,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmtpm-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "fd0b7b5da94e7ee76c5809b725462118413ab9d5"
+      },
+      {
+        "bytes": 794,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmtpm-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "58932a5619ff7c6252dcf5d833ddcae6e11af961"
+      },
+      {
+        "bytes": 12249,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmtpm-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "e2f6836a3b4b84bda0b92478c24b28df90025a8b"
+      },
+      {
+        "bytes": 1069,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmuidevices-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "e54657ab38cd3972130ecbd4d0b7eabe44d518f1"
+      },
+      {
+        "bytes": 11259,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmuidevices-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "fe1699fc6ee982f384772f5038e3d169956a289a"
+      },
+      {
+        "bytes": 812,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmuidevices-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "9086d1333b30db1fd4a4ca3947f9bdbfd1133fc6"
+      },
+      {
+        "bytes": 11682,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vmuidevices-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "fdcc2e489b859b45dbfa9a62437736163156a0aa"
+      },
+      {
+        "bytes": 1759,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-dda-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "1028e319beba9d8ea3a014e28188af4b8af3fb0c"
+      },
+      {
+        "bytes": 11439,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-dda-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "0c187cd8c467e42080ce9588b800386c414b76b1"
+      },
+      {
+        "bytes": 1555,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-dda-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "139384123e4abd5d95e580f9bcffd9c0eebfbfec"
+      },
+      {
+        "bytes": 12240,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-dda-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "8b565559002cb76686031389d6b5bbde3343d596"
+      },
+      {
+        "bytes": 1454,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-flexio-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "f1cc98a6fab6b055f6bd5fe47d12abb45a350082"
+      },
+      {
+        "bytes": 10875,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-flexio-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "fce4e3922ddc909e85a0775d395aa131b2dd93d1"
+      },
+      {
+        "bytes": 1185,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-flexio-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "89f06e057278d5a9a57a468022db9c99683dd247"
+      },
+      {
+        "bytes": 11678,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-flexio-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "19678e09803577758fd177677e4877c2fa34033e"
+      },
+      {
+        "bytes": 1446,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-gpup-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "7dbd2b1fb485fd6e34777f71a1e472eb04fe7f52"
+      },
+      {
+        "bytes": 11259,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-gpup-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "f435213fc0b9eb947d61ad2105d87fef25a5129e"
+      },
+      {
+        "bytes": 1179,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-gpup-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "63c34d0b2520a3007f774b6b6511a4a4399ebbc1"
+      },
+      {
+        "bytes": 12472,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-virtualdevice-gpup-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "9252d9dff74d3620e264175b971ac65d900d8b2e"
+      },
+      {
+        "bytes": 1708,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-vsp-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "939bab59548cc96b0e8d937f6527fb01a13678e2"
+      },
+      {
+        "bytes": 11975,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-vsp-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "60b09a297e507b9cff39db8c605d3c4d2cddb025"
+      },
+      {
+        "bytes": 1521,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-vsp-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "bcaa22dd59caf2ad6d25a6acae07840a151f2ff7"
+      },
+      {
+        "bytes": 12609,
+        "metadataIndex3Match": true,
+        "name": "hyperv-vpci-vsp-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "0d5c75067e56af90bb17f85beb8d85f7f6433297"
+      },
+      {
+        "bytes": 1704,
+        "metadataIndex3Match": true,
+        "name": "hyperv-worker-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "43a28d06a795c614c96a1e456121783b030991fe"
+      },
+      {
+        "bytes": 11618,
+        "metadataIndex3Match": true,
+        "name": "hyperv-worker-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "771e8f851b9203cb7f6418feafd3d21d19508c38"
+      },
+      {
+        "bytes": 1456,
+        "metadataIndex3Match": true,
+        "name": "hyperv-worker-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "7eb88c9879fbd0cc9429ef22ad88df9ddc7a6c55"
+      },
+      {
+        "bytes": 14345,
+        "metadataIndex3Match": true,
+        "name": "hyperv-worker-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "48f70cea6476b110bdcce216d525ad2ebb6cad67"
+      },
+      {
+        "bytes": 1468,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-hypervisor-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "782a60868f36daa3ede7053347d3daf03396200e"
+      },
+      {
+        "bytes": 10872,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-hypervisor-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "f42977923c7e799f877afa46070fea1a18be95c9"
+      },
+      {
+        "bytes": 1203,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-hypervisor-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "5d31845cfd3b5bf264a98f19286f90d4b6d61d73"
+      },
+      {
+        "bytes": 11035,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-hypervisor-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "a885c2a2def014b4b15f65388588d2a53731e0da"
+      },
+      {
+        "bytes": 1475,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-common-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "c0487c092923f71408a08de95d281ce36c54eee5"
+      },
+      {
+        "bytes": 12207,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-common-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "94295781fe9416f51eef505a87326262cdb7f899"
+      },
+      {
+        "bytes": 1206,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "2f6d1136e2d6d4f222395ec691f8869fb428b2a2"
+      },
+      {
+        "bytes": 13240,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "b74f9b7f1e7dd38056cf1ffa304079577f379358"
+      },
+      {
+        "bytes": 3942,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-core-group-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "b7c7078674fcb8d7a99f5e8e56ec471c827d20ed"
+      },
+      {
+        "bytes": 12762,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-core-group-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "9893c7242bbfb97d15d928ad02c8e3606e3a737e"
+      },
+      {
+        "bytes": 3683,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-core-group-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "247c2145cfedddb280f8d77ba4a1521cf66400fb"
+      },
+      {
+        "bytes": 16389,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-core-group-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "80a29c04efe4a72fbed682fa65e16b6c59b4a146"
+      },
+      {
+        "bytes": 1443,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "b56e126f91e9b4b2fbc6a8f1db373a412329537c"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "e4f7c900744dfb6e87151fa3e230a38def2f2d34"
+      },
+      {
+        "bytes": 1181,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "ed3bc81172ef2da92b697240cef4108c40bbe5f8"
+      },
+      {
+        "bytes": 12105,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "1203fcb89c7c6d66486b7826334d3ab5f4d6238d"
+      },
+      {
+        "bytes": 1439,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "f0cbbabf526b4ba277094d3a00dd3370e70dbeee"
+      },
+      {
+        "bytes": 10658,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "d03de9645088d9c927bdefa1178ebc4cde134897"
+      },
+      {
+        "bytes": 1191,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "eebd7da90d677a9363444296b1d79f9a40525980"
+      },
+      {
+        "bytes": 10661,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "4aa35841843fbd528f25742f2e31a2c6d4db2670"
+      },
+      {
+        "bytes": 1479,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "ad26804578881ce38729908d167a699b8255f52c"
+      },
+      {
+        "bytes": 10847,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "e5154e9c585999716df82b806e6c7b7cc867777d"
+      },
+      {
+        "bytes": 1209,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "263693c2955bd48866a59ea2e6a96d2bc64c38dd"
+      },
+      {
+        "bytes": 12162,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "c9371859bc171509ba8f798a2cfb3455825e2b58"
+      },
+      {
+        "bytes": 1463,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-package-base-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "a9d0667154bf80ff4845d4cd2bffd51e64ae85dd"
+      },
+      {
+        "bytes": 10847,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-package-base-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "e9018395044243045d223b045440ce1c1d870ee8"
+      },
+      {
+        "bytes": 1196,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-package-base-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "6d230f60806717e0e525915bdbbb00429373ae39"
+      },
+      {
+        "bytes": 11969,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-package-base-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "59a87446d7f91e24c84c1919ad949c687e01f172"
+      },
+      {
+        "bytes": 6485,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "03974fb8dab494ccc9f5ebc4d37ff1538e1d9298"
+      },
+      {
+        "bytes": 10661,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "07fcda701a36c691066c896117557d2b04b8c752"
+      },
+      {
+        "bytes": 9158,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "7887d4009c5d4d1c7e37d1b60ed1f54fd0adc7a4"
+      },
+      {
+        "bytes": 10658,
+        "metadataIndex3Match": true,
+        "name": "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "6f76dda148d89ab0c2c622391768f0c4ba342473"
+      },
+      {
+        "bytes": 1121,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-cimfs-unionfs-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "86b963b31364306c3f058a8b07a0cd4d161546d8"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-cimfs-unionfs-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "35ba434424ad758cd56bc0f4698fa41424daf12d"
+      },
+      {
+        "bytes": 851,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-cimfs-unionfs-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "bc7b27dbcdf47e9dea3938d0407ba029c9af89f8"
+      },
+      {
+        "bytes": 13838,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-cimfs-unionfs-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "9bc49ab41f9b9b03edae6ff164ef25989afef6d4"
+      },
+      {
+        "bytes": 1447,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-containers-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "c148645d2ee7b0877c1315d98255097c0456e598"
+      },
+      {
+        "bytes": 10847,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-containers-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "4c4baaacce377cdf268815f8d77890972c6056be"
+      },
+      {
+        "bytes": 1182,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-containers-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "76ced3c69301af53238154cc6c38571088403d69"
+      },
+      {
+        "bytes": 12210,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-containers-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "fa0ab59dee2c5b2f90814dacd5c68651fe5b56d4"
+      },
+      {
+        "bytes": 1889,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-helium-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "6ec74a5998ccdfde4f51279ac10385a4d706e060"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-helium-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "f7a3c6291c37dd25a35549532b51a98f7786756e"
+      },
+      {
+        "bytes": 1628,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-helium-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "a0151381f088a7ed18bc554517a5107f57f0fede"
+      },
+      {
+        "bytes": 14386,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-helium-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "7cb7e21b687f637abd60048d59f92f3bf2fec20f"
+      },
+      {
+        "bytes": 2665,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-isolatedusermode-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "c2ad057f62b045dd25e9b198976124f4161ee23d"
+      },
+      {
+        "bytes": 10875,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-isolatedusermode-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "bb774bb73e565fd4287c0cc57ae38adc71564895"
+      },
+      {
+        "bytes": 2398,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-isolatedusermode-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "08e0eefba8241e93d80ce1b30c9e036fb87103be"
+      },
+      {
+        "bytes": 14130,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-isolatedusermode-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "183bc5c5cde7a643d16f032cdc8f26490316ecee"
+      },
+      {
+        "bytes": 1137,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-spp-virtualdevice-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "1a01eee963b7eaa87df0a442fdfc8f398f2bb249"
+      },
+      {
+        "bytes": 10847,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-spp-virtualdevice-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "c1accb57e3eae6b327c9f954d905b95e66ff039d"
+      },
+      {
+        "bytes": 863,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-spp-virtualdevice-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "2fd1a3df714043c4c28520d486679aa11cb6a32e"
+      },
+      {
+        "bytes": 11522,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-spp-virtualdevice-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "3da776f1fd3ad708f3b198f7348c0e071b588a5a"
+      },
+      {
+        "bytes": 1833,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-virtualizationbasedsecurity-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "f5c57184698de3e3ea8c2104716c9f5bd5268886"
+      },
+      {
+        "bytes": 10657,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-virtualizationbasedsecurity-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "30ac11012e76429ee0c61d01027ed39263be1138"
+      },
+      {
+        "bytes": 1566,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-virtualizationbasedsecurity-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "3a3c089577e1389e54165bcd3f98ffdd104dc18a"
+      },
+      {
+        "bytes": 10658,
+        "metadataIndex3Match": true,
+        "name": "microsoft-onecore-virtualizationbasedsecurity-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "4e5af05ce3ec6d56ca982ba84854bf766683adb0"
+      },
+      {
+        "bytes": 932,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-apisetschemaextension-hyperv-computecore-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "99f21c2aa4809c9675ecc0c8168a3f3875d01130"
+      },
+      {
+        "bytes": 11630,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-apisetschemaextension-hyperv-computecore-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "dbc2c5b1369cbce76a7f7fbb28955068ed9c3ca6"
+      },
+      {
+        "bytes": 938,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-apisetschemaextension-hyperv-computelegacy-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "159cf0f7e850d74a2153823306126c06092a0b14"
+      },
+      {
+        "bytes": 11631,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-apisetschemaextension-hyperv-computelegacy-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "b0651d63de5c7a43dfafd6db724d6ad1e9dd2560"
+      },
+      {
+        "bytes": 959,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-apisetschemaextension-hyperv-devicevirtualization-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "f7937ddedeaeb00131c03896f3b4e9ee9e2ba58a"
+      },
+      {
+        "bytes": 11620,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-apisetschemaextension-hyperv-devicevirtualization-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "a13f754b977370268638531a3cdb5625c01cd20d"
+      },
+      {
+        "bytes": 929,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-apisetschemaextension-hyperv-isolatedvm-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "a8d23fa02390213cef0e6c7832ab0e28e0191553"
+      },
+      {
+        "bytes": 11627,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-apisetschemaextension-hyperv-isolatedvm-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "12bb3ca660960fb2e916ece4ae30209ead0c1389"
+      },
+      {
+        "bytes": 3415,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-coresystem-servermanager-core-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "74d04fcdb0ddcd62a9abd169692939deb01986ed"
+      },
+      {
+        "bytes": 12555,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-coresystem-servermanager-core-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "3c996ffd2661ead37ad519d956af4a09b6155e51"
+      },
+      {
+        "bytes": 3807,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-coresystem-servermanager-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "cbf93ea06bf6b72b1addc0db17c734d821787623"
+      },
+      {
+        "bytes": 13352,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-coresystem-servermanager-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "5613b88edea5146d338048ea6560c036af26cba0"
+      },
+      {
+        "bytes": 1125,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-hgsclient-core-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "c1b87126ecd3477fc89a9315ebe3dfa9b1fec5c5"
+      },
+      {
+        "bytes": 16031,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-hgsclient-core-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "67bee1b4771345def6e360059073586408547275"
+      },
+      {
+        "bytes": 854,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-hgsclient-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "5d3cef2717978fca4cd56424488d957809da0e67"
+      },
+      {
+        "bytes": 26496,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-hgsclient-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "5148489794e0de83ce0a2ad49904b680282d3b50"
+      },
+      {
+        "bytes": 1221,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-common-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "72d72dce80c02884d6ca8585600679bd60645e8d"
+      },
+      {
+        "bytes": 10846,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-common-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "1393175fff4b445cfb523d60b8d66eac30a0f318"
+      },
+      {
+        "bytes": 926,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "4e9dd080b7de73fc0e430d145a7f7f6598dc6b76"
+      },
+      {
+        "bytes": 13893,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "484a0c1c073a0e15d30160a88aa71b8475c03edc"
+      },
+      {
+        "bytes": 1221,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-events-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "38bc8fca2d02708fb8cb8ed369c4d7793b3f9b3d"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-events-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "3eaf5e6133e6a7c18459dd60c5b81b81f0ce2a70"
+      },
+      {
+        "bytes": 926,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-events-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "f604e6fa5dd85839ee79071f7c5a233b8878b9ed"
+      },
+      {
+        "bytes": 11063,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-events-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "b74c1858619fdbd10b3da38f6895793611b3a39c"
+      },
+      {
+        "bytes": 1217,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-other-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "eb0c21dc9a495c4972fb76ebd2cc89b66029e60f"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-other-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "306b7855aa03959437401aafa607c624eb0f8ba2"
+      },
+      {
+        "bytes": 923,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-other-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "7a0d4527ab2eab8e381e152dea53ec4e974fda99"
+      },
+      {
+        "bytes": 13884,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-kernel-package-isolatedusermode-other-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "4fb6e69458606217d2ab9a045305c8b27c8144b9"
+      },
+      {
+        "bytes": 1105,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-secconfig-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "33ffb242bbe2a1eb84c755bce3f13afea6521276"
+      },
+      {
+        "bytes": 10872,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-secconfig-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "ec78a979adc03f30f10096bf8cdc2da710c598a2"
+      },
+      {
+        "bytes": 839,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-secconfig-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "7f61c01b438f3b7de3e8caa498044798a53fb39a"
+      },
+      {
+        "bytes": 11259,
+        "metadataIndex3Match": true,
+        "name": "microsoft-windows-secconfig-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "0fdae7c7e6e4c424409cc6aa2953dd294e1d6cca"
+      },
+      {
+        "bytes": 1101,
+        "metadataIndex3Match": true,
+        "name": "remotedesktopservices-base-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "c1689b85561f408695b5243a8feffd1f683e9e4e"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "remotedesktopservices-base-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "152595e8c62492991dce6f33e7ee175eeb36905d"
+      },
+      {
+        "bytes": 836,
+        "metadataIndex3Match": true,
+        "name": "remotedesktopservices-base-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "99678aa8a0a9e78a28b15b9985d5ed67f67a0815"
+      },
+      {
+        "bytes": 12198,
+        "metadataIndex3Match": true,
+        "name": "remotedesktopservices-base-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "76f42e2c418ba42b600ea1b54299dc98a3fefb5a"
+      },
+      {
+        "bytes": 1105,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-drivers-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "94da5ef8fef93fbd7a18bdd7dfaac8fc4f9c277d"
+      },
+      {
+        "bytes": 11231,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-drivers-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "97a62bb052a22b827153f57307ccc72a22980968"
+      },
+      {
+        "bytes": 839,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-drivers-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "0599fa6b06d85901ec4f845ef2906a2c0d9172f2"
+      },
+      {
+        "bytes": 12602,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-drivers-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "2346b6d717add02e7d80e9a596ab9ce1437a9760"
+      },
+      {
+        "bytes": 1125,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-host-service-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "82423a8e77aa65ae174113687583e04767341fea"
+      },
+      {
+        "bytes": 11234,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-host-service-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "fb27d7b33b24f03b38ac7d6c53f1cc01886ec084"
+      },
+      {
+        "bytes": 854,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-host-service-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "2c1a2f36dbd8b99b70a454f360535e6d8118724c"
+      },
+      {
+        "bytes": 11723,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-host-service-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "f38d91c8a3bbcd151b94020ef520c2345da08874"
+      },
+      {
+        "bytes": 1450,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-hvservice.inf-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "776a07e5219cbc828bc39bc3f6ffceab4dbaa0f4"
+      },
+      {
+        "bytes": 11795,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-hvservice.inf-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "40fc35aba92a22096fa5cdc459710839ebc43bf4"
+      },
+      {
+        "bytes": 1244,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-hvservice.inf-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "8f4fc2478a125ae0bbe7a4a9f069e3a06e019441"
+      },
+      {
+        "bytes": 11607,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-hvservice.inf-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "f7fb54939e0011ed9f6e4c4d0b429e43b6a36046"
+      },
+      {
+        "bytes": 1173,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-isolatedvm-svc-extension-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "f51c7706c88fab6523f14a963be02145cd24ca48"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-isolatedvm-svc-extension-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "6760a3fb3a02e879935922c554102ea3095a0b60"
+      },
+      {
+        "bytes": 1263,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-isolatedvm-svc-extension-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "df2e22b1398b7dd5bbc7dbc15ad89f28d5b1170e"
+      },
+      {
+        "bytes": 11514,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-isolatedvm-svc-extension-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "34573d9223aeb0e1c1fc670a217a0d132130e136"
+      },
+      {
+        "bytes": 1101,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-winhvr-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.mum",
+        "sha1": "87a0a3a240fdb310ce52175b37ce5eb8ef7ef049"
+      },
+      {
+        "bytes": 10850,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-winhvr-package~31bf3856ad364e35~amd64~zh-cn~10.0.29716.1001.cat",
+        "sha1": "4c6fa67f11103304427a3237f4baa5db197159a1"
+      },
+      {
+        "bytes": 836,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-winhvr-package~31bf3856ad364e35~amd64~~10.0.29716.1001.mum",
+        "sha1": "7b42b6500fbe02098b36ea748a18ef9823c38cb1"
+      },
+      {
+        "bytes": 11496,
+        "metadataIndex3Match": true,
+        "name": "undocked-hypervisor-winhvr-package~31bf3856ad364e35~amd64~~10.0.29716.1001.cat",
+        "sha1": "1522e0a5866c5d0a4d1dd64d8fa1a12ae62b030c"
+      }
+    ],
+    "identitiesWithZhCN": 144,
+    "neutralCount": 74,
+    "oldExtraMissing": [
+      {
+        "id": "hyperv-compute-system-azurevirtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-azurevirtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-integrationcomponents-virtualdevice-server-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-azurevirtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-integrationcomponents-virtualdevice-server-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-legacychipset-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-azurevirtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-legacychipset-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-networking-virtualdevice-emulated-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-networking-virtualdevice-emulated-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-storage-qos-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-core-group-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-storage-qos-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-storage-virtualdevice-fibrechannel-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-storage-virtualdevice-fibrechannel-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-storage-virtualdevice-ide-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-azurevirtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-storage-virtualdevice-ide-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-ux-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-ux-powershell-module-hyperv-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-ux-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-ux-powershell-module-hyperv-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-ux-powershell-module-hyperv-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-ux-powershell-module-hyperv-wow64-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-ux-powershell-module-hyperv-wow64-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-ux-ui-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "hyperv-ux-ui-wrapper-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-ux-ui-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-vmms-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-core-group-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-vmms-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-vmtpm-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-vmtpm-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "hyperv-vpci-virtualdevice-dda-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-virtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-compute-system-azurevirtualmachine-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "hyperv-vpci-virtualdevice-dda-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "microsoft-hyper-v-offline-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "microsoft-hyper-v-offline-core-group-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-common-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-core-group-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-online-services-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "microsoft-hyper-v-package-base-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-package-base-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "microsoft-onecore-spp-virtualdevice-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-onecore-spp-virtualdevice-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      },
+      {
+        "id": "microsoft-windows-hgsclient-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "path": [
+          "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-hyper-v-package-base-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+          "microsoft-windows-hgsclient-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+        ]
+      }
+    ],
+    "oldMissing": 52,
+    "uup3Entries": 288,
+    "uup3Matches": 288
+  },
+  "rootDetails": {
+    "hyperv-ux-ui-wrapper-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "assemblyParents": [
+        {
+          "assemblies": [
+            "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-server-gui-mgmt-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-servercore-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-foundation-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        }
+      ],
+      "featureUpdateConditions": [
+        {
+          "applies": [
+            {
+              "name": "Server-Gui-Mgmt",
+              "tag": "parent"
+            },
+            {
+              "name": "RSAT-Hyper-V-Tools-Feature",
+              "tag": "parent"
+            }
+          ],
+          "default": [
+            {
+              "default": "false"
+            }
+          ],
+          "subpackages": [
+            "hyperv-ux-ui-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "update": "Microsoft-Hyper-V-Management-Clients"
+        }
+      ],
+      "owners": [
+        "microsoft-windows-server-desktopux-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "state": {
+        "foreignToRoleTree": false,
+        "id": "hyperv-ux-ui-wrapper-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "serverCBS": {
+          "CurrentState": 112,
+          "Visibility": 2
+        },
+        "serverMum": true,
+        "sourceSha256": "2f8778b0b660bea2b144b8b6051d0f11cf19c94a98d3e3a3774683ecb576df3a",
+        "v3CBS": null,
+        "v3Mum": false
+      }
+    },
+    "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "assemblyParents": [
+        {
+          "assemblies": [
+            "microsoft-windows-foundation-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-servercore-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-server-gui-mgmt-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-coresystem-servermanager-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-failovercluster-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+            "microsoft-windows-failovercluster-fullserver-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "disposition": "detect",
+            "integrate": "separate"
+          }
+        }
+      ],
+      "featureUpdateConditions": [
+        {
+          "applies": [],
+          "default": [
+            {
+              "default": "false"
+            }
+          ],
+          "subpackages": [],
+          "update": "Microsoft-Hyper-V"
+        },
+        {
+          "applies": [
+            {
+              "name": "Microsoft-Hyper-V",
+              "tag": "update"
+            }
+          ],
+          "default": [
+            {
+              "default": "true"
+            }
+          ],
+          "subpackages": [
+            "microsoft-hyper-v-offline-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "update": "Microsoft-Hyper-V-Offline"
+        },
+        {
+          "applies": [
+            {
+              "name": "Microsoft-Hyper-V",
+              "tag": "update"
+            }
+          ],
+          "default": [
+            {
+              "default": "true"
+            }
+          ],
+          "subpackages": [
+            "microsoft-hyper-v-online-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "update": "Microsoft-Hyper-V-Online"
+        },
+        {
+          "applies": [
+            {
+              "name": "ServerManager-Core-RSAT-Role-Tools",
+              "tag": "parent"
+            }
+          ],
+          "default": [
+            {
+              "default": "false"
+            }
+          ],
+          "subpackages": [],
+          "update": "RSAT-Hyper-V-Tools-Feature"
+        },
+        {
+          "applies": [
+            {
+              "name": "RSAT-Hyper-V-Tools-Feature",
+              "tag": "update"
+            }
+          ],
+          "default": [
+            {
+              "default": "false"
+            }
+          ],
+          "subpackages": [
+            "hyperv-ux-powershell-module-hyperv-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "update": "Microsoft-Hyper-V-Management-PowerShell"
+        },
+        {
+          "applies": [
+            {
+              "name": "Microsoft-Hyper-V-Management-PowerShell",
+              "tag": "update"
+            }
+          ],
+          "default": [],
+          "subpackages": [
+            "hyperv-ux-powershell-module-hyperv-wow64-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "update": "Microsoft-Hyper-V-Management-PowerShell-WOW64"
+        },
+        {
+          "applies": [
+            {
+              "name": "Microsoft-Hyper-V",
+              "tag": "update"
+            }
+          ],
+          "default": [],
+          "subpackages": [
+            "microsoft-onecore-spp-virtualdevice-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "update": "Microsoft-Onecore-SPP-VirtualDevice"
+        },
+        {
+          "applies": [
+            {
+              "name": "Microsoft-Hyper-V",
+              "tag": "update"
+            }
+          ],
+          "default": [],
+          "subpackages": [
+            "microsoft-hyper-v-package-base-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "update": "Microsoft-Hyper-V_base"
+        }
+      ],
+      "owners": [
+        "microsoft-windows-editionpack-server-optional-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "state": {
+        "foreignToRoleTree": false,
+        "id": "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "serverCBS": {
+          "CurrentState": 112,
+          "Visibility": 2
+        },
+        "serverMum": true,
+        "sourceSha256": "73f5e53bdcdfc80c29fe55e1253df11466ad218455ac6f9cb12c5d9678d58fe9",
+        "v3CBS": null,
+        "v3Mum": false
+      }
+    },
+    "microsoft-windows-coresystem-servermanager-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "assemblyParents": [
+        {
+          "assemblies": [
+            "microsoft-windows-foundation-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-servercore-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        }
+      ],
+      "featureUpdateConditions": [
+        {
+          "applies": [],
+          "default": [],
+          "subpackages": [],
+          "update": "ServerManager-Core-MgmtProvider-Deployment"
+        },
+        {
+          "applies": [],
+          "default": [],
+          "subpackages": [],
+          "update": "ServerManager-Core-DeploymentProvider-Deployment"
+        },
+        {
+          "applies": [],
+          "default": [
+            {
+              "default": "false"
+            }
+          ],
+          "subpackages": [],
+          "update": "ServerManager-Core-RSAT"
+        },
+        {
+          "applies": [
+            {
+              "name": "ServerManager-Core-RSAT",
+              "tag": "update"
+            }
+          ],
+          "default": [
+            {
+              "default": "false"
+            }
+          ],
+          "subpackages": [],
+          "update": "ServerManager-Core-RSAT-Role-Tools"
+        },
+        {
+          "applies": [
+            {
+              "name": "ServerManager-Core-RSAT",
+              "tag": "update"
+            }
+          ],
+          "default": [
+            {
+              "default": "false"
+            }
+          ],
+          "subpackages": [],
+          "update": "ServerManager-Core-RSAT-Feature-Tools"
+        }
+      ],
+      "owners": [
+        "microsoft-windows-editionpack-server-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "state": {
+        "foreignToRoleTree": false,
+        "id": "microsoft-windows-coresystem-servermanager-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "serverCBS": {
+          "CurrentState": 112,
+          "Visibility": 2
+        },
+        "serverMum": true,
+        "sourceSha256": "c0929727c3473bf96810d95c337c996bdf5947766d18d24575c6fc22044fd1e6",
+        "v3CBS": null,
+        "v3Mum": false
+      }
+    },
+    "microsoft-windows-host-guardian-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "assemblyParents": [
+        {
+          "assemblies": [
+            "microsoft-windows-foundation-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-coresystemserver-hyperv-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-hyper-v-serverazureedition-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-hyper-v-serveredition-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-hyper-v-clientedition-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-hyper-v-serverhypercoreedition-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-securestartup-basic-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-securestartup-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-securestartup-oc-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-securestartup-oc-sc-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        }
+      ],
+      "featureUpdateConditions": [
+        {
+          "applies": [
+            {
+              "name": "Microsoft-Hyper-V",
+              "tag": "parent"
+            },
+            {
+              "name": "BitLocker",
+              "tag": "parent"
+            }
+          ],
+          "default": [
+            {
+              "default": "false"
+            }
+          ],
+          "subpackages": [
+            "microsoft-windows-host-guardian-deployment-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "update": "HostGuardian"
+        }
+      ],
+      "owners": [
+        "microsoft-windows-editionpack-server-optional-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "state": {
+        "foreignToRoleTree": true,
+        "id": "microsoft-windows-host-guardian-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "serverCBS": {
+          "CurrentState": 112,
+          "Visibility": 2
+        },
+        "serverMum": true,
+        "sourceSha256": "ae619b5f6ee2b8c5ebf5260e256114b9783059bd8715c084bc6753208ec9e3eb",
+        "v3CBS": {
+          "CurrentState": 112,
+          "Visibility": 2
+        },
+        "v3Mum": true
+      }
+    },
+    "microsoft-windows-hostguardianservice-serverrole-package~31bf3856ad364e35~amd64~~10.0.29716.1001": {
+      "assemblyParents": [
+        {
+          "assemblies": [
+            "microsoft-windows-foundation-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-servercore-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-iis-webserver-core-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-nanoserver-iis-internal-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-netfx4-oc-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-netfx4-us-oc-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-netfx4-wcf-us-oc-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-netfx4-wcf-servercore-oc-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-netfx4-servercore-oc-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-netfx4-wcf-oc-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-iis-webserver-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-iis-webserver-addon-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-iis-webserver-addon-2-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-failovercluster-fullserver-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-directoryservices-domaincontroller-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-directoryservices-domaincontroller-srvfnd-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-failovercluster-powershell-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-securestartup-basic-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-securestartup-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-securestartup-oc-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        },
+        {
+          "assemblies": [
+            "microsoft-windows-securestartup-oc-sc-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "attrs": {
+            "integrate": "delegate"
+          }
+        }
+      ],
+      "featureUpdateConditions": [
+        {
+          "applies": [
+            {
+              "name": "IIS-HttpLogging",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-HttpTracing",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-HttpErrors",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-StaticContent",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-DefaultDocument",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-BasicAuthentication",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-DirectoryBrowsing",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-WindowsAuthentication",
+              "tag": "parent"
+            },
+            {
+              "name": "NetFx4Extended-ASPNET45",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-NetFxExtensibility45",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-HttpCompressionStatic",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-ASPNET45",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-ISAPIExtensions",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-ISAPIFilter",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-ServerSideIncludes",
+              "tag": "parent"
+            },
+            {
+              "name": "WAS-ProcessModel",
+              "tag": "parent"
+            },
+            {
+              "name": "WAS-ConfigurationAPI",
+              "tag": "parent"
+            },
+            {
+              "name": "WCF-HTTP-Activation45",
+              "tag": "parent"
+            },
+            {
+              "name": "FailoverCluster-FullServer",
+              "tag": "parent"
+            },
+            {
+              "name": "DirectoryServices-DomainController",
+              "tag": "parent"
+            },
+            {
+              "name": "FailoverCluster-PowerShell",
+              "tag": "parent"
+            },
+            {
+              "name": "IIS-ManagementScriptingTools",
+              "tag": "parent"
+            },
+            {
+              "name": "BitLocker",
+              "tag": "parent"
+            }
+          ],
+          "default": [
+            {
+              "default": "false"
+            }
+          ],
+          "subpackages": [],
+          "update": "HostGuardianService-Package"
+        },
+        {
+          "applies": [
+            {
+              "name": "HostGuardianService-Package",
+              "tag": "update"
+            }
+          ],
+          "default": [],
+          "subpackages": [
+            "microsoft-windows-kpsserver-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+          ],
+          "update": "KpsServer-Package"
+        }
+      ],
+      "owners": [
+        "microsoft-windows-editionpack-server-roles-full-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "state": {
+        "foreignToRoleTree": true,
+        "id": "microsoft-windows-hostguardianservice-serverrole-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "serverCBS": {
+          "CurrentState": 112,
+          "Visibility": 2
+        },
+        "serverMum": true,
+        "sourceSha256": "937ea17a37a8c91d577904fd35fded306af48343a7c6a48eb66a857d4fab5d2b",
+        "v3CBS": null,
+        "v3Mum": false
+      }
+    }
+  },
+  "scope": "Structural observations only. No CBS or DISM operation and no conversion were performed.",
+  "scriptSha": "b8072a494585e451d4841c4d94d8ddee1b90617447b82f318ea2ceb896f8169f",
+  "separateHostGuardianBranch": {
+    "microsoft-shielded-vm-service-package~31bf3856ad364e35~amd64~~10.0.29716.1001": [
+      "microsoft-windows-host-guardian-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+      "microsoft-windows-host-guardian-deployment-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+      "microsoft-shielded-vm-service-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+    ],
+    "microsoft-windows-host-guardian-deployment-package~31bf3856ad364e35~amd64~~10.0.29716.1001": [
+      "microsoft-windows-host-guardian-package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+      "microsoft-windows-host-guardian-deployment-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+    ],
+    "microsoft-windows-host-guardian-package~31bf3856ad364e35~amd64~~10.0.29716.1001": [
+      "microsoft-windows-host-guardian-package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+    ]
+  },
+  "sourceSha": "d9e6278d649cb3371236360ea112ae00db2fed58a554aecf80688cbd1a8cfefa",
+  "unrelatedBranches": [
+    {
+      "packages": [
+        "Microsoft-Windows-HostGuardianService-ServerRole-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-FailoverCluster-FullServer-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-FailoverCluster-FullServer-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Windows-FailoverCluster-FullServer-WOW64-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-FailoverCluster-FullServer-WOW64-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Hyper-V-Clustering-Vmclusex-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-Shielded-VM-Tools-AdminPack-Core-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-Shielded-VM-Tools-AdminPack-Core-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-WOW64-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-WOW64-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Server-HyperV-Isolation-IsolatedGuestVm-OptionalFeature-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Server-HyperV-Isolation-IsolatedGuestVm-OptionalFeature-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Hyper-V-Network-Virtualization-Drivers-Common-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Hyper-V-Network-Virtualization-Drivers-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-Network-Virtualization-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-Network-Virtualization-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "step": 2
+    },
+    {
+      "packages": [
+        "Microsoft-Windows-HostGuardianService-ServerRole-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+      ],
+      "step": 5
+    },
+    {
+      "packages": [
+        "Microsoft-Windows-FailoverCluster-FullServer-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-FailoverCluster-FullServer-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Windows-FailoverCluster-FullServer-WOW64-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-FailoverCluster-FullServer-WOW64-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "step": 7
+    },
+    {
+      "packages": [
+        "Microsoft-Windows-ServerManager-UX-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Hyper-V-Clustering-Vmclusex-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001"
+      ],
+      "step": 9
+    },
+    {
+      "packages": [
+        "Microsoft-Windows-Shielded-VM-Tools-AdminPack-Core-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-Shielded-VM-Tools-AdminPack-Core-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "step": 10
+    },
+    {
+      "packages": [
+        "Microsoft-Server-HyperV-Isolation-IsolatedGuestVm-OptionalFeature-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Server-HyperV-Isolation-IsolatedGuestVm-OptionalFeature-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Hyper-V-Network-Virtualization-Drivers-Common-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Hyper-V-Network-Virtualization-Drivers-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-Network-Virtualization-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-Network-Virtualization-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "step": 12
+    },
+    {
+      "packages": [
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-WOW64-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-WOW64-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "step": 15
+    },
+    {
+      "packages": [
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-Package~31bf3856ad364e35~amd64~~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-WOW64-Package~31bf3856ad364e35~amd64~zh-CN~10.0.29716.1001",
+        "Microsoft-Windows-ServerManager-UX-ARW-Plugins-WOW64-Package~31bf3856ad364e35~amd64~~10.0.29716.1001"
+      ],
+      "step": 17
+    }
+  ]
+}

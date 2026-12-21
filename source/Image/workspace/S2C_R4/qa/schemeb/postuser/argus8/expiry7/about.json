@@ -1,0 +1,227 @@
+{
+  "limitations": "Only the specified local settings resource files, three searchable catalogues, and the shipped ADMX with Chinese ADML per image. No guest interaction, edits or runtime test. No documented per-row setting identified here.",
+  "outputs": {
+    "server": {
+      "origin": {
+        "image": "E:\\s2c\\29716s\\29716.1001.261118-1651.RS_FLIGHT_SERVERDATACENTER_OEMRET_X64FRE_ZH-CN\\sources\\install.wim",
+        "imageSha256": "d9e6278d649cb3371236360ea112ae00db2fed58a554aecf80688cbd1a8cfefa",
+        "inventory": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\server\\basis\\server\\wim-inventory.jsonl.gz",
+        "inventorySha256": "7fc46ad11b41a9dfd85bd3f8d9f0b77feb3455dcdb03c32f6252443ffaf27725",
+        "verifiedStreams": 455
+      },
+      "resources": {
+        "adjacentAboutFieldNames": [
+          "SystemSettings_PCSystem_LastUpdateDate",
+          "SystemSettings_PCSystem_ExpirationDate",
+          "SystemSettings_PCSystem_OSBuildString"
+        ],
+        "caption": "评估到期日期",
+        "captionOccurrences": 1,
+        "chinesePath": "/Windows/SystemResources/Windows.UI.SettingsAppThreshold/pris/Windows.UI.SettingsAppThreshold.zh-CN.pri",
+        "chineseSha256": "4603033e6a5101b064bc7e8d1b200bc75ea4f20f58d51ca35d94e2e9ef544130",
+        "neutralPath": "/Windows/SystemResources/Windows.UI.SettingsAppThreshold/Windows.UI.SettingsAppThreshold.pri",
+        "neutralSha256": "183cd1b589b44dec93945434ba1e10f9977921750a7ed72098f7d88c71c97606",
+        "observedDisplayRelatedNames": [
+          "ExpirationDate",
+          "ShowExpirationDate",
+          "BooleanToVisibilityConverter"
+        ],
+        "resourceName": "SystemSettings_PCSystem_ExpirationDate",
+        "scope": "Static resource strings and neighboring identifiers only. A visible binding is not a supported setting or a policy."
+      },
+      "searchXml": {
+        "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{5D052938-DA98-4B1B-A76C-774B04A1E887}.xml": {
+          "aboutEntries": 18,
+          "pageName": "SettingsPageAbout",
+          "policyIds": [],
+          "sha256": "ec9039f45672ecb82a92d52e804007e452b93a77b4fdb64ec617435692bd0025",
+          "specificMatches": 0
+        },
+        "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{D6E2A6C6-627C-44F2-8A5C-4959AC0C2B2D}.xml": {
+          "aboutEntries": 18,
+          "pageName": "SettingsPageAbout",
+          "policyIds": [
+            "about"
+          ],
+          "sha256": "54f82c67027995552e9e48c3d2f2121cc348a1a1c3875d5116bda7ea36735891",
+          "specificMatches": 0
+        },
+        "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{FDB289F3-FCFC-4702-8015-18926E996EC1}.xml": {
+          "aboutEntries": 18,
+          "pageName": "SettingsPageAbout",
+          "policyIds": [],
+          "sha256": "6f237a9e873d631c181f655cc0b5dd60438a4f5da8057cb1c631affcb8d09276",
+          "specificMatches": 0
+        }
+      },
+      "templateSearch": {
+        "admlCount": 225,
+        "admxCount": 225,
+        "matches": {},
+        "parsedAdmxPolicies": 3592,
+        "selectors": [
+          "SystemSettings_PCSystem_ExpirationDate",
+          "PCSystem_ExpirationDate",
+          "ShowExpirationDate",
+          "ExpirationDate",
+          "EvaluationExpiration",
+          "EvalExpiration",
+          "EvaluationExpiry",
+          "EvaluationEnd",
+          "EvaluationCopyExpiry",
+          "AboutPage",
+          "SettingsPageAbout",
+          "SettingsAbout",
+          "AboutSettings",
+          "SystemAbout",
+          "AboutSystem",
+          "AboutPC",
+          "PCSystem_",
+          "ShowAbout",
+          "HideAbout",
+          "ShowEvaluation",
+          "HideEvaluation",
+          "评估到期日期",
+          "系统信息页",
+          "系统信息页面",
+          "评估版到期",
+          "显示评估",
+          "隐藏评估"
+        ],
+        "templateHashRule": "sha256 of UTF-8 JSON file-path to SHA-256 mapping in sorted order, with comma and colon separators",
+        "templateSetSha256": "7b8163373b689a48addb848c3d692624a64fef95a79ac6a432bcf789e560dda6"
+      },
+      "wholePagePolicy": {
+        "adml": "/Windows/PolicyDefinitions/zh-CN/ControlPanel.adml",
+        "admlSha256": "c9f102ea4bd6e8a47b076ec8fd0ab049a33a60a987dc7f6d7b3ff64759ccf348",
+        "admx": "/Windows/PolicyDefinitions/ControlPanel.admx",
+        "admxSha256": "397a5e8afa8307a906f01f5fb9d7d9e60c428a5a7690cf8903888d4155bf643f",
+        "citedExampleUri": "ms-settings:about",
+        "helpFirstLine": "指定要在“系统设置”应用中显示或隐藏的页面列表。",
+        "matchedTemplates": {
+          "SettingsPageVisibility": [
+            "/Windows/PolicyDefinitions/ControlPanel.admx",
+            "/Windows/PolicyDefinitions/zh-CN/ControlPanel.adml"
+          ],
+          "ms-settings:about": [
+            "/Windows/PolicyDefinitions/zh-CN/ControlPanel.adml"
+          ]
+        },
+        "policyClass": "Both",
+        "policyName": "SettingsPageVisibility"
+      }
+    },
+    "sv07": {
+      "origin": {
+        "image": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\production\\wim\\install.wim",
+        "imageSha256": "659ae497efd8a5d60c897d0296500ec382dbcacc3430ae00239d611a3a264b95",
+        "inventory": "E:\\s2c\\S2C_R4\\qa\\schemeb\\postuser\\n8\\sxs6\\production\\wim\\wim-inventory.jsonl.gz",
+        "inventorySha256": "e09b6f416f5c3217f16f0154a0711b259086ba773247d405ef1109bb5a41c443",
+        "verifiedStreams": 445
+      },
+      "resources": {
+        "adjacentAboutFieldNames": [
+          "SystemSettings_PCSystem_LastUpdateDate",
+          "SystemSettings_PCSystem_ExpirationDate",
+          "SystemSettings_PCSystem_OSBuildString"
+        ],
+        "caption": "评估到期日期",
+        "captionOccurrences": 1,
+        "chinesePath": "/Windows/SystemResources/Windows.UI.SettingsAppThreshold/pris/Windows.UI.SettingsAppThreshold.zh-CN.pri",
+        "chineseSha256": "4603033e6a5101b064bc7e8d1b200bc75ea4f20f58d51ca35d94e2e9ef544130",
+        "neutralPath": "/Windows/SystemResources/Windows.UI.SettingsAppThreshold/Windows.UI.SettingsAppThreshold.pri",
+        "neutralSha256": "183cd1b589b44dec93945434ba1e10f9977921750a7ed72098f7d88c71c97606",
+        "observedDisplayRelatedNames": [
+          "ExpirationDate",
+          "ShowExpirationDate",
+          "BooleanToVisibilityConverter"
+        ],
+        "resourceName": "SystemSettings_PCSystem_ExpirationDate",
+        "scope": "Static resource strings and neighboring identifiers only. A visible binding is not a supported setting or a policy."
+      },
+      "searchXml": {
+        "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{5D052938-DA98-4B1B-A76C-774B04A1E887}.xml": {
+          "aboutEntries": 18,
+          "pageName": "SettingsPageAbout",
+          "policyIds": [],
+          "sha256": "5ceb9819ab6d995d810bddeff6960628cdc1f10eb96e24fffcfe1cc27fa8f5cc",
+          "specificMatches": 0
+        },
+        "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{D6E2A6C6-627C-44F2-8A5C-4959AC0C2B2D}.xml": {
+          "aboutEntries": 18,
+          "pageName": "SettingsPageAbout",
+          "policyIds": [
+            "about"
+          ],
+          "sha256": "ceef66054d787f46446e3074f47ff61519d57072c233303f6fbfa0f631687fc5",
+          "specificMatches": 0
+        },
+        "/Windows/ImmersiveControlPanel/Settings/AllSystemSettings_{FDB289F3-FCFC-4702-8015-18926E996EC1}.xml": {
+          "aboutEntries": 18,
+          "pageName": "SettingsPageAbout",
+          "policyIds": [],
+          "sha256": "6f44486c2e0bc8546beb422d369a8f0b2b83da5da17cdf1909735e0c5783664d",
+          "specificMatches": 0
+        }
+      },
+      "templateSearch": {
+        "admlCount": 220,
+        "admxCount": 220,
+        "matches": {},
+        "parsedAdmxPolicies": 3517,
+        "selectors": [
+          "SystemSettings_PCSystem_ExpirationDate",
+          "PCSystem_ExpirationDate",
+          "ShowExpirationDate",
+          "ExpirationDate",
+          "EvaluationExpiration",
+          "EvalExpiration",
+          "EvaluationExpiry",
+          "EvaluationEnd",
+          "EvaluationCopyExpiry",
+          "AboutPage",
+          "SettingsPageAbout",
+          "SettingsAbout",
+          "AboutSettings",
+          "SystemAbout",
+          "AboutSystem",
+          "AboutPC",
+          "PCSystem_",
+          "ShowAbout",
+          "HideAbout",
+          "ShowEvaluation",
+          "HideEvaluation",
+          "评估到期日期",
+          "系统信息页",
+          "系统信息页面",
+          "评估版到期",
+          "显示评估",
+          "隐藏评估"
+        ],
+        "templateHashRule": "sha256 of UTF-8 JSON file-path to SHA-256 mapping in sorted order, with comma and colon separators",
+        "templateSetSha256": "70793a5d6f37134644086002b4edf95bc7d434a368c12fa59e4851e397c052e9"
+      },
+      "wholePagePolicy": {
+        "adml": "/Windows/PolicyDefinitions/zh-CN/ControlPanel.adml",
+        "admlSha256": "c9f102ea4bd6e8a47b076ec8fd0ab049a33a60a987dc7f6d7b3ff64759ccf348",
+        "admx": "/Windows/PolicyDefinitions/ControlPanel.admx",
+        "admxSha256": "397a5e8afa8307a906f01f5fb9d7d9e60c428a5a7690cf8903888d4155bf643f",
+        "citedExampleUri": "ms-settings:about",
+        "helpFirstLine": "指定要在“系统设置”应用中显示或隐藏的页面列表。",
+        "matchedTemplates": {
+          "SettingsPageVisibility": [
+            "/Windows/PolicyDefinitions/ControlPanel.admx",
+            "/Windows/PolicyDefinitions/zh-CN/ControlPanel.adml"
+          ],
+          "ms-settings:about": [
+            "/Windows/PolicyDefinitions/zh-CN/ControlPanel.adml"
+          ]
+        },
+        "policyClass": "Both",
+        "policyName": "SettingsPageVisibility"
+      }
+    }
+  },
+  "reader": "a4378eb0272fcb05cd13a2b8ba884b1baab7b168ea7c942b5d987d9af17f0e9a",
+  "tool": "d48a8b4a88f1445db8418c7e9268f728942dc4228f4da2d1b43926c2c20feb38"
+}
