@@ -1,0 +1,150 @@
+<p align="center"><a href="https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/index.html"><img width="100%" src="docs/cover.svg" alt="Rust重写Win11 Rewriting-Windows-11-in-Rust"></a></p>
+
+<p align="center"><a href="README.md">简体中文</a>　 · 　<a href="README.en.md">English</a>　 · 　<a href="README.ko.md">한국어</a></p>
+
+<h1 align="center">Rust重写Win11 Rewriting-Windows-11-in-Rust</h1>
+
+<p align="center"><strong>从按下 Windows 键到打开任务管理器，Arke 与 Argus 让 Rust 接手了 Windows Server 预览版上的日常桌面操作。</strong></p>
+
+<p align="center"><a href="https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/index.html"><b>◈　项目网站</b></a>　　／　　<a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08"><b>↓　发布页</b></a>　　／　　<a href="source"><b>〈/〉 浏览源码</b></a>　　／　　<a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues"><b>↗　报告问题</b></a></p>
+
+> [!CAUTION]
+> 仅限断网隔离虚拟机。Administrator 空密码自动登录，UAC 关闭，Defender 功能负载已移除。
+
+**先看桌面**　 /　 `ARKE × ARGUS`
+
+[![同屏运行的 Arke 与 Argus](docs/media/04.png)](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/index.html#gallery)
+
+| [![开始菜单与 Windows 设置](docs/media/05.png)](docs/media/05.png) | [![文件主页与任务栏菜单](docs/media/02.png)](docs/media/02.png) |
+| :--- | :--- |
+| **01**　开始菜单与 Windows 设置 | **02**　文件主页与任务栏菜单 |
+| [![桌面与 explorer.exe 属性](docs/media/07.png)](docs/media/07.png) | [![原生 Windows 功能窗口](docs/media/06.png)](docs/media/06.png) |
+| **03**　桌面与 explorer.exe 属性 | **04**　原生 Windows 功能窗口 |
+
+*安装完成后的简体中文桌面。截图来自离线虚拟机。*　[完整图集 ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/index.html#gallery)
+
+## 从桌面到系统
+
+![Arke · Argus · WinRust / Windows Server 29716](docs/stack.svg)
+
+[缘起](#s2c-1)　·　[来源](#s2c-2)　·　[改动](#s2c-3)　·　[构建](#s2c-4)　·　[实测](#s2c-5)　·　[风险](#s2c-6)　·　[共建](#s2c-7)
+
+## 版本与下载
+
+**[SV08 · 29716.1001](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08)**　 · 　x64　 · 　zh-CN　 · 　IoT Enterprise Insider Preview
+
+| 源码与构建记录 | 镜像分卷 · 4,000,746,470 B |
+| --- | --- |
+| [源码包 · ZIP](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-Sources.zip) · [verify.py](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/verify.py) · [校验清单](SHA256SUMS.txt) | [001](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.001) · [002](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.002) · [003](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.003) · [004](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.004) |
+
+四个分卷须全部下载。在同一目录保存原文件名和 verify.py，预留 4.1 GB 以上空间。使用 Python 3.10 或更高版本运行以下命令，校验并合并为 install.esd。它是安装映像，需要另备引导介质。请勿运行源码中的 WinPE 分区脚本。
+
+```powershell
+python -I verify.py --join
+```
+
+| SV08 | SHA-256 |
+|:---|:---|
+| install.esd | `f1077f189825c05ba81eaa6f8f77df5e48b1f9a3ac66ef9e8d30546cd55e6040` |
+| Sources.zip | `97446b76aebfdbb7322b5e6d089cc36ea54d612162e0ce964e8d68a9c0462606` |
+
+<a id="s2c-1"></a>
+
+## `01`　为什么从桌面开始
+
+我是一名生活在韩国的中国人，很荣幸能在这里把 S2C 分享给大家。我一直觉得，用 Rust 重写 Windows 的更多部分是迟早的事。我也想出一份力，就从自己每天要做的几件事开始。按下 Windows 键，找一个文件，打开任务管理器看看电脑为什么变慢。这些动作，就是我想先用 Rust 接手的工作。
+
+Arke、Argus 和 WinRust 的作者已经做了很多扎实的工作。我的贡献是把这些项目放进同一个可启动的 Windows 环境，解决登录、程序入口、输入法和系统工具之间的配合问题，再把怎么构建、测过什么、哪里还会出错一并公开。我愿意和上游开发者一起维护这些改动，也欢迎大家用中文、英文或韩文提出问题、复现故障和提交补丁。
+
+<a id="s2c-2"></a>
+
+## `02`　从 Server 到桌面
+
+**S2C** 在这里指 Server to Client。原料是 [Windows Server 2028 / vNext Preview 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034) 同版简体中文 x64 Datacenter OEMRET，使用 [原始 install.wim 的索引 1](source/Image/workspace/S2C_R4/qa/schemeb/postuser/n8/sxs6/hv08/source.json)。项目将这一基线与既有的 v3 转制素材、B1 角色清单和同版应用资源组合，再接入 Rust 桌面。N8 是这一轮集成，SV08 是这次交付的快照。
+
+DISM 将成品识别为 **Windows 11 IoT Enterprise · Client · 10.0.29716.1001**。这是社区转制的简体中文预览系统。Rust 覆盖桌面外壳、文件管理、开始菜单、任务栏和任务管理器。内核、驱动模型、Win32、设置、控制面板与组件维护仍依赖 Windows。中英韩三语覆盖项目文档，系统界面以简体中文为主。
+
+微软在原版公告中列出的预览到期日为 **2027 年 10 月 15 日**。转制保留原有有效期和激活要求，使用者须自行满足对应的授权条件。这里公开的是 S2C 的集成代码、相关开源组件和构建记录，微软的 Windows 源码不在其中。
+
+<a id="s2c-3"></a>
+
+## `03`　Rust 接手了什么
+
+### Arke · 桌面与文件
+
+[Koimsurai / Arke 0.12.3](https://github.com/Koimsurai/Arke) 原本是 Rust 与 GPUI 编写的文件管理器。S2C 把它接到 `Windows/explorer.exe`，由同一外壳协调桌面、双栏开始菜单、任务栏、通知区域和文件窗口。[外壳代码](source/Arke/workspace-explorer/crates/app/src/s2c_shell) 和 [修改说明](source/Arke/workspace-explorer/S2C_29716_MODIFICATIONS.md) 记录了具体实现。
+
+中文搜索增加系统别名，合并指向同一程序的入口。磁盘和网络采样移出菜单线程，图标与目录在后台刷新，失效的焦点请求会取消。右键扩展通过独立的 `rex-ext-host.exe` 异步读取，较晚返回的命令进入“显示更多选项”。这些设计旨在减少等待和误抢焦点，尚无统一硬件上的对照跑分。
+
+### Argus · 任务管理
+
+[Ray-lea / Argus 0.8.0](https://github.com/Ray-lea/Argus) 接到 `Windows/System32/Taskmgr.exe`。在进程页可同时看到 Arke 和 Argus，切换标签还能查看性能、服务和启动项。[兼容代码](source/Argus/argus-26100/src-gpui/src/s2c_shim.rs) 处理启动参数、策略与回退窗口。SysWOW64 下的两个转发器分别接住 32 位程序发起的文件管理和任务管理请求。
+
+这一版移除了 Argus 的 AI、MCP 和相关连接入口，限制内置更新入口。网络统计、传感器读数取决于权限、设备和驱动。源码目录里的 `argus-26100` 是沿用的目录名，交付版本为 29716.1001。
+
+### WinRust · 输入法状态
+
+[Lemxy / WinRust 0.8.3](https://github.com/Lemxy/WinRust/tree/544e8c9194aee47f280dd52441d1fbc4d0aa9f1e) 的顶栏代码提供了参考。S2C 把 [输入状态适配](source/WinRust/adapted/winrust_input.rs) 编进 Arke，跟随前台窗口显示中英文输入状态。集成范围仅限状态识别，未引入整套启动器。
+
+<a id="s2c-4"></a>
+
+## `04`　镜像取舍与构建
+
+### 保留系统工具
+
+开始菜单和 Win+X 直接打开原生 `OptionalFeatures.exe`。控制面板与设置仍提供对应入口。功能表记录了无线网络、WOW64、.NET 4、PowerShell、打印到 PDF 和 XPS 查看器等启用项。Hyper-V 与管理工具默认关闭，保留按需启用所需的组件。功能表反映配置状态，各项的实机表现仍须分别测试。
+
+### 从清单重组文件
+
+[构建记录](source/Image/BUILD.md) 说明了如何从 64,283 条普通文件记录重建目标。其中 61,740 条来自重新生成的 Server 基线，2,543 条来自核验过的桌面转制素材。打包时检查 162 处 WinSxS 路径、文件权限和 30,205 组硬链接。目录属性会重复统计共享文件，不能把 WinSxS 的显示大小直接算作可释放空间。
+
+最终 WIM 含 103,381 个文件和 22,473 个目录。单索引 ESD 采用 64 MiB 分块的 LZMS 固实压缩，成品为 4,000,746,470 字节。封装后回读了 18 项关键文件。[发布清单](source/Image/Release.json) 可核对 WIM、ESD、ISO 的不同摘要。压缩包大小不代表安装后占用或运行速度。
+
+### 本地构建入口
+
+从发布页下载带有 **Sources** 字样的原始 ZIP，解压至较短的独立路径。在解压根目录使用 Python 3.12 和 PowerShell 7 执行以下只读检查。Git 检出时换行符可能发生变化，核验时以原始 ZIP 为准。
+
+```powershell
+python -I -B -X utf8 check.py
+python -I -B -X utf8 DesktopBuild/verify.py Arke
+.\DesktopBuild\Build-Arke29716.ps1 -Mode Check
+```
+
+[Arke 构建指南](source/DesktopBuild/BUILD-Arke.md) 和 [Argus 与配套程序](source/DesktopBuild/README.md) 列出了 Rust 1.100.1、x64 GNU 与 x86 MSVC 目标、MinGW、LLD 和离线依赖要求。完整镜像还依赖有使用权的系统材料、早期转制输入、应用包和工具链。仅凭一张原版 ISO 和本仓库无法一键重建相同镜像。请在独立副本里编译，避免覆盖正在运行的系统文件。
+
+<a id="s2c-5"></a>
+
+## `05`　哪些结果可以复核
+
+| 范围 | 本版记录 | 结论边界 |
+| --- | --- | --- |
+| [成品 ISO](source/Image/Evidence/Installed.json) | 在 UEFI 空白虚拟盘上手动确认目标盘后，零额外输入进入 1280 × 800 桌面，再从开始菜单关机 | 覆盖含该 ESD 的 ISO 安装流程 |
+| [Hyper-V](source/Image/Validation.md) | 两台由正式 WIM 部署的隔离机使用额外采集配置。DISM 启用后有 8 项状态改变，管理器响应，一台二代安全启动来宾两次进入 WinPE | 功能窗口验证了可访问和取消，开关实际由 DISM 执行 |
+| [关闭后重启](source/Image/Evidence/AfterRestart.json) | 另一台虚拟机的 151 项状态全部回到基线，其中 43 项开启、107 项关闭、1 项负载移除 | 计数衡量状态复原，不能推断 151 项功能全部通过 |
+| [Arke 桌面模块](source/DesktopBuild/BUILD-Arke.md) | 构建记录为 390 项通过，0 项失败，14 项忽略 | 测试范围限于该模块 |
+
+<a id="s2c-6"></a>
+
+## `06`　已知问题与风险
+
+- **账户与防护**　内置 Administrator 空密码自动登录，UAC 关闭，Windows Defender 功能负载已移除。能够进入桌面的人可取得管理员权限。仅使用断网、无共享目录、可丢弃的虚拟机。切勿放入个人资料或登录真实账户。
+- **磁盘操作**　WinPE 实验脚本包含对磁盘 0 的分区与格式化操作。不要在日常电脑上运行。准备测试时只挂载空白虚拟盘，并保留快照。
+- **设置与维护**　部分更新、恢复、故障排除、安全及推荐入口按策略隐藏。“关于”会返回系统页，可用 Win+Pause 或“此电脑 → 属性”查询版本。未来累积更新、原位升级、修复后外壳保留情况均无保证。
+- **服务器残留项**　原生功能窗口仍会列出部分 Server 名称。NFS 服务器缺少服务端依赖，不要关闭 Server-Shell 或 Server-Core。虚拟 CPU 未开放必要扩展时，Hyper-V 可能显示灰色。
+- **待复测**　独立部署 ESD、商店联网下载、实体显卡与无线驱动、笔记本电源管理、多屏缩放，以及 Win 键、Ctrl+Esc 和跨权限窗口焦点切换仍需更多复现记录。图中某一时刻的内存和 CPU 读数不能代表长期性能。
+
+<a id="s2c-7"></a>
+
+## `07`　一起维护
+
+请在 [Issues](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues) 留下 **SV08、虚拟机或硬件型号、复现步骤、预期结果、实际表现**，并附上隐去身份信息的截图。改动桌面功能时，请写明修改的是 Arke、Argus 还是输入法适配，附上测试方法。能独立回馈上游的修复，欢迎拆成小补丁一起讨论。
+
+感谢 Koimsurai、Ray-lea、Lemxy 和各项目贡献者。界面还依赖 [Zed GPUI](https://github.com/zed-industries/zed)、[GPUI Component](https://github.com/longbridge/gpui-kit) 和 [AccessKit](https://github.com/AccessKit/accesskit)。Argus 包含 [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) 对应源码。Arke 采用 AGPL-3.0-only，Argus 采用 AGPL-3.0-or-later，WinRust 适配保留 MIT 许可。上游版本用于定位参考，Arke 和 Argus 的确切起始提交未获确认。详见 [版权、修改日期与许可](NOTICE.md)。
+
+
+
+---
+
+[![S2C · Community](docs/community.svg)](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/index.html#contact)
+
+**[GitHub Issues ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues)**　 · 　[WeChat ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/index.html#contact)　 · 　[SV08 ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08)

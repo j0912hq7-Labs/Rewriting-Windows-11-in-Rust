@@ -1,6 +1,6 @@
 # S2C · 29716.1001 / SV08
 
-**用RUST重写Windows11 · Rewriting Windows 11 in Rust · Rust로 Windows 11 다시 쓰기**
+**Rust重写Win11 Rewriting-Windows-11-in-Rust · Rust로 Windows 11 다시 쓰기**
 
 Independent integration by [j0912hq7-a11y](https://github.com/j0912hq7-a11y). This is a modified Windows desktop experiment. Microsoft and the upstream maintainers have neither been listed as co-maintainers nor asked to endorse this build.
 
