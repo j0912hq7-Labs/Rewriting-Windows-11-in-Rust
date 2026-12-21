@@ -1,52 +1,56 @@
 <p align="center"><a href="https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html"><img width="100%" src="docs/cover.svg" alt="Rust重写Win11 Rewriting-Windows-11-in-Rust"></a></p>
 
-<p align="center"><a href="README.md">简体中文</a>　 · 　<a href="README.en.md">English</a>　 · 　<a href="README.ko.md">한국어</a></p>
+<p align="center"><a href="README.md">简体中文</a>　 · 　<a href="README.en.md">English</a>　 · 　<strong>한국어</strong></p>
 
-<h1 align="center">Rust重写Win11 Rewriting-Windows-11-in-Rust</h1>
+<p align="center">Arke로 파일을 관리하고 Argus로 프로세스를 살펴보세요. S2C는 Windows Server 미리 보기 빌드에 두 Rust 앱을 통합한 데스크톱입니다.</p>
 
-<p align="center"><strong>Windows 키를 누르는 순간부터 작업 관리자를 열 때까지. Windows Server 미리 보기 빌드 위에 Arke와 Argus로 데스크톱을 다시 만들었습니다.</strong></p>
-
-<p align="center"><a href="https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html"><b>◈　웹사이트</b></a>　　／　　<a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08"><b>↓　릴리스</b></a>　　／　　<a href="source"><b>〈/〉 소스 보기</b></a>　　／　　<a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues"><b>↗　문제 제보</b></a></p>
+<p align="center"><a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso"><img src="docs/nav-ko-0.svg" width="158" alt="ISO 받기"></a>&nbsp; <a href="https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html"><img src="docs/nav-ko-1.svg" width="158" alt="웹사이트"></a>&nbsp; <a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/tree/main/source"><img src="docs/nav-ko-2.svg" width="158" alt="소스 보기"></a>&nbsp; <a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues/new?template=ko.yml"><img src="docs/nav-ko-3.svg" width="158" alt="문제 제보"></a></p>
 
 > [!CAUTION]
 > 격리된 오프라인 가상 머신 전용입니다. 암호 없이 Administrator로 자동 로그인되며 UAC가 꺼져 있고 Defender 기능 파일이 제거되어 있습니다.
 
-**데스크톱 둘러보기**　 /　 `ARKE × ARGUS`
+## 가상 머신 설치　·　SV08
+
+**가상 머신은 완성된 ISO로 부팅하세요. Sources.zip은 소스 및 빌드 기록이고 install.esd는 설치용 이미지입니다. 두 파일 모두 부팅 디스크로 쓸 수 없습니다.**
+
+[ISO 001](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.001)　 · 　[ISO 002](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.002)　 · 　[ISO 003](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.003)　 · 　**[Join-SV08.cmd](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Join-SV08.cmd)**
+
+1. ISO 분할 파일 3개와 병합 도구를 모두 받아 이름 그대로 같은 NTFS 또는 exFAT 폴더에 저장하세요. 다운로드 후 여유 공간이 5 GB 이상 필요합니다.
+2. Windows에서 Join-SV08.cmd를 두 번 클릭하세요. 분할 파일을 검증하고 병합한 뒤 전체 SHA-256을 다시 확인합니다. Verified ISO가 표시될 때까지 기다리세요. Python이나 관리자 권한은 필요하지 않습니다.
+3. 오프라인 x64 UEFI 가상 머신을 만들고 공유 폴더를 끈 뒤 빈 가상 디스크 하나만 연결하세요. 완성된 ISO를 가상 DVD에 넣고 부팅하세요. 키를 누르라는 안내가 나오면 아무 키나 누른 다음 빈 디스크를 선택하세요. 설치 후에는 ISO를 꺼내고 가상 디스크에서 부팅하세요.
+
+<details>
+<summary>체크섬과 설치 기록　·　SHA-256</summary>
+
+`S2C_29716.1001_x64_zh-CN.iso`　 · 　4,933,343,232 B
+
+```text
+8ec647cf8bad7eaab47913bdc5e32cd133f4fa5d1f90fbc039598a4aff85fe07
+```
+
+[부팅 테스트 화면](docs/boot-test.png)　오프라인 QEMU UEFI 가상 머신에서 이 ISO로 부팅해 Windows 11 설치 디스크 선택 화면을 확인했습니다. 이번에는 디스크를 연결하지 않아 목록이 비어 있으며 설치는 진행하지 않았습니다. 이전 설치 완료 기록은 별도로 제공합니다.
+
+[SHA256SUMS-ISO.txt](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/SHA256SUMS-ISO.txt)　 · 　[설치 기록](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/Image/Evidence/Installed.json)　 · 　[ESD ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08)
+
+</details>
+
+## 직접 빌드하기
+
+이 소스로 비슷한 Windows 시스템을 직접 만들 수 있습니다. Arke, Argus와 입력기 연동 코드를 빌드한 뒤 제작 기록에 따라 사용 권한이 있는 Windows 이미지에 통합하세요. 같은 빌드의 Server 파일, v3 변환 중간 파일, 앱 패키지, 도구 모음과 의존성 캐시가 별도로 필요합니다. 소스 ZIP과 원본 ISO만으로는 동일한 SV08 이미지를 바로 재현할 수 없습니다.
+
+**[소스 ZIP · 39.61 MB](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-Sources.zip)**　 · 　[Arke](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/BUILD-Arke.md)　 · 　[Argus](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/README.md)　 · 　[이미지 제작 기록](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/Image/BUILD.md)
 
 [![Arke와 Argus 동시 실행](docs/media/04.png)](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html#gallery)
 
 | [![시작 메뉴와 Windows 설정](docs/media/05.png)](docs/media/05.png) | [![파일 홈과 작업 표시줄 메뉴](docs/media/02.png)](docs/media/02.png) |
 | :--- | :--- |
 | **01**　시작 메뉴와 Windows 설정 | **02**　파일 홈과 작업 표시줄 메뉴 |
-| [![바탕 화면과 explorer.exe 속성](docs/media/07.png)](docs/media/07.png) | [![Windows 기본 기능 창](docs/media/06.png)](docs/media/06.png) |
-| **03**　바탕 화면과 explorer.exe 속성 | **04**　Windows 기본 기능 창 |
 
-*네트워크가 차단된 가상 머신에서 촬영한 중국어 간체 데스크톱입니다.*　[전체 화면 모음 ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html#gallery)
+*네트워크가 차단된 가상 머신에서 촬영한 중국어 간체 데스크톱입니다.*　[스크린샷 12장 모두 보기 ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html#gallery)
 
-## 데스크톱 구성
-
-![Arke · Argus · WinRust / Windows Server 29716](docs/stack.svg)
+---
 
 [동기](#s2c-1)　·　[기반](#s2c-2)　·　[구현](#s2c-3)　·　[빌드](#s2c-4)　·　[검증](#s2c-5)　·　[위험](#s2c-6)　·　[참여](#s2c-7)
-
-## 릴리스 파일
-
-**[SV08 · 29716.1001](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08)**　 · 　x64　 · 　zh-CN　 · 　IoT Enterprise Insider Preview
-
-| 소스와 빌드 기록 | ESD 분할 파일 · 4,000,746,470 B |
-| --- | --- |
-| [소스 묶음 · ZIP](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-Sources.zip) · [verify.py](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/verify.py) · [체크섬](SHA256SUMS.txt) | [001](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.001) · [002](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.002) · [003](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.003) · [004](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.004) |
-
-분할 파일 4개와 verify.py를 이름 그대로 같은 폴더에 저장하세요. 4.1 GB 이상의 여유 공간을 확보한 뒤 Python 3.10 이상에서 아래 명령으로 검증하고 install.esd로 합치세요. 이 설치 이미지에는 별도의 부팅 미디어가 필요합니다. 실사용 PC에서 WinPE 파티션 스크립트를 실행하지 마세요.
-
-```powershell
-python -I verify.py --join
-```
-
-| SV08 | SHA-256 |
-|:---|:---|
-| install.esd | `f1077f189825c05ba81eaa6f8f77df5e48b1f9a3ac66ef9e8d30546cd55e6040` |
-| Sources.zip | `97446b76aebfdbb7322b5e6d089cc36ea54d612162e0ce964e8d68a9c0462606` |
 
 <a id="s2c-1"></a>
 
@@ -69,6 +73,8 @@ Microsoft가 원본 빌드 공지에 명시한 프리뷰 만료일은 **2027년 
 <a id="s2c-3"></a>
 
 ## `03`　Rust가 맡은 부분
+
+![Arke · Argus · WinRust / Windows Server 29716](docs/stack.svg)
 
 ### Arke · 데스크톱과 파일 관리
 
@@ -137,14 +143,27 @@ python -I -B -X utf8 DesktopBuild/verify.py Arke
 
 ## `07`　함께 유지·보수하기
 
+**로그와 함께 오류 제보하기**　 · 　[Collect-SV08.cmd ↓](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)　 · 　[한국어로 제보 ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues/new?template=ko.yml)　 · 　[자세한 안내](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html#report)
+
+1. 문제가 생긴 오프라인 가상 머신에서 오류를 재현하세요. Collect-SV08.cmd를 두 번 클릭하고 Y를 누르면 바탕 화면에 S2C-Logs-*.log와 같은 이름의 ZIP 파일이 생깁니다.
+2. 먼저 .log를 열어 내용을 확인하세요. 전용 전송 디스크로 파일을 신뢰할 수 있는 기기에 옮기고 발생 시각과 재현 절차를 적어 주세요. ZIP 파일을 첨부란에 끌어 놓는 즉시 공개 업로드됩니다. 내용을 수정했다면 수정한 .log만 첨부하세요.
+
+<details>
+<summary>수집 범위와 설치 실패 시 제보 방법</summary>
+
+Windows PowerShell로 빌드 번호와 최근 24시간 동안 System, Application, Setup에서 발생한 위험, 오류, 경고 이벤트를 채널당 최대 50건씩 요약합니다. UTC 시각, 수준, 이벤트 ID, 일부 원본과 예외 코드를 기록합니다. Arke와 Argus 로그는 파일별 마지막 500줄 이내에서 키워드만 집계합니다. 인터넷에 연결하지 않으며 원문, 사용자 경로, 덤프는 제외합니다. 압축에 실패하면 .log를 사용하세요.
+
+바탕 화면에 진입할 수 없다면 설치가 멈춘 단계와 오류 코드 전체, 가상 머신 설정을 적어 주세요. 설치 프로그램이 디스크에 접근하기 전에는 X:\Windows\Panther, 그 뒤에는 대상 볼륨의 Windows\Panther를 확인하세요. 관련 오류 코드나 개인 정보를 가린 화면만 공유하고 폴더 전체나 메모리 덤프는 올리지 마세요.
+
+</details>
+
 [Issues](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues)에 **버전(SV08), 가상 머신 사양 또는 하드웨어 모델, 재현 절차, 예상 결과, 실제 동작**을 적고 개인을 식별할 수 있는 정보를 가린 스크린샷을 첨부해 주세요. 데스크톱 기능을 변경했다면 Arke, Argus, 입력기 연동 코드 중 어느 부분을 수정했는지와 테스트 방법을 함께 알려 주세요. 원 프로젝트에도 독립적으로 기여할 수 있는 수정은 작은 패치로 나눠 함께 논의하면 좋겠습니다.
 
 Koimsurai, Ray-lea, Lemxy 그리고 각 프로젝트에 기여해 주신 모든 분께 감사드립니다. 사용자 인터페이스에는 [Zed GPUI](https://github.com/zed-industries/zed), [GPUI Component](https://github.com/longbridge/gpui-kit), [AccessKit](https://github.com/AccessKit/accesskit)도 사용했습니다. Argus에는 [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules)에 대응하는 소스 코드가 포함되어 있습니다. Arke는 AGPL-3.0-only, Argus는 AGPL-3.0-or-later를 따르며, WinRust에서 가져와 수정한 코드는 MIT 라이선스를 유지합니다. 명시한 업스트림 버전은 비교를 위한 참고 자료입니다. Arke와 Argus의 수정 작업을 어느 커밋에서 시작했는지는 정확히 확인되지 않았습니다. 자세한 내용은 [저작권, 수정 날짜 및 라이선스](NOTICE.md)를 참고하세요.
-
 
 
 ---
 
 [![S2C · Community](docs/community.svg)](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html#contact)
 
-**[GitHub Issues ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues)**　 · 　[WeChat ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html#contact)　 · 　[SV08 ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08)
+**[GitHub Issues ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues/new?template=ko.yml)**　 · 　[WeChat ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/ko.html#contact)　 · 　[SV08 ISO ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso)

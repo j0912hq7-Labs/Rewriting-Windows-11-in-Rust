@@ -1,52 +1,56 @@
 <p align="center"><a href="https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html"><img width="100%" src="docs/cover.svg" alt="Rust重写Win11 Rewriting-Windows-11-in-Rust"></a></p>
 
-<p align="center"><a href="README.md">简体中文</a>　 · 　<a href="README.en.md">English</a>　 · 　<a href="README.ko.md">한국어</a></p>
+<p align="center"><a href="README.md">简体中文</a>　 · 　<strong>English</strong>　 · 　<a href="README.ko.md">한국어</a></p>
 
-<h1 align="center">Rust重写Win11 Rewriting-Windows-11-in-Rust</h1>
+<p align="center">Browse files with Arke and inspect processes with Argus. S2C integrates both Rust apps into a Windows desktop built from a Windows Server preview.</p>
 
-<p align="center"><strong>From the Windows key to Task Manager. A desktop built with Arke and Argus on a Windows Server preview.</strong></p>
-
-<p align="center"><a href="https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html"><b>◈　Website</b></a>　　／　　<a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08"><b>↓　Release</b></a>　　／　　<a href="source"><b>〈/〉 Explore code</b></a>　　／　　<a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues"><b>↗　Report an issue</b></a></p>
+<p align="center"><a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso"><img src="docs/nav-en-0.svg" width="158" alt="Get ISO"></a>&nbsp; <a href="https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html"><img src="docs/nav-en-1.svg" width="158" alt="Website"></a>&nbsp; <a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/tree/main/source"><img src="docs/nav-en-2.svg" width="158" alt="Explore code"></a>&nbsp; <a href="https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml"><img src="docs/nav-en-3.svg" width="158" alt="Report an issue"></a></p>
 
 > [!CAUTION]
 > Offline, isolated VMs only. Administrator signs in with a blank password. UAC is off and the Defender payload is removed.
 
-**Desktop tour**　 /　 `ARKE × ARGUS`
+## Install in a VM　·　SV08
+
+**Use the complete ISO to boot a VM. Sources.zip contains source and build records. The standalone install.esd is an installation payload. Neither file boots a VM.**
+
+[ISO 001](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.001)　 · 　[ISO 002](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.002)　 · 　[ISO 003](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-x64-zh-CN.iso.003)　 · 　**[Join-SV08.cmd](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Join-SV08.cmd)**
+
+1. Download all three ISO parts and the joiner. Keep their filenames and put them in the same NTFS or exFAT folder. Leave at least 5 GB free after downloading.
+2. On Windows, double-click Join-SV08.cmd. It checks each part, assembles the ISO and verifies the final SHA-256. Wait for Verified ISO. No Python or administrator rights are required.
+3. Create an offline x64 UEFI VM with sharing off and a single blank virtual disk. Mount the joined ISO as a virtual DVD. Boot from it, press a key if prompted, and confirm the blank disk. Eject the ISO after installation and boot from the virtual disk.
+
+<details>
+<summary>Checksums and installation record　·　SHA-256</summary>
+
+`S2C_29716.1001_x64_zh-CN.iso`　 · 　4,933,343,232 B
+
+```text
+8ec647cf8bad7eaab47913bdc5e32cd133f4fa5d1f90fbc039598a4aff85fe07
+```
+
+[Boot test screenshot](docs/boot-test.png)　An offline QEMU UEFI VM booted this ISO to the Windows 11 disk selection screen. No disk was attached in this test, so the list is empty. The earlier full installation is documented separately.
+
+[SHA256SUMS-ISO.txt](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/SHA256SUMS-ISO.txt)　 · 　[Installation record](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/Image/Evidence/Installed.json)　 · 　[ESD ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08)
+
+</details>
+
+## Build your own
+
+Use this source to build a similar Windows system of your own. Compile Arke, Argus and the input adapter, then follow the build notes to integrate them into a licensed Windows image. You also need matching Server files, the intermediate v3 conversion files, app packages, toolchains and cached dependencies. The ZIP and a stock ISO alone cannot reproduce the exact SV08 image.
+
+**[Source ZIP · 39.61 MB](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/S2C-29716.1001-SV08-Sources.zip)**　 · 　[Arke](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/BUILD-Arke.md)　 · 　[Argus](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/DesktopBuild/README.md)　 · 　[Image build notes](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/blob/main/source/Image/BUILD.md)
 
 [![Arke and Argus side by side](docs/media/04.png)](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#gallery)
 
 | [![Start and Windows Settings](docs/media/05.png)](docs/media/05.png) | [![File home and taskbar menu](docs/media/02.png)](docs/media/02.png) |
 | :--- | :--- |
 | **01**　Start and Windows Settings | **02**　File home and taskbar menu |
-| [![Desktop and explorer.exe properties](docs/media/07.png)](docs/media/07.png) | [![Native Windows Features](docs/media/06.png)](docs/media/06.png) |
-| **03**　Desktop and explorer.exe properties | **04**　Native Windows Features |
 
-*The Simplified Chinese desktop, captured in an offline virtual machine.*　[Full gallery ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#gallery)
+*The Simplified Chinese desktop, captured in an offline virtual machine.*　[View all 12 screenshots ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#gallery)
 
-## Inside the desktop
-
-![Arke · Argus · WinRust / Windows Server 29716](docs/stack.svg)
+---
 
 [Story](#s2c-1)　·　[Base](#s2c-2)　·　[Rust](#s2c-3)　·　[Build](#s2c-4)　·　[Tests](#s2c-5)　·　[Risks](#s2c-6)　·　[Contribute](#s2c-7)
-
-## Release files
-
-**[SV08 · 29716.1001](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08)**　 · 　x64　 · 　zh-CN　 · 　IoT Enterprise Insider Preview
-
-| Source and build records | ESD parts · 4,000,746,470 B |
-| --- | --- |
-| [Sources · ZIP](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-Sources.zip) · [verify.py](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/verify.py) · [Checksums](SHA256SUMS.txt) | [001](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.001) · [002](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.002) · [003](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.003) · [004](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08/S2C-29716.1001-SV08-x64-zh-CN.esd.004) |
-
-Keep all four parts and verify.py in one directory with the original filenames. Allow 4.1 GB of free space. Run this command with Python 3.10+ to verify the parts and create install.esd. This installation image requires separate boot media. Keep the WinPE disk scripts away from your PC.
-
-```powershell
-python -I verify.py --join
-```
-
-| SV08 | SHA-256 |
-|:---|:---|
-| install.esd | `f1077f189825c05ba81eaa6f8f77df5e48b1f9a3ac66ef9e8d30546cd55e6040` |
-| Sources.zip | `97446b76aebfdbb7322b5e6d089cc36ea54d612162e0ce964e8d68a9c0462606` |
 
 <a id="s2c-1"></a>
 
@@ -54,21 +58,23 @@ python -I verify.py --join
 
 I’m Chinese and live in South Korea. It’s an honor to share S2C with you. I’ve long believed it’s only a matter of time before more of Windows is rewritten in Rust. I wanted to contribute, so I started with a few things I do every day. I press the Windows key, look for a file, or open Task Manager to find out why my computer is slowing down. Those were the first tasks I wanted Rust to handle.
 
-The developers of Arke, Argus, and WinRust have already laid much of the groundwork. My contribution is bringing their projects together in one bootable Windows environment, working through how sign-in, app launchers, input methods, and system tools interact, and documenting the build, the tests, and the problems that remain. I’d be glad to maintain these changes alongside the upstream developers. Questions, bug reports with steps to reproduce, and patches are welcome in Chinese, English, or Korean.
+The developers of Arke, Argus, and WinRust have already laid much of the groundwork. I brought their projects together in one bootable Windows environment. I worked through how sign-in, app launchers, input methods, and system tools interact. I documented the build, tests, and remaining problems. I’d be glad to maintain these changes alongside the upstream developers. Questions, bug reports with steps to reproduce, and patches are welcome in Chinese, English, or Korean.
 
 <a id="s2c-2"></a>
 
 ## `02`　From Server to the desktop
 
-**S2C** stands for Server to Client. The starting point was the Simplified Chinese x64 Datacenter OEMRET edition of [Windows Server 2028 / vNext Preview 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034), using [index 1 of the original install.wim](source/Image/workspace/S2C_R4/qa/schemeb/postuser/n8/sxs6/hv08/source.json). S2C combines that baseline with materials from the earlier v3 conversion, the B1 server role list, and app resources from the same build, then adds the Rust desktop. N8 identifies this integration cycle. SV08 is the snapshot released here.
+**S2C** stands for Server to Client. The starting point was the Simplified Chinese x64 Datacenter OEMRET edition of [Windows Server 2028 / vNext Preview 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034), using [index 1 of the original install.wim](source/Image/workspace/S2C_R4/qa/schemeb/postuser/n8/sxs6/hv08/source.json). S2C combines that baseline with materials from the earlier v3 conversion, the B1 server role list, and app resources from the same build. It then adds the Rust desktop. N8 identifies this integration cycle. SV08 is the snapshot released here.
 
 DISM identifies the image as **Windows 11 IoT Enterprise · Client · 10.0.29716.1001**. This is a community conversion of a Simplified Chinese preview build. Rust powers the desktop shell, file manager, Start menu, taskbar, and Task Manager. The kernel, driver model, Win32, Settings, Control Panel, and component servicing still rely on Windows. The project documentation is available in Chinese, English, and Korean. The system interface is primarily in Simplified Chinese.
 
-Microsoft’s announcement lists **October 15, 2027** as the preview expiration date. The conversion preserves the original expiration date and activation requirements. You are responsible for meeting the applicable licensing terms. This repository contains the S2C integration code, the associated open-source components, and the build records. Microsoft’s Windows source code is excluded.
+Microsoft’s announcement lists **October 15, 2027** as the preview expiration date. The conversion preserves the original expiration date and activation requirements. You are responsible for meeting the applicable licensing terms. This repository contains the S2C integration code, the associated open-source components, and the build records. The archive excludes Microsoft’s Windows source code.
 
 <a id="s2c-3"></a>
 
 ## `03`　What Rust handles
+
+![Arke · Argus · WinRust / Windows Server 29716](docs/stack.svg)
 
 ### Arke · Desktop and files
 
@@ -127,24 +133,44 @@ The [Arke build guide](source/DesktopBuild/BUILD-Arke.md) and [Argus and compani
 
 ## `06`　Known issues and risks
 
-- **Accounts and protection** — The built-in Administrator signs in automatically with a blank password. UAC is off and the Windows Defender feature payload has been removed. Anyone with access to the desktop can obtain administrator privileges. Use only a disposable VM with networking disabled and no shared folders. Keep personal files off the VM and never sign in with real accounts.
-- **Disk operations** — The WinPE lab scripts include commands that partition and format disk 0. Never run them on your everyday computer. Attach only a blank virtual disk for testing and keep a snapshot.
-- **Settings and maintenance** — Policies hide some links to updates, recovery, troubleshooting, security, and recommendations. Opening About takes you back to the System page. Use Win+Pause or This PC → Properties to check the version. Future cumulative updates, in-place upgrades, and repairs may replace or break the shell.
-- **Remaining server entries** — The native Windows Features dialog still lists some Server components. NFS Server lacks the required server-side dependencies. Leave Server-Shell and Server-Core enabled. Hyper-V may appear grayed out if the virtual CPU does not expose the necessary extensions.
-- **Further testing** — We need more reports on standalone ESD deployment, online Store downloads, graphics and wireless drivers on physical hardware, laptop power management, scaling across displays, and focus changes involving the Windows key, Ctrl+Esc, or windows running at different privilege levels. CPU and memory readings in a screenshot capture a single moment and cannot establish long-term performance.
+- **Accounts and protection**  
+  The built-in Administrator signs in automatically with a blank password. UAC is off and the Windows Defender feature payload has been removed. Anyone with access to the desktop can obtain administrator privileges. Use only a disposable VM with networking disabled and no shared folders. Keep personal files off the VM and never sign in with real accounts.
+- **Disk operations**  
+  The WinPE lab scripts include commands that partition and format disk 0. Never run them on your everyday computer. Attach only a blank virtual disk for testing and keep a snapshot.
+- **Settings and maintenance**  
+  Policies hide some links to updates, recovery, troubleshooting, security, and recommendations. Opening About takes you back to the System page. Use Win+Pause or This PC → Properties to check the version. Future cumulative updates, in-place upgrades, and repairs may replace or break the shell.
+- **Remaining server entries**  
+  The native Windows Features dialog still lists some Server components. NFS Server lacks the required server-side dependencies. Leave Server-Shell and Server-Core enabled. Hyper-V may appear grayed out if the virtual CPU does not expose the necessary extensions.
+- **Further testing**  
+  We need more reports on standalone ESD deployment, online Store downloads, graphics and wireless drivers on physical hardware, laptop power management, and scaling across displays. Please also report focus changes involving the Windows key, Ctrl+Esc, or windows running at different privilege levels. CPU and memory readings in a screenshot capture a single moment and cannot establish long-term performance.
 
 <a id="s2c-7"></a>
 
 ## `07`　Maintaining S2C together
 
+**Report a bug with logs**　 · 　[Collect-SV08.cmd ↓](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)　 · 　[Report a bug ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml)　 · 　[Full instructions](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#report)
+
+1. Reproduce the problem in the offline VM. Double-click Collect-SV08.cmd there and press Y. Look on the desktop for S2C-Logs-*.log and a matching ZIP.
+2. Read the .log first. Use a dedicated transfer disk to move the file to a trusted device. Describe when it happened and how to reproduce it. Dropping the ZIP into the form uploads it publicly right away. If you edited the log, attach only the edited .log.
+
+<details>
+<summary>What the tool collects and what to do if Setup stops</summary>
+
+Windows PowerShell records the build number and summarizes up to 50 recent critical events, errors or warnings per channel from System, Application and Setup over the past 24 hours. The report lists UTC times, levels, event IDs and selected sources and exception codes. It counts keywords in up to 500 trailing lines per Arke and Argus log. It works offline and omits raw messages, user paths and dumps. Use the .log if compression fails.
+
+If the desktop never opens, include the step that failed, the full error code and the VM configuration. Check X:\Windows\Panther before Setup can access the disk and Windows\Panther on the target volume afterward. Share only the relevant error code or a redacted screenshot. Keep full folders and memory dumps private.
+
+</details>
+
 When filing a report in [Issues](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues), include **SV08, your VM or hardware model, steps to reproduce, the expected result, and what actually happened**. Attach screenshots with identifying details removed. For desktop changes, tell us whether you modified Arke, Argus, or the input mode adapter, and explain how you tested the change. If a fix could also benefit an upstream project, please split it into a small patch so we can discuss it together.
 
-Thank you to Koimsurai, Ray-lea, Lemxy, and everyone who contributes to these projects. The interface also relies on [Zed GPUI](https://github.com/zed-industries/zed), [GPUI Component](https://github.com/longbridge/gpui-kit), and [AccessKit](https://github.com/AccessKit/accesskit). Argus includes the corresponding source code for [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules). Arke uses AGPL-3.0-only, Argus uses AGPL-3.0-or-later, and the WinRust adapter retains its MIT license. The upstream versions serve as reference points. We have yet to confirm the exact starting commits for Arke and Argus. See [copyright, modification dates, and licenses](NOTICE.md) for details.
+Thank you to Koimsurai, Ray-lea, Lemxy, and everyone who contributes to these projects.
 
+The interface also relies on [Zed GPUI](https://github.com/zed-industries/zed), [GPUI Component](https://github.com/longbridge/gpui-kit), and [AccessKit](https://github.com/AccessKit/accesskit). Argus includes the corresponding source code for [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules). Arke uses AGPL-3.0-only, Argus uses AGPL-3.0-or-later, and the WinRust adapter retains its MIT license. The upstream versions serve as reference points. We have yet to confirm the exact starting commits for Arke and Argus. See [copyright, modification dates, and licenses](NOTICE.md) for details.
 
 
 ---
 
 [![S2C · Community](docs/community.svg)](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#contact)
 
-**[GitHub Issues ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues)**　 · 　[WeChat ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#contact)　 · 　[SV08 ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08)
+**[GitHub Issues ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml)**　 · 　[WeChat ↗](https://j0912hq7-a11y.github.io/Rewriting-Windows-11-in-Rust/en.html#contact)　 · 　[SV08 ISO ↗](https://github.com/j0912hq7-a11y/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv08-iso)
