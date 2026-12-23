@@ -1,10 +1,10 @@
 name: "한국어 · 오류 제보 및 제안"
-description: "재현 가능한 오류, 호환성 테스트 결과 또는 개선 의견을 남겨 주세요."
+description: "문제 제보, 실제 PC 설치 결과 또는 개선 의견을 남겨 주세요."
 title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "**SV08-GetLogs.cmd의 원본 ZIP에 개인 정보가 포함될 수 있습니다. `SV08_Log_*.zip`, EVTX 파일이나 원본 로그는 첨부하지 마세요.**\n\n격리된 오프라인 가상 머신에서 오류를 재현한 뒤 [Collect-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)를 두 번 클릭하고 Y를 누르세요. 바탕 화면의 .log를 검토한 뒤 신뢰할 수 있는 기기에서 제보하세요. 파일을 끌어 놓는 즉시 공개 업로드됩니다. 이름, 키, 개인 경로, 일련번호를 먼저 지워 주세요. [자세한 안내](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#report)\n\nWSL, Wi-Fi, 블루투스, 소리 오류 재현 방법 [로컬 진단 안내](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#getlogs)."
+      value: "**`SV09_Log_*.zip`에는 개인 정보가 들어 있을 수 있습니다. 이 파일과 EVTX, 원본 로그는 첨부하지 마세요.**\n\n문제를 재현한 뒤 [Collect-SV09.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd)를 두 번 클릭하고 Y를 누르세요. 바탕 화면의 .log를 먼저 읽어 본 뒤 끌어 놓으세요. 끌어 놓는 순간 공개됩니다. 이름, 키, 개인 경로, 일련번호를 먼저 지워 주세요. [전체 안내](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#report)\n\n실제 PC에서의 결과를 특히 환영합니다. 설치됐는지, 안 됐는지, 어디가 이상한지 모두 좋습니다. WSL, Wi-Fi, 블루투스, 소리 문제는 [로컬 로그](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#getlogs)를 먼저 보세요."
   - type: dropdown
     id: component
     attributes:
@@ -12,9 +12,10 @@ body:
       options:
         - Arke
         - Argus
-        - WinRust / IME
+        - Input method
         - ISO / ESD / Setup
-        - Hyper-V
+        - Wi-Fi / Bluetooth / Phone
+        - WSL / Hyper-V
         - Build
         - Documentation / Website
         - "기타 또는 잘 모름"
@@ -22,8 +23,8 @@ body:
     id: environment
     attributes:
       label: "테스트 환경"
-      description: "빌드 번호, 설치 이미지 출처, 가상 머신 설정 또는 하드웨어 모델을 적어 주세요."
-      placeholder: "29716.1001 · SV08 · x64 · zh-CN"
+      description: "실제 PC인지 가상 머신인지, 모델, 그래픽 카드와 Wi-Fi 카드를 적어 주세요."
+      placeholder: "29716.1001 · SV09 · x64 · zh-CN"
   - type: textarea
     id: steps
     attributes:
@@ -45,4 +46,4 @@ body:
     id: attachment
     attributes:
       label: "로그 또는 화면 캡처(선택, 공개)"
-      description: "SV08-GetLogs.cmd의 원본 ZIP에 개인 정보가 포함될 수 있습니다. `SV08_Log_*.zip`, EVTX 파일이나 원본 로그는 첨부하지 마세요. 검토한 `S2C-Logs-*.zip`을 끌어 놓으세요. 수정했다면 수정한 .log만 첨부하세요. 바탕 화면에 들어가지 못했다면 설치가 멈춘 단계를 적어 주세요. 전체 이벤트 로그나 덤프는 제외하세요."
+      description: "SV09-GetLogs.cmd의 원본 ZIP에 개인 정보가 포함될 수 있습니다. `SV09_Log_*.zip`, EVTX 파일이나 원본 로그는 첨부하지 마세요. 읽어 본 `S2C-Logs-*.log`나 같은 이름의 .zip을 끌어 놓으세요. 수정했다면 수정한 .log만 첨부하세요. 바탕 화면에 들어가지 못했다면 설치가 멈춘 단계를 적어 주세요. 전체 이벤트 로그나 덤프는 제외하세요."
