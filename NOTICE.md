@@ -1,28 +1,40 @@
-# S2C · 29716.1001 / SV08
+# S2C · 29716.1001 / SV09
 
 **Rust重写Win11 Rewriting-Windows-11-in-Rust · Rust로 Windows 11 다시 쓰기**
 
-Independent integration by [j0912hq7-Labs](https://github.com/j0912hq7-Labs). This is a modified Windows desktop experiment. Microsoft and the upstream maintainers have neither been listed as co-maintainers nor asked to endorse this build.
+Independent integration by [j0912hq7-Labs](https://github.com/j0912hq7-Labs). This is a modified Windows desktop. Microsoft and the upstream authors did not take part in it and do not endorse it.
 
 > [!CAUTION]
-> 仅限断网的隔离虚拟机。Administrator 空密码自动登录，UAC 已关闭，Defender 功能负载已移除。WinPE 实验脚本会重新分区并格式化磁盘。  
-> Use an offline, disposable VM. Administrator signs in automatically with a blank password. UAC is off and the Defender feature payload is removed. The WinPE lab scripts repartition and format disks.  
-> 외부와 격리된 오프라인 가상 머신에서만 사용하세요. 암호 없이 Administrator로 자동 로그인합니다. UAC가 꺼져 있고 Defender 기능 파일이 제거되어 있습니다. WinPE 실험 스크립트는 디스크를 다시 분할하고 포맷합니다.
+> 装好后用空密码的 Administrator 自动登录，防火墙和 UAC 关着，没有自带杀毒软件。[联网前，先做四步](README.md#safe)。\
+> After setup it signs in to Administrator with a blank password. The firewall and UAC are off, and there is no built-in antivirus. Do the [four steps before you go online](README.en.md#safe).\
+> 설치 후 빈 암호의 Administrator로 자동 로그인합니다. 방화벽과 UAC가 꺼져 있고 기본 백신이 없습니다. [인터넷에 연결하기 전 네 단계](README.ko.md#safe)를 먼저 하세요.
 
-## Changes and credits · 修改与署名 · 변경 사항과 출처
+## Components and credits · 组成与署名 · 구성 요소와 출처
 
-| Component | Origin and terms | S2C changes in the 2026-12-21 snapshot |
-|---|---|---|
-| Arke 0.12.3 | © 2026 [Koimsurai](https://github.com/Koimsurai/Arke) · AGPL-3.0-only | Modified starting 2026-12-19. Desktop and session orchestration, Start, taskbar, notification area, IME state, native tool routing and Explorer integration. Preserve the Arke NOTICE, LICENSE, S2C_29716_MODIFICATIONS.md and THIRD_PARTY_NOTICES.md. |
-| Argus 0.8.0 | [Ray-lea and Argus contributors](https://github.com/Ray-lea/Argus) · AGPL-3.0-or-later | Modified by S2C. Taskmgr entry points, launch compatibility, 32-bit forwarding and extension hosting. The 2026-12-20 changes remove AI and MCP integration and associated connection controls. Historical material can show upstream UI. |
-| WinRust 0.8.3 | © 2026 [Lemxy](https://github.com/Lemxy/WinRust/tree/544e8c9194aee47f280dd52441d1fbc4d0aa9f1e) · MIT | Foreground input status handling adapted from `plugins/topbar/src/lang.rs` into Arke. The launcher is outside this integration. |
-| PawnIO.Modules 0.2.11 | [namazso](https://github.com/namazso/PawnIO.Modules) · LGPL-2.1-or-later | Six modules with corresponding source and license in Argus. No PawnIO driver installer in the source archive. |
-| GPUI and components | [Zed](https://github.com/zed-industries/zed) · [GPUI Component](https://github.com/longbridge/gpui-kit) · Apache-2.0 | Vendored UI code and local patches. See the respective manifests and notices for revisions. |
-| Accessibility | [AccessKit](https://github.com/AccessKit/accesskit) · MIT OR Apache-2.0 | Patched Windows adapter included with Arke. |
+1. **Arke** © 2026 [Koimsurai](https://github.com/Koimsurai/Arke) · AGPL-3.0-only\
+   Modified by S2C since 2026-12-19. Base: commit `06c1ea9fddf591f1c44345c741b1f3002e8a59bf`, one commit after 0.14.1, plus 12 fixes from 0.14.2. Added: desktop, taskbar, Start menu, notification area and system integration. The licence, notices and change list are in [source/Arke/workspace-explorer](source/Arke/workspace-explorer).
+2. **Argus** © [Ray-lea and Argus contributors](https://github.com/Ray-lea/Argus) · AGPL-3.0-or-later\
+   Modified by S2C. Base: commit `2eb16c73b31b26226ff003939a502355c1d247c9`, the third commit after 0.9.2. Added: the Task Manager entry points and 32-bit forwarding. Removed: AI chat and MCP. The licence, notices and change list are in [source/Argus/argus-26100](source/Argus/argus-26100).
+3. **WinRust** © its contributors · used here under MIT\
+   Single functions built into Arke, taken from [HuhDept/WinRust](https://github.com/HuhDept/WinRust). SV08 used [Lemxy/WinRust](https://github.com/Lemxy/WinRust). Licence: [WinRust](source/Arke/workspace-explorer/LICENSE-WinRust-MIT.txt).
+4. **rustyfiles** © [gelenmedya](https://github.com/gelenmedya/rustyfiles) · MIT\
+   Single functions built into Arke. Licence: [rustyfiles](source/Arke/workspace-explorer/LICENSE-rustyfiles-MIT.txt).
+5. **PawnIO.Modules** © [namazso](https://github.com/namazso/PawnIO.Modules) · LGPL-2.1-or-later\
+   Modules with their source and licence inside Argus.
+6. **GPUI and components** [Zed](https://github.com/zed-industries/zed) and [GPUI Component](https://github.com/longbridge/gpui-kit), Apache-2.0. **Accessibility** [AccessKit](https://github.com/AccessKit/accesskit), MIT or Apache-2.0.
 
-Arke and Argus versions identify upstream reference points. Their exact starting Git commits are not established by the build archive. Preserve the individual notices, source and licenses with redistributed components. The source archive includes additional dependencies and test fixtures covered by their own terms. No single license is asserted for this entire collection.
+All other third-party components are listed in the notices of [Arke](source/Arke/workspace-explorer/THIRD_PARTY_NOTICES.md) and [Argus](source/Argus/argus-26100/THIRD-PARTY-NOTICES.txt). The exact upstream commits, our patches and the functions taken are in [source/UPSTREAM.md](source/UPSTREAM.md). No single licence covers this whole collection. The website uses subsets of Geist and Noto Sans SC/KR under the SIL Open Font License; the licence is in [docs/fonts/OFL.txt](docs/fonts/OFL.txt).
 
-Windows, Windows Server and Microsoft product names belong to Microsoft. Windows binaries, branding and other third-party material remain subject to their own terms. This project conveys no Windows activation, license key or extension of preview validity. Verify the terms applicable to your own use. The image is an independent conversion from a Server preview. It contains no Microsoft Windows source code.
+## Source for the ISO · ISO 的对应源码 · ISO의 소스
 
-Windows 及第三方材料各自适用原有许可。本项目不提供 Windows 授权、激活密钥或预览延期。请保留各组件随附的版权声明与许可。  
-Windows 및 타사 자료에는 각각의 이용 조건이 적용됩니다. 이 프로젝트는 Windows 라이선스, 정품 인증 키 또는 미리 보기 기간 연장을 제공하지 않습니다. 구성 요소별 저작권 고지와 라이선스를 유지해 주세요.
+The complete corresponding source for Arke, Argus and their shared libraries, as modified for this ISO, is in [source](source) and in `S2C-29716.1001-SV09-Sources.zip` on the [release page](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv09-iso). If you pass the ISO on, pass the source on with it, as the AGPL requires.
+
+把 ISO 交给别人时，请按 AGPL 的要求一起给出源码。\
+ISO를 다른 사람에게 줄 때는 AGPL에 따라 소스도 함께 제공하세요.
+
+## Windows
+
+Windows, Windows Server and Microsoft product names belong to Microsoft. Windows binaries and other third-party material stay under their own terms. This project gives no Windows licence, product key, activation tool or extension of the preview period, and contains no Microsoft Windows source code.
+
+Windows 和第三方材料各自适用原有许可。本项目不提供 Windows 授权、密钥、激活工具或延期。\
+Windows와 타사 자료에는 각각의 조건이 적용됩니다. 이 프로젝트는 Windows 라이선스, 제품 키, 인증 도구, 기간 연장을 제공하지 않습니다.

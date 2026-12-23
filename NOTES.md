@@ -1,10 +1,10 @@
 # 技术笔记
 
-S2C 怎么来的，Rust 接手了哪些部分，镜像怎么拼，测过什么，还有哪些问题。安装步骤在 [README](README.md#install)。
+S2C 怎么来的，Rust 接手了哪些部分，镜像怎么做，十大问题的结果，还有哪些没解决。安装步骤在 [README](README.md#install)。
 
 **中文** · [English](NOTES.en.md) · [한국어](NOTES.ko.md)
 
-[为什么从桌面开始](#s2c-1) · [从 Server 到桌面](#s2c-2) · [Rust 接手了什么](#s2c-3) · [镜像取舍与构建](#s2c-4) · [哪些结果可以复核](#s2c-5) · [已知问题与风险](#s2c-6) · [一起维护](#s2c-7)
+[为什么从桌面开始](#s2c-1) · [从 Server 到桌面](#s2c-2) · [Rust 接手了什么](#s2c-3) · [镜像怎么做](#s2c-4) · [十大问题](#ten) · [已知情况](#s2c-6) · [一起维护](#s2c-7)
 
 <a id="s2c-1"></a>
 
@@ -18,78 +18,69 @@ Arke、Argus 和 WinRust 的作者已经做了很多扎实的工作。我的贡�
 
 ## 从 Server 到桌面
 
-**S2C** 在这里指 Server to Client。原料是 [Windows Server 2028 / vNext Preview 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034) 同版简体中文 x64 Datacenter OEMRET，使用 [原始 install.wim 的索引 1](source/Image/workspace/S2C_R4/qa/schemeb/postuser/n8/sxs6/hv08/source.json)。项目将这一基线与既有的 v3 转制素材、B1 角色清单和同版应用资源组合，再接入 Rust 桌面。N8 是这一轮集成，SV08 是这次交付的快照。
+**S2C** 在这里指 Server to Client。原料是简体中文 x64 的 [Windows Server 2028 / vNext 预览版 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034)，转成桌面系统，再接上 Rust 写的桌面。
 
-DISM 将成品识别为 **Windows 11 IoT Enterprise · Client · 10.0.29716.1001**。这是社区转制的简体中文预览系统。Rust 覆盖桌面外壳、文件管理、开始菜单、任务栏和任务管理器。内核、驱动模型、Win32、设置、控制面板与组件维护仍依赖 Windows。中英韩三语覆盖项目文档，系统界面以简体中文为主。
+系统显示的版本是 **Windows 11 IoT 企业版 · 29716.1001**。内核、驱动、Win32、设置和控制面板仍是 Windows 自己的。文档有中英韩三种语言，系统界面是简体中文。
 
-微软在原版公告中列出的预览到期日为 **2027 年 10 月 15 日**。转制保留原有有效期和激活要求，使用者须自行满足对应的授权条件。这里公开的是 S2C 的集成代码、相关开源组件和构建记录，微软的 Windows 源码不在其中。
+这个预览版 **2027 年 11 月 1 日** 到期。微软公告里写的是 10 月 15 日，在装好的系统里实测是 11 月 1 日。日期来自微软的签名证书，没有改，也没有藏。激活要靠你自己的许可。
 
 <a id="s2c-3"></a>
 
 ## Rust 接手了什么
 
-### Arke · 桌面与文件
+1. **Arke，桌面和文件** [Koimsurai/Arke](https://github.com/Koimsurai/Arke) 原本是用 Rust 和 GPUI 写的文件管理器，接在 `Windows/explorer.exe` 的位置。桌面、任务栏、开始菜单这一层是 S2C 加的，见 [外壳代码](source/Arke/workspace-explorer/crates/app/src/s2c_shell) 和 [修改说明](source/Arke/workspace-explorer/S2C_29716_MODIFICATIONS.md)。底是 0.14.1，另取了 0.14.2 的 12 个修复。
+2. **Argus，任务管理器** [Ray-lea/Argus](https://github.com/Ray-lea/Argus) 接在 `Windows/System32/Taskmgr.exe` 的位置，底是 0.9.2。去掉了 AI 对话和 MCP，见 [修改说明](source/Argus/argus-26100/S2C-CHANGES.md)。
+3. **WinRust 和 rustyfiles** 只取单个函数，编进 Arke。WinRust 的代码来自 [HuhDept/WinRust](https://github.com/HuhDept/WinRust)，SV08 用的是 [Lemxy/WinRust](https://github.com/Lemxy/WinRust)。rustyfiles 的作者是 [gelenmedya](https://github.com/gelenmedya/rustyfiles)。
 
-[Koimsurai / Arke 0.12.3](https://github.com/Koimsurai/Arke) 原本是 Rust 与 GPUI 编写的文件管理器。S2C 把它接到 `Windows/explorer.exe`，由同一外壳协调桌面、双栏开始菜单、任务栏、通知区域和文件窗口。[外壳代码](source/Arke/workspace-explorer/crates/app/src/s2c_shell) 和 [修改说明](source/Arke/workspace-explorer/S2C_29716_MODIFICATIONS.md) 记录了具体实现。
-
-中文搜索增加系统别名，合并指向同一程序的入口。磁盘和网络采样移出菜单线程，图标与目录在后台刷新，失效的焦点请求会取消。右键扩展通过独立的 `rex-ext-host.exe` 异步读取，较晚返回的命令进入“显示更多选项”。这些设计旨在减少等待和误抢焦点，尚无统一硬件上的对照跑分。
-
-### Argus · 任务管理
-
-[Ray-lea / Argus 0.8.0](https://github.com/Ray-lea/Argus) 接到 `Windows/System32/Taskmgr.exe`。在进程页可同时看到 Arke 和 Argus，切换标签还能查看性能、服务和启动项。[兼容代码](source/Argus/argus-26100/src-gpui/src/s2c_shim.rs) 处理启动参数、策略与回退窗口。SysWOW64 下的两个转发器分别接住 32 位程序发起的文件管理和任务管理请求。
-
-这一版移除了 Argus 的 AI、MCP 和相关连接入口，限制内置更新入口。网络统计、传感器读数取决于权限、设备和驱动。源码目录里的 `argus-26100` 是沿用的目录名，交付版本为 29716.1001。
-
-### WinRust · 输入法状态
-
-[Lemxy / WinRust 0.8.3](https://github.com/Lemxy/WinRust/tree/544e8c9194aee47f280dd52441d1fbc4d0aa9f1e) 的顶栏代码提供了参考。S2C 把 [输入状态适配](source/WinRust/adapted/winrust_input.rs) 编进 Arke，跟随前台窗口显示中英文输入状态。集成范围仅限状态识别，未引入整套启动器。
+桌面程序被强行结束时，由 Windows 重新拉起来，约一秒后任务栏和图标回来。单按 Win 键用键盘钩子接住，因为这个键由系统内核占着，普通程序注册不了。
 
 <a id="s2c-4"></a>
 
-## 镜像取舍与构建
+## 镜像怎么做
 
-### 保留系统工具
+SV09 在 SV08 的映像上离线修改，再从头封装。改了哪些、两份应答文件各管什么、怎样核对，写在 [镜像怎样做出来的](source/Image/README.md)。怎样编译程序，写在 [BUILD.md](source/BUILD.md)。
 
-开始菜单和 Win+X 直接打开原生 `OptionalFeatures.exe`。控制面板与设置仍提供对应入口。功能表记录了无线网络、WOW64、.NET 4、PowerShell、打印到 PDF 和 XPS 查看器等启用项。Hyper-V 与管理工具默认关闭，保留按需启用所需的组件。功能表反映配置状态，各项的实机表现仍须分别测试。
+1. 映像共 125,751 条路径，和 SV08 逐条比对，1,586 处不同，每一处都有原因。
+2. `install.esd` 是 4,006,529,776 字节，FAT32 的 U 盘放得下。
+3. ISO 整盘读出来，981 个文件与源文件逐个相同。清单是 [SetupFiles.json](source/Image/SetupFiles.json)。
 
-### 从清单重组文件
+只有这份源码和一张原版 ISO，做不出相同的镜像。
 
-[构建记录](source/Image/BUILD.md) 说明了如何从 64,283 条普通文件记录重建目标。其中 61,740 条来自重新生成的 Server 基线，2,543 条来自核验过的桌面转制素材。打包时检查 162 处 WinSxS 路径、文件权限和 30,205 组硬链接。目录属性会重复统计共享文件，不能把 WinSxS 的显示大小直接算作可释放空间。
+<a id="ten"></a>
 
-最终 WIM 含 103,381 个文件和 22,473 个目录。单索引 ESD 采用 64 MiB 分块的 LZMS 固实压缩，成品为 4,000,746,470 字节。封装后回读了 18 项关键文件。[发布清单](source/Image/Release.json) 可核对 WIM、ESD、ISO 的不同摘要。压缩包大小不代表安装后占用或运行速度。
+## 十大问题
 
-### 本地构建入口
+九项验证通过，第 1 项只做到一半。逐项细节在 [更新说明](CHANGES.md#ten)。
 
-从发布页下载带有 **Sources** 字样的原始 ZIP，解压至较短的独立路径。在解压根目录使用 Python 3.12 和 PowerShell 7 执行以下只读检查。Git 检出时换行符可能发生变化，核验时以原始 ZIP 为准。
-
-```powershell
-python -I -B -X utf8 check.py
-python -I -B -X utf8 DesktopBuild/verify.py Arke
-.\DesktopBuild\Build-Arke29716.ps1 -Mode Check
-```
-
-[Arke 构建指南](source/DesktopBuild/BUILD-Arke.md) 和 [Argus 与配套程序](source/DesktopBuild/README.md) 列出了 Rust 1.100.1、x64 GNU 与 x86 MSVC 目标、MinGW、LLD 和离线依赖要求。完整镜像还依赖有使用权的系统材料、早期转制输入、应用包和工具链。仅凭一张原版 ISO 和本仓库无法一键重建相同镜像。请在独立副本里编译，避免覆盖正在运行的系统文件。
-
-<a id="s2c-5"></a>
-
-## 哪些结果可以复核
-
-| 范围 | 本版记录 | 结论边界 |
-| --- | --- | --- |
-| [成品 ISO](source/Image/Evidence/Installed.json) | 在 UEFI 空白虚拟盘上手动确认目标盘后，零额外输入进入 1280 × 800 桌面，再从开始菜单关机 | 覆盖含该 ESD 的 ISO 安装流程 |
-| [Hyper-V](source/Image/Validation.md) | 两台由正式 WIM 部署的隔离机使用额外采集配置。DISM 启用后有 8 项状态改变，管理器响应，一台二代安全启动来宾两次进入 WinPE | 功能窗口验证了可访问和取消，开关实际由 DISM 执行 |
-| [关闭后重启](source/Image/Evidence/AfterRestart.json) | 另一台虚拟机的 151 项状态全部回到基线，其中 43 项开启、107 项关闭、1 项负载移除 | 计数衡量状态复原，不能推断 151 项功能全部通过 |
-| [Arke 桌面模块](source/DesktopBuild/BUILD-Arke.md) | 构建记录为 390 项通过，0 项失败，14 项忽略 | 测试范围限于该模块 |
+1. **“系统信息”页被隐藏** 页面已恢复。2027 年 11 月 1 日的到期日去不掉。
+2. **“此电脑 → 属性”和 Win+Pause** 通过，打开旧版系统页。
+3. **无人值守文件导致蓝屏或安装中断** 五台新虚拟机都装完了。蓝屏没有复现出来，只去掉了可能的诱因。
+4. **图片的“打开方式”变回画图** 通过，冷启动以后也没有变回去。
+5. **往手机复制文件** 通过，双向都行。用虚拟手机测的，没有接过真手机。
+6. **启用 WSL 报 0x800F0950** 通过，断网能启用。没有装过 Linux 发行版。
+7. **蓝牙、Wi-Fi、网络和音量的面板** 通过。蓝牙用虚拟适配器测的，真 Wi-Fi 网卡没有测过。
+8. **单按 Win 键打开开始菜单** 通过，冷启动后不点鼠标也行。
+9. **事件日志里的红色错误** 通过，luafv 7000 没有了。首次启动仍留下一条 SAM 12302，没有看到影响。
+10. **用最终的 ISO 从头验收** 通过。五台都是虚拟机，没有真机。
 
 <a id="s2c-6"></a>
 
-## 已知问题与风险
+## 已知情况
 
-- **账户与防护** 内置 Administrator 空密码自动登录，UAC 关闭，Windows Defender 功能负载已移除。能够进入桌面的人可取得管理员权限。仅使用断网、无共享目录、可丢弃的虚拟机。切勿放入个人资料或登录真实账户。
-- **磁盘操作** WinPE 实验脚本包含对磁盘 0 的分区与格式化操作。不要在日常电脑上运行。准备测试时只挂载空白虚拟盘，并保留快照。
-- **设置与维护** 部分更新、恢复、故障排除、安全及推荐入口按策略隐藏。“关于”会返回系统页，可用 Win+Pause 或“此电脑 → 属性”查询版本。未来累积更新、原位升级、修复后外壳保留情况均无保证。
-- **服务器残留项** 原生功能窗口仍会列出部分 Server 名称。NFS 服务器缺少服务端依赖，不要关闭 Server-Shell 或 Server-Core。虚拟 CPU 未开放必要扩展时，Hyper-V 可能显示灰色。
-- **待复测** 独立部署 ESD、商店联网下载、实体显卡与无线驱动、笔记本电源管理、多屏缩放，以及 Win 键、Ctrl+Esc 和跨权限窗口焦点切换仍需更多复现记录。图中某一时刻的内存和 CPU 读数不能代表长期性能。
+最要紧的几条在这里，其余在 [更新说明](CHANGES.md#limits)。
+
+1. 装好后用空密码的 Administrator 自动登录，防火墙和 UAC 关着，没有自带杀毒软件。[联网前，先做四步](README.md#safe)。
+2. 没有在真机上装过，没有试过双系统，也没有测过安装系统更新。
+3. 不要用 `DISM /RestoreHealth` 或修复安装去“修好”它，也不要用 `sfc /scannow` 的结果判断系统有没有坏。
+4. 停用了微软 2011 年启动证书的电脑，会拒绝启动这张盘。
+
+### 第一个浏览器
+
+系统里没有浏览器。联网后用管理员命令行输入 `winget install Mozilla.Firefox -s winget`，实测装上了 Firefox 162.0.2。
+
+1. 不加 `-s winget` 时，它会先问你同不同意微软商店的条款。
+2. 微软商店能打开，也能装软件，实测装上了 Opera 和计算器。商店里的 Firefox 当时“获取”按钮是灰的，原因没查。
+3. 应用显示网页要用的 WebView2 已经在系统里。
 
 <a id="s2c-7"></a>
 
@@ -99,51 +90,55 @@ python -I -B -X utf8 DesktopBuild/verify.py Arke
 
 ### 日志工具
 
-**[下载 SV08-GetLogs.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/SV08-GetLogs.cmd)** · [查看脚本](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/blob/main/SV08-GetLogs.cmd) · [查看完整步骤 ↗](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#getlogs)
+**[下载 SV09-GetLogs.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SV09-GetLogs.cmd)** · [看脚本](SV09-GetLogs.cmd) · [完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/#getlogs)
 
-启用 WSL 时遇到 0x800F0950，或 Wi-Fi、蓝牙、声音面板没有响应？先启动记录，再复现一次故障。
+启用 WSL 出错，或者 Wi-Fi、蓝牙、声音没反应？先开始记录，再让它错一次。
 
 > [!WARNING]
-> **完整 ZIP 仅供本地排查**  
-> 日志可能含账号、路径、设备和网络标识。请勿公开上传 `SV08_Log_*.zip`、原始事件或 `.partial` 文件。公开反馈只写核对过的错误码与复现步骤。
+> **完整的 ZIP 只留在自己手里。**\
+> 日志里可能有账号、路径、设备和网络标识。不要公开上传 `SV09_Log_*.zip`、原始事件或 `.partial` 文件。
 
-1. **启动记录** 把脚本放在不参与云同步的本地文件夹，双击运行。可能会请求管理员权限，拒绝后仍会采集部分信息。
-2. **复现一次** 等绿色“`正在记录`”出现，再复现一次问题，保留错误界面几秒。若正通过 Wi-Fi 远程操作，请保持连接。
-3. **停止并校验** 回到脚本窗口按 <kbd>Q</kbd> 或 <kbd>回车</kbd>。待 ZIP 校验结束再关机或重启。保存路径以窗口最后的提示为准。
+1. **开始记录** 把脚本放进不同步云盘的本地文件夹，双击。它会要管理员权限，拒绝也能录到一部分。
+2. **再错一次** 看到绿色的“正在记录”后，重现一次问题，让错误画面多停几秒。正通过 Wi-Fi 远程操作的话，别断网。
+3. **停止** 回到窗口按 <kbd>Q</kbd> 或 <kbd>回车</kbd>。等 ZIP 校验完再关机或重启，绿色的 ZIP 那一行就是保存位置。
 
 <details>
-<summary>日志内容、保存位置与校验值</summary>
+<summary>记录什么、存在哪里、校验值</summary>
 
-脚本记录 CBS、DISM、安装会话、Windows 事件、WSL 与虚拟化状态、驱动和无线接口变化。它不会自动上传，也不会修复系统。
+它记录 CBS、DISM、安装会话、Windows 事件、WSL 与虚拟化状态、驱动和无线接口的变化。不上传，也不修复系统。
 
-优先保存到脚本所在目录，其次是桌面、`%LOCALAPPDATA%` 和 `%TEMP%`。请确保磁盘空间充足。完成后可先看 `00_README.txt`，若遇到 `0x800F0950`，再查 `00_WSL_error_index.txt`。
+先存到脚本所在的文件夹，不行再换桌面、`%LOCALAPPDATA%` 和 `%TEMP%`。打开 ZIP 先看 `00_README.txt`，遇到 `0x800F0950` 再看 `00_WSL_error_index.txt`。
 
 Windows PowerShell 5.1 · 51.46 KiB · SHA-256
 
 ```text
-3d205d5015339e86ce60cf9388e586174a8f1c365984d7cfb65a22a4527ae7d2
+e7cc37b4a9e3090b70d7c01adc7515809218ac06bbb89d2d13fb5c6a7cc5f752
 ```
 
 </details>
 
 ### 公开反馈用的摘要
 
-[Collect-SV08.cmd ↓](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd) · [提交中文报告 ↗](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=zh.yml) · [查看完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#report)
+[Collect-SV09.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd) · [写一份报告](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=zh.yml) · [完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/#report)
 
-1. 复现后，在出问题的离线虚拟机内双击 Collect-SV08.cmd，按 Y。桌面会生成 S2C-Logs-*.log 和同名 ZIP。
-2. 先打开 .log 检查。用独立传输盘把选定文件带到可信设备，在报告中写出时间和操作步骤，再将 ZIP 拖进附件框。拖入就会公开上传。改过内容请只附修改后的 .log。
+1. 重现问题后，双击 `Collect-SV09.cmd`，按 Y。桌面会出现 `S2C-Logs-*.log` 和同名 ZIP。
+2. 先打开 `.log` 读一遍，再写下时间和步骤，把 ZIP 拖进附件框。拖进去就是公开的。改过内容的话，只传改过的 `.log`。
 
 <details>
-<summary>采集范围与安装失败处理</summary>
+<summary>收集什么，进不了桌面时怎么办</summary>
 
-工具通过 Windows PowerShell 读取系统构建号，以及过去 24 小时内 System、Application、Setup 每个通道最近 50 条严重、错误或警告事件的摘要。保留 UTC 时间、级别、事件 ID、部分来源与异常码。Arke 和 Argus 的本地日志只统计各文件末尾最多 500 行中的关键词。工具不会联网或导出原始消息、用户路径和转储。ZIP 失败时可用 .log。
+它读取系统版本号，以及过去 24 小时 System、Application、Setup 每个通道最近 50 条严重、错误或警告事件的时间、级别、编号、部分来源和异常码。Arke 和 Argus 的日志只数关键词。不联网，也不导出原始消息、用户路径和转储。
 
-进不了桌面时，记录卡住的步骤、完整错误码和虚拟机配置。安装程序访问硬盘前可在 X:\Windows\Panther 查看日志，之后查看目标系统的 Windows\Panther。只摘录相关错误码或附已遮挡隐私的截图。不要提交整个目录或内存转储。
+进不了桌面时，写下卡在哪一步、完整错误码和机器配置。安装程序写硬盘之前，日志在 X:\Windows\Panther，之后在目标盘的 Windows\Panther。只摘相关的错误码，或附遮住隐私的截图。
 
 </details>
 
-请在 [Issues](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues) 留下 **SV08、虚拟机或硬件型号、复现步骤、预期结果、实际表现**，并附上隐去身份信息的截图。改动桌面功能时，请写明修改的是 Arke、Argus 还是输入法适配，附上测试方法。能独立回馈上游的修复，欢迎拆成小补丁一起讨论。
+### 检查装得对不对
+
+右键 [SV09-SelfCheck.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SV09-SelfCheck.cmd)，以管理员身份运行。它只读取，不改东西，也不联网。你改过的设置会列成“不对”，那不算故障。做完联网前四步以后，会有两行“不对”。
+
+反馈请写 **版本（SV09）、硬件或虚拟机型号、步骤、预期和实际结果**。真机结果尤其欢迎。改了代码的话，写明改的是 Arke、Argus 还是别处，怎样测的。上游也用得上的修复，欢迎拆成小补丁一起讨论。
 
 ### 感谢
 
-感谢 Koimsurai、Ray-lea、Lemxy 和各项目贡献者。界面还依赖 [Zed GPUI](https://github.com/zed-industries/zed)、[GPUI Component](https://github.com/longbridge/gpui-kit) 和 [AccessKit](https://github.com/AccessKit/accesskit)。Argus 包含 [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) 对应源码。Arke 采用 AGPL-3.0-only，Argus 采用 AGPL-3.0-or-later，WinRust 适配保留 MIT 许可。上游版本用于定位参考，Arke 和 Argus 的确切起始提交未获确认。详见 [版权、修改日期与许可](NOTICE.md)。
+感谢 Koimsurai、Ray-lea、Lemxy、HuhDept、gelenmedya 和各项目的贡献者。界面还依赖 [Zed GPUI](https://github.com/zed-industries/zed)、[GPUI Component](https://github.com/longbridge/gpui-kit) 和 [AccessKit](https://github.com/AccessKit/accesskit)。许可见 [NOTICE](NOTICE.md)，上游提交见 [UPSTREAM](source/UPSTREAM.md)。
