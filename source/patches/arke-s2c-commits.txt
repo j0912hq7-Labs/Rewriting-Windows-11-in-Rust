@@ -1,0 +1,133 @@
+c0ea349c36c3c32f4ab9b2291a4d48034bd7cb28 2026-12-23 fix(input): a password field takes no input method
+8da7af3f748140c0c7b448824586ab2c999e6e2e 2026-12-23 chore(gpui): export the S2C changes of the vendored crates as patches
+4c9548b85862e948b15a121ffe91cce671a8f6d9 2026-12-23 feat(selection): Esc cancels a marquee
+2959687eddbcf1ea9344611c1569b2700e1effb5 2026-12-23 fix(input): Esc cancels a drag that is held in a window behind others
+7deaead098e45e9ec215ec8dae0cfe355b9523c4 2026-12-23 fix(phone): a phone that was away is opened anew
+6e5e9d931748e519aef8f4a780e970f49ef8b5c6 2026-12-23 fix(drives): a formatted drive is read again, and opened if it was what failed
+cc618328cebd878e35153e3cf5050ae4f8bfe983 2026-12-23 fix(drives): closing Windows' Format window is no failure
+ac533cc8396700e5b828115c2ead67e6dd275eb7 2026-12-23 fix(desktop): "Copy as path" takes every selected icon and is there once
+8a55c9e3f0071d653dc46095fc76c356a3e14d5a 2026-12-23 fix(open with): the file window has the keyboard after a click beside the chooser
+c1ad488989659f8aacd3797dc8623a37a20303bd 2026-12-23 fix(input): the list of input methods knows Ctrl+Shift and leaves the program alone
+30dcfef11f051346e9f6b2cf1999b5e60bcd69bd 2026-12-23 fix(fileops): a zip file copied with a saved page is a file
+09a685e90e3e3287c0eeb0f0b3c27686f6ef2b83 2026-12-23 chore: follow-ups of the fixes taken from Arke 0.14.2
+433095c4a572ab73a46e80ce7045cd6a93b78b22 2026-12-23 Docs: twelve fixes taken from Arke 0.14.2, and what was left out
+2f7832591e5459507b596ef66abe9fe7aba2813d 2026-12-20 fix(recycle): follow the bins' folders; Refresh lists the bin (#1881)
+f5af07ec2df3e06d6f9980a325b88f534f01259f 2026-12-21 fix(sizes): count folders whose path is past 260 characters
+ac6d899380ab5494a891faa9fa676144cd08b32b 2026-12-21 fix(undo): redo a move that merged folders as the folders it moved
+0a0d348e9e2ecac5c68aff2396d4fa78c01c3c90 2026-12-21 fix(shell): select the file other programs ask to show
+0711550e9fd6fa8a000e063288371ff105ed8199 2026-12-21 fix: leave no hidden window that never answers other programs
+a156fa5eba847f20e49612afcba093807705dd04 2026-12-21 fix(fileops): remove a read-only folder a merge emptied
+2ce58d533b5094c22c8223a95e47a8051ca67643 2026-12-21 fix(copy): progress of files in a USB drive's root
+15aadb40e7dcf5d9e719c126e913d2bc3dbb7b6e 2026-12-21 fix(copy): leave extended attributes a NAS doesn't keep behind
+8a5e839af0a96f646bf2321d990cfb239851d67a 2026-12-21 fix(fileops): keep a lone saved page's folder coming along
+cc31a234c50bc6123ded3a24463cc7e7b42a7140 2026-12-21 fix(fileops): copy a saved web page and its folder once
+71ff58260e0b719de843b1ccc215b9df4b82fb44 2026-12-21 fix(conflicts): allow replacing undated files on devices, log decisions
+f1cdd568ae3a367900a492e2b5502db3ca28bf41 2026-12-20 fix(popup): place menus by the window origin the system has
+eca30836c67102c26f76609302d7fd83979bf022 2026-12-23 Build: the linker is named, not found by the path of one PC
+1ffbf0bd0e9a5f1078a02a1edbb6deed32cec386 2026-12-23 Drives: a locked one can be unlocked from its menu
+7981cc864c5bf11fa273c6617c34287db41f0919 2026-12-23 Recycle bin: a locked or unformatted drive is passed over
+583fe0492ae5d18cf8f9c226a487de2726e6fc13 2026-12-23 Notes: what was repaired after the test in a virtual machine
+7315ef00ef4a28a0cb313bea7db3f0b482baa4ac 2026-12-23 File windows: menus, locked drives, names in the path bar, sort order
+95d8c7a955b6c0927f537b7f520571df692c35cb 2026-12-23 Shell: questions, Start's search and shortcuts
+7ac803c17e20a62a10c9bb297ab251450058fc10 2026-12-23 Recycle bin: items whose record is damaged or gone can be moved or deleted
+3e6bfc9b750ca56a672e103eae0ed70e03cd8fc5 2026-12-23 Taskbar: keyboard after menus, windows with more rights, notifications
+4e989fc10ee0bff2a1717ae829ad6c4f56e5ef66 2026-12-22 taskbar, Start: small faults found while reading 6.12.9 to 6.12.12
+6c5c36cd9d380c05f13bd1b96d91e3233a6d2937 2026-12-22 Merge s2c/sv09-tb (e77d77b6) into s2c/sv09
+e77d77b6012d47827dc72f1c4a34b0e6bdc9a043 2026-12-22 Merge s2c/sv09 (2e98efa2) into s2c/sv09-tb, with the documents of the new parts
+85c61516b659d497ee55e232ae3ea0c766168ded 2026-12-22 tests: four of upstream's wait for what comes from a thread
+709be3a6cbddf4e4725b18693d8eb90741b63007 2026-12-22 taskbar: the keys of Explorer that had no owner, and a list of windows (6.12.9 to 6.12.12)
+2e98efa2ca53506ef6eef56bdebf28b5557d582b 2026-12-22 pipes: a client that leaves before its turn no longer takes the pipe with it
+3499bc3992c9685404262fef72334316c2e72e1a 2026-12-22 Merge s2c/sv09-tb (ecedf7c5) into s2c/sv09
+8dc133ee9c5281cca01828780ab98982ef2379bb 2026-12-22 documents: what changed after the review of 951daf97
+ecedf7c50f43ea724da9f7abdc09eb66969c4eb4 2026-12-22 Merge s2c/sv09 (781e603a) into s2c/sv09-tb
+55156380c6a78d99657e2012aea08dd0a6167352 2026-12-22 desktop: files can be dragged to it and from it; Windows asks when a name is taken (6.12.8, 6.12.13, 6.12.14)
+781e603a14593de08693a1ab8f3391d7815c56bd 2026-12-22 review of the taskbar branch: a constant by its name in a test, a comment at its function
+4e2463c68f148cadfc561a9ac2e9b91b0a4ffc97 2026-12-22 taskbar: a button always has an icon, and programs are asked for it seldom (6.11.8, 6.11.9)
+68c98429c01369d9f673f0e71b1f90723b20feb6 2026-12-22 Merge s2c/sv09-tb (e8bebfde) into s2c/sv09
+8d278f2ecd5e9312b5945faee720640548d1c380 2026-12-22 tests: two copies too many and a plainer zero (clippy)
+964eed35ba8f34cdab32ca2cd8e08a24c3af8d93 2026-12-22 Windows' properties of several items: one sheet about all of them (F11)
+f8467adf4da73add3b25cefebdd670a8b730321e 2026-12-22 explorer.exe shell:name opens what Windows has under the name (F4)
+1ab1898a38fd357568a9ecdc52b837457a4d42f2 2026-12-22 recycle bin: a drive that cannot be read does not hide the items of the others (F8)
+6ddbfe59369978b98eaa1020a3edcdcac6f386d9 2026-12-22 desktop: the administrator of this PC is recognized by what Windows says (F2, F22, F23)
+b4c687fe95ff59f34614ac4a3b5b3b6ac7f953bc 2026-12-22 clippy: a closure and an expectation nothing needs any more
+b1475d88895ffe9168661f9d3343f44bfce0948f 2026-12-22 phones: a pane says itself that its phone is gone or locked, and comes back (6.11.4, 6.11.6, 6.11.7)
+b438d1338457ec28f4fe721420f9c3ece6b2167e 2026-12-22 taskbar progress: a taskbar that refuses is asked and named once (6.11.5)
+e8bebfdec7e089319b0a109cab368125e09add9a 2026-12-22 Merge s2c/sv09 (cc7e6b54) into s2c/sv09-tb
+39891d02fa3b5cb1a3e89f9e57e0338c7e1eab91 2026-12-22 shell: "Open device to view files" opens the phone, not This PC (6.12.1)
+d89f3cc4896ce3c33bfcd58367aa26060f7db73f 2026-12-22 shell: volume keys, menu letters, windows with more rights, a damaged recycle bin
+cc7e6b54435e4663bbf23c6a640d14ca58c99c0b 2026-12-22 rename: the selection stays with its items, whatever the outcome (6.11.3)
+c08007667fa4067d8118992e17f4e721e8132cf3 2026-12-22 menu extensions: a row keeps its verb and its access key (6.11.1)
+6e90c5d968b9cb52a1df423c302b6e77ecd1a3df 2026-12-22 Merge s2c/sv09 (4b8d5e29) into s2c/sv09-tb
+f626e4e29c04140043fd268d5edb665bcd748622 2026-12-22 desktop: no file command waits for another one (F9)
+4b8d5e2950c96d995fc71a7189cf6bf5f4f57d5f 2026-12-22 explorer.exe reads its command line as File Explorer does (F17)
+e45d4828261ef9e64dff89205c9fdbdfd1a8826d 2026-12-22 folder windows: every request is opened once, in order, or its failure is told (F3, F28)
+7cf6421bfeb6fd34ce31abbf855786f6b5a15220 2026-12-22 taskbar: ending a Store app leaves the other Store apps alone (F1)
+dc530a92102d090cf794296b28d9e513531a3fae 2026-12-22 menu extensions: every selected item, a fair time limit, and commands that finish (F14, F15, F16)
+cda81756efa7d2495d2aec6c7fede1f9f6121269 2026-12-22 desktop: an icon follows the program its type belongs to (6.11.2)
+53a5f9346b623176b43173fad4b3bf29d63d2b51 2026-12-22 taskbar: programs and Windows reach it as they reach the one of Windows
+8d48f6430d73f0a20cc7f630b3db117b99564214 2026-12-22 shell: nothing the user starts can stop the taskbar and the desktop
+fcbdcb609790de5a17e5bb227852af76096a87f9 2026-12-22 phones: a file that comes short does not take the old one's place
+15d84cfce354053ee8c7426227e88e6a1005816c 2026-12-22 permissions: nothing is written that nobody changed
+951daf970d3cbaf4f6601372842e02c5cc86059c 2026-12-22 drives: a damaged file system is not called unformatted
+5aa185950c89b617aac884785cfd273aa74382eb 2026-12-22 input picker: input methods that share a layout are entries of their own
+d291c1c916ee4ec8238605255168251ff05be6ef 2026-12-22 menu host test: its window comes from the platform crate
+d41909296c692f0a07a745e3eff057bee6b14a93 2026-12-22 docs: where the code of SV09 comes from, and what it changes
+88d1f109d75b77c5f945fc3ac45c94b4719d8221 2026-12-22 menu host test: one unsafe operation per block
+35d408bf58861adbd18b47d2d571f3bd7c0a7ee6 2026-12-22 run dialog: mtp:// opens the portable devices
+468bd2b02d6c933b23c0aa668f29f6369b029517 2026-12-22 taskbar: a program that hangs no longer stops the desktop
+288ba52b27779b3761ca9b3f0642e5500ca28148 2026-12-22 menu host: give the window back when it ends with a dialog open
+e86ecfa1a7bd10737a4fee3f52cd48f17ca9678f 2026-12-22 build: a release for Windows 29716 needs the 12 digits of its commit
+58b62d0994a8ef6703bdd7205cf1353e18ee2fb4 2026-12-22 Merge branch 's2c/sv09-s1' into s2c/sv09
+4e31b6795472ed19df82a52016c33c2d96afbdd0 2026-12-22 Merge branch 's2c/sv09-s2' into s2c/sv09
+c027b117a01cc821a901fa5c8cdd20d4601fe589 2026-12-22 open with: test that picking an app from the Store ends the rule
+d7245545d8e4195818dfa57085385fa9466c5a9a 2026-12-22 phones: one that shares nothing says to unlock it
+66f2be7d9bef87b32c1fa41edf207a796391a982 2026-12-22 phones: say where a file is when it can't be given its name back
+861e7d32f3d97b3e3b6d8ea1ae53c185ad787f85 2026-12-22 open with: say that the default stays, not that no other program may open it
+75fe2b33f3184f3e659b6ebca18577e353a08b4a 2026-12-22 phones: `mtp://` is the page "Portable devices"
+0d76c7afc22db2688cbdf23f9348101b50f5c5e2 2026-12-22 phones: a storage is no item, a refused move goes by way of the PC, over 4 GB fits
+b7c546df889781f9f30ce6dca81ce9e9fd624d10 2026-12-22 addresses: `mtp://` lists the devices, and one that names no server stays an address
+5c64920c282fb0ed7a85c2f773be4d5068ed6076 2026-12-22 s2c-lifeline: a crashed desktop comes back, and restarts no longer sign the user out
+581b4f496048d4d8e77470c5583aacd8ecf84fbf 2026-12-22 app: test a second right click at the same point of Home
+45f1eb77241a1c08f8b152e45989e25fb641ad76 2026-12-22 recycle bin: a leftover record no longer greys out "Empty Recycle Bin"
+136d5439bc211a3a4398624bbe452998217bd8cc 2026-12-22 open with: the desktop's Windows menus ask in front too
+7c2d66bee3809a0d8fa7b84e06efeb308831f6ac 2026-12-22 open with: Windows' own window asks, Arke's dialog where that can't
+60b3aa94516f24d08578ed20a1e85839fcf701ff 2026-12-22 open with: programs and shortcuts keep what Windows does with them
+94f24f98e80d7eb9562d9a31a07687ed6558d281 2026-12-22 s2c-logon: sign-in items start once, and switched-off ones stay off
+9d37b7febd6b8333dac3fbd2f446465c463b6912 2026-12-22 app: no test hook for Home's own menu
+ff484c440cf96306cc25321a68d1b96ac0f2eb81 2026-12-22 app: move the Home test helper to where upstream changed nothing
+db88f24df314dcd83b861ea69b9e8f6a63287dca 2026-12-22 app: Home's own menu gives way to one the same press opened
+8f95b9b009c37b96d6edfe737d47dc1d79a96d1f 2026-12-22 s2c-shell: a program or page that doesn't start is in the log
+0e419dded2f7565f74f26ce2bebd64dbfe9ee4c5 2026-12-22 notices: name the WinRust part of the sound flyout
+91f9e30d9f73aa4719a6dd8d0bed422cf98e6149 2026-12-22 s2c-shell: test the network glyph's code without the taskbar's shared state
+4cfbdfd2b44b259b398bc9d52bc3f149655eb5de 2026-12-22 app: log a System page that fails to open even when its window has gone
+6c6b94a23710e24a150a4a301c66168b253f321a 2026-12-22 s2c-shell: say why the import filter is sound, and check its slot
+60d067a3d613399bb8c4d6ae7512bb2221546f18 2026-12-22 s2c-start: This PC in Start has its properties too (6.2)
+e7e6f30731d2d4263cf82f94349868c0051577ef 2026-12-22 s2c-start: never hold back a Windows key that cannot be given back
+dc29220091d020bea5c3d27c17103398ea704372 2026-12-22 s2c-shell: Start offers the settings pages the image shows again (6.8)
+13a8dc6a37ba9119f5fded6e9bbe0b6f1d8bcb76 2026-12-22 phones: log when the new file can't take the old one's place again
+4f07cd9c6831c2096c74efad41447408d1d40640 2026-12-22 notices: name the WinRust parts of the input indicator and the key hook
+be4ac183e51856126ebca3916ac6a8b428e380f4 2026-12-22 s2c-shell: sound and Bluetooth flyouts work, and say what is missing (6.6)
+be9484fc96297cde241a60a7ce3e61c098cccc23 2026-12-22 s2c-shell: the software-drawn file window lists a damaged bin's other items
+b79ebe62a0c12ddde2e5e8d3801c8efb42147d55 2026-12-22 core: say a drive's states in the user's language
+42ef8b37a538b33d7e345924665bc2453fbdf764 2026-12-22 clippy: settle its findings, drop attributes this toolchain doesn't need
+d2fd347da424a0c3f7638182d37eec7fff977e5b 2026-12-22 s2c-start: a hook that answers late says so in the log
+d90733dbb8fe2644c368801a11e34af2d55ae95f 2026-12-22 gpui-windows: the software renderer's test follows upstream's deferred resize
+8d3ff791327bb9572919f145bd23e921d27c16db 2026-12-22 s2c-desktop: write the colour of a test in hexadecimal
+34eb35223db5b3847afed23bbe57067c23fda897 2026-12-22 s2c-shell: name the blocked modules without touching upstream's import lines
+c967da4adb51e094dfc367d52375c864c8a94ab6 2026-12-22 phones: a replacement that can't be finished leaves nothing behind
+a675f37785d5d44abf39015307d8f38818847fc0 2026-12-22 s2c-shell: follow changed environment variables with EnableLUA=0 too
+be421c56fca15bdd1cdfd366312e2878b3f5c23e 2026-12-22 s2c-image: refuse the elevated folder registration, test the helper starts
+3201639791aea888b856b705cb8d9613b8192e89 2026-12-22 s2c-shell: the network button opens Windows' panel; Arke's list tells networks apart (6.6)
+0a88c93e3b57802640a77570430bd46b8805cc94 2026-12-22 s2c-keyboard: an unanswered input mode becomes a neutral sign (#1340)
+8938f6d2c87d61e756f3020a886c0fb411a6ca3e 2026-12-22 s2c-keyboard: drop a layout switch that comes late (#1337)
+e0348ac0a2563087c06ecd501c3892df93de7175 2026-12-22 app: This PC's properties in Arke's own windows (6.2)
+f3d66ad54e8e14845d1d8bae0023ae3accd49ab2 2026-12-22 Merge upstream Arke v0.12.3..06c1ea9f (0.13.0 to 0.14.1) into S2C
+f89d9466b75973b6f6922b0be91387d11f0e2e94 2026-12-22 s2c-shell: keep the System page in our Control Panel host (6.2)
+aeca7b367ffff8b399ddc6a9b9480365f4e968f4 2026-12-22 s2c-shell: This PC's properties are the classic System page (6.2)
+a446bf8486230d24b8740a3125788dec011f1c03 2026-12-22 s2c-shell: Settings' About page is reachable again (6.1)
+a2a900a3812ef1d72fa062b2f16953cb6714cd48 2026-12-22 s2c-folders: serve the elevated owner of the desktop too
+6f100449e48419a52b1300d92b26fe14e30646a5 2026-12-22 s2c-shell: menus no longer count as blocked, blockades are reported at once
+50d87dc9d89b74a57247f84d55181e988812b34b 2026-12-22 s2c-start: one key stream reader for Win and Ctrl+Esc
+7af8a45144012a57a7996d4a95c4d199f7e86b5e 2026-12-22 s2c-keyboard: link imm32.dll without an import library
+c23f2a0aa5449b41c204f5e4fd85c9f42a07ef1d 2026-12-22 S2C sv08-fixes: Reorg candidate (open rules, WLAN, MTP write, cold-boot Win key)
+e2453d674a458cd194fe4b90872517923393c347 2026-12-22 S2C SV08: published Arke tree (29716.1001) on top of upstream v0.12.3

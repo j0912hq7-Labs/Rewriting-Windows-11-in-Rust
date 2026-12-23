@@ -102,7 +102,7 @@ struct Page {
     terms: &'static str,
 }
 
-const PAGES: [Page; 3] = [
+const PAGES: [Page; 4] = [
     Page {
         uri: "ms-settings:optionalfeatures",
         names: [
@@ -135,6 +135,17 @@ const PAGES: [Page; 3] = [
             "Language and region",
         ],
         terms: "添加语言 显示语言 语言包 切换语言 地区 区域和语言 語言套件 language pack regionlanguage display language add a language",
+    },
+    Page {
+        uri: "ms-settings:about",
+        names: [
+            "关于你的电脑",
+            "關於您的電腦",
+            "PC の詳細情報",
+            "PC 정보",
+            "About your PC",
+        ],
+        terms: "系统 系统信息 关于 电脑信息 设备规格 设备名称 windows 规格 windows 版本 重命名电脑 系統 系統資訊 關於 裝置規格 重新命名電腦 システム バージョン情報 デバイスの仕様 시스템 장치 사양 system about pc info device specifications rename this pc xitong guanyu",
     },
 ];
 
@@ -307,8 +318,13 @@ mod tests {
         ] {
             assert!(system_pages(lang, false).is_empty());
             let pages = system_pages(lang, true);
-            assert_eq!(pages.len(), 3);
+            assert_eq!(pages.len(), 4);
             for (query, uri) in [
+                ("关于", "ms-settings:about"),
+                ("系统信息", "ms-settings:about"),
+                ("重命名电脑", "ms-settings:about"),
+                ("about", "ms-settings:about"),
+                ("device specifications", "ms-settings:about"),
                 ("可选功能", "ms-settings:optionalfeatures"),
                 ("添加可选功能", "ms-settings:optionalfeatures"),
                 ("输入法", "ms-settings:typing"),

@@ -1,6 +1,7 @@
 //! Application layout uses the native component rhythm and theme roles.
 use super::units::ByteUnitExt as _;
 use super::*;
+use crate::system_image::VersionLink;
 use crate::updater::{UpdatePhase, UpdateStatus};
 use gpui_kit::base::ElementExt;
 use gpui_kit::base::motion::MotionStatus;
@@ -19,7 +20,6 @@ const MIN_PAGE_CONTENT_WIDTH: f32 = 160.;
 /// The page width the side navigation gives way to: below it the
 /// navigation narrows (down to the rail), its saved width unchanged.
 const MIN_INTERACTIVE_PAGE_WIDTH: f32 = 256.;
-const COMPACT_TOP_NAV_HEIGHT: f32 = 280.;
 const NAV_INSET: f32 = 4.;
 /// Navigation width change per arrow key on its edge.
 const NAV_KEY_STEP: f32 = 16.;
@@ -38,6 +38,8 @@ const BAR_INSET: f32 = 12.;
 /// refresh control: their menus or actions hang from them.
 pub(in crate::frontend) const PICK_WINDOW: &str = "toolbar-pick-window";
 pub(in crate::frontend) const MORE: &str = "toolbar-more";
+/// The distribution view's metric chooser; its menu hangs from it.
+pub(in crate::frontend) const TREEMAP_METRIC: &str = "toolbar-treemap-metric";
 pub(in crate::frontend) const PERFORMANCE_DEVICE_PICKER: &str = "performance-device-picker";
 const RATE: &str = "status-rate";
 /// The search box's shortcut, as the menus write shortcuts.
@@ -58,6 +60,7 @@ fn process_view_glyph(view: ProcessView) -> &'static str {
         ProcessView::Apps => "AppsIcon",
         ProcessView::Tree => "TreeIcon",
         ProcessView::List => "ListIcon",
+        ProcessView::Treemap => "TreemapIcon",
     }
 }
 type SelectedTabGeometry = (usize, Bounds<Pixels>, Bounds<Pixels>);
@@ -404,11 +407,7 @@ impl Desktop {
             })
             .read(cx)
             .clone();
-        let top_nav_scroll = if top
-            && !morphing
-            && (f32::from(window.viewport_size().height) < COMPACT_TOP_NAV_HEIGHT
-                || self.compact_process_toolbar(window))
-        {
+        let top_nav_scroll = if top && !morphing && self.compact_process_toolbar(window) {
             Some(top_tabs.handle.clone())
         } else {
             top_tabs.last_layout.set(None);
@@ -448,8 +447,7 @@ impl Desktop {
                 .rounded(px(4.))
                 .px(px(spacing))
                 .text_color(if chosen { p.ink } else { p.muted })
-                // The chosen page keeps its fill while hovered or pressed
-                // (`.nav-item[aria-selected]` follows `:hover` and `:active`).
+                // The chosen page keeps its stronger fill while hovered or pressed.
                 .hover(move |s| {
                     s.bg(if chosen { hover_strong } else { hover })
                         .text_color(p.ink)
@@ -842,12 +840,7 @@ impl Desktop {
     ) -> AnyElement {
         let p = self.nav.palette;
         let navigation_at_top = self.navigation_at_top(window);
-        let compact_caption = caption::compact(window);
-        let window_brand = if compact_caption {
-            SharedString::from(argus_app::config::product_name())
-        } else {
-            argus_app::config::app_title().into()
-        };
+        let window_brand: SharedString = argus_app::config::app_title().into();
         let owner = cx.entity().downgrade();
         let height = theme::dimension("toolbarHeight");
         let start = div()
@@ -864,8 +857,8 @@ impl Desktop {
             .text_color(p.ink)
             // 24 px: a pixel master at every standard scaling
             // (24/30/36/42/48 device pixels, as on the taskbar).
-            .when(!compact_caption, |d| d.child(widgets::logo(24.)))
-            .child(window_brand)
+            .child(widgets::logo(24.))
+            .child(window_brand.clone())
             .on_prepaint(track_title(
                 0,
                 self.nav.toolbar_regions.clone(),
@@ -897,14 +890,19 @@ impl Desktop {
                 ),
             );
         if self.has_search() {
-            let regions = *self.nav.toolbar_regions.borrow();
-            // The row's 4 px inset before the caption buttons, and 8 px more;
-            // right to left, the brand is on the right and they on the left.
-            let (left, right) = if gpui_kit::gpui::is_right_to_left_interface() {
-                (regions[2].left() + px(12.), regions[0].left() - px(8.))
-            } else {
-                (regions[0].right() + px(8.), regions[2].right() - px(12.))
-            };
+            let mut regions = *self.nav.toolbar_regions.borrow();
+            let rtl = gpui_kit::gpui::is_right_to_left_interface();
+            if regions[2] == Bounds::default() {
+                let brand = px(4. + 24. + 10.)
+                    + theme::text_width(&window_brand, theme::font(14.), window, cx).ceil();
+                let brand = if navigation_at_top {
+                    brand
+                } else {
+                    brand.max(px(self.visible_side_nav_width(window)) - px(8.))
+                };
+                regions = first_title_regions(brand, window.viewport_size().width, height, rtl);
+            }
+            let (left, right) = search_room(&regions, rtl);
             if right <= left {
                 // No room for the box: forget where it was drawn last.
                 self.nav.toolbar_regions.borrow_mut()[1] = Bounds::default();
@@ -932,14 +930,23 @@ impl Desktop {
                     .ceil()
                     + px(10. + 2. + 8.);
                 let hint = empty && !focused && width >= fit + hint_width;
-                // A Fluent text box (`.process.search input`): the control face with a
-                // stronger bottom edge; focused, a 2 px accent bottom on the raised
-                // layer; while it filters the list, it wears the accent.
+                // Short of room for the whole placeholder, the box says only
+                // what it is, and nothing once even that would be cut short.
+                let shown: Option<SharedString> = if width >= fit {
+                    Some(placeholder.clone())
+                } else {
+                    let short = label("shell.search.short");
+                    let room = theme::text_width(&short, theme::font(13.), window, cx).ceil()
+                        + px(34. + 12. + 2.);
+                    (room <= width).then(|| short.into())
+                };
+                // Search input: `Palette::control_face` with a stronger bottom
+                // edge; focused, a 2 px accent bottom on `Palette::layer_strong`;
+                // while filtering the list, tinted with `Palette::accent`.
                 let hover = p.control_hover;
                 let (border, background) = if filled {
                     (
                         p.accent.opacity(0.55),
-                        // `color-mix(in srgb, var(--accent) 9%, var(--control))`
                         theme::mix(p.control_face, p.accent, 0.09),
                     )
                 } else if focused {
@@ -964,11 +971,10 @@ impl Desktop {
                     .bg(background)
                     .when(!filled && !focused, |d| d.hover(move |s| s.bg(hover)))
                     .when(edge.is_none(), |d| d.child(widgets::control_edge(&p)))
-                    // The icon 10 px from the edge and the text 34 px inside it
-                    // (`.process.search > svg`, `padding-left: 34px`).
-                    .when(empty, |d| {
+                    // Icon sits 10 px from the left edge; text starts at 34 px.
+                    .when_some(shown.filter(|_| empty), |d, shown| {
                         d.child(widgets::placeholder(
-                            placeholder.clone(),
+                            shown,
                             px(34.),
                             if hint { hint_width } else { px(12.) },
                             &p,
@@ -1123,7 +1129,16 @@ impl Desktop {
                     .child(trailing),
             )
             .when_some(own_row, |d, controls| {
-                d.child(div().flex().pt(px(6.)).child(controls))
+                // A row too narrow for them all scrolls across, as the top
+                // tabs do, rather than cutting the last off at the edge.
+                d.child(
+                    div()
+                        .id("page-bar-controls")
+                        .flex()
+                        .pt(px(6.))
+                        .overflow_x_scroll()
+                        .child(controls),
+                )
             })
             .child(probe(1))
             .into_any_element()
@@ -1158,9 +1173,23 @@ impl Desktop {
                         )
                     })
                     .collect();
-                row.child(self.segments("process-view", views, cx))
+                // The metric chooser comes and goes with its view, at the end
+                // of the controls that is free, so that choosing a view moves
+                // no button: they end at the bar's far side, and start at the
+                // near side of a row of their own.
+                let metric =
+                    (self.process.view == ProcessView::Treemap).then(|| self.metric_button(cx));
+                let (before, after) = if level < OWN_ROW {
+                    (metric, None)
+                } else {
+                    (None, metric)
+                };
+                row.children(before)
+                    .child(self.segments("process-view", views, cx))
+                    .child(self.featured_button(cx))
                     .child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
+                    .children(after)
             }
             Page::Services => row.child(self.service_actions(cx)),
             Page::Performance => row.child(self.compact_device_controls(cx)),
@@ -1259,7 +1288,7 @@ impl Desktop {
             }))
             .child(
                 self.tool_face(PICK_WINDOW, "", Some("CrosshairIcon"), active)
-                    .when(active, |b| b.border_color(p.accent.opacity(0.55)))
+                    .when(active, |b| b.border_color(p.accent))
                     .accessibility_label(title)
                     .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -1291,6 +1320,42 @@ impl Desktop {
             .child(anchor_probe(MORE, self.nav.anchors.clone()))
             .into_any_element()
     }
+    /// The distribution view's metric: one button, the choices in its menu.
+    fn metric_button(&self, cx: &Context<Self>) -> Div {
+        let mode = self.process.treemap_mode;
+        div()
+            .relative()
+            .flex_shrink_0()
+            .child(
+                self.tool_face(
+                    TREEMAP_METRIC,
+                    label(&format!("processes.treemap.mode.{mode}")),
+                    None,
+                    false,
+                )
+                .child(
+                    theme::glyph("ChevronDown")
+                        .size(px(12.))
+                        .text_color(self.nav.palette.ink.opacity(0.78)),
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.open_metric_menu(window, cx))),
+            )
+            .child(anchor_probe(TREEMAP_METRIC, self.nav.anchors.clone()))
+    }
+    fn open_metric_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let items: Vec<MenuItem> = TreemapMode::ALL
+            .iter()
+            .map(|&mode| {
+                MenuItem::new(
+                    label(&format!("processes.treemap.mode.{mode}")),
+                    FrontendAction::TreemapMode(mode),
+                )
+                .checked(self.process.treemap_mode == mode)
+            })
+            .collect();
+        self.open_anchored(items, TREEMAP_METRIC, Side::Under, window, cx);
+    }
+
     fn open_more_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut items = vec![
             MenuItem::new(
@@ -1321,6 +1386,15 @@ impl Desktop {
             let preference = visibility::preference(Page::Processes);
             let filtered = self.prefs.get::<bool>(preference, false);
             controls.push(MenuItem::separator());
+            let featured_only = self.featured_only();
+            controls.push(
+                MenuItem::new(
+                    label("processes.featured.showOnly"),
+                    FrontendAction::FeaturedOnly(!featured_only),
+                )
+                .icon("StarIcon")
+                .checked(featured_only),
+            );
             controls.push(
                 MenuItem::new(
                     label("processes.visibility.toggle"),
@@ -1334,22 +1408,24 @@ impl Desktop {
                     .icon("PanelIcon")
                     .checked(self.process.details_mode != DetailsMode::Closed),
             );
+            // The metric choices have no room on a compact bar; they belong in
+            // this menu while the distribution view is the one shown.
+            if self.process.view == ProcessView::Treemap {
+                controls.push(MenuItem::separator());
+                for &mode in TreemapMode::ALL {
+                    controls.push(
+                        MenuItem::new(
+                            label(&format!("processes.treemap.mode.{mode}")),
+                            FrontendAction::TreemapMode(mode),
+                        )
+                        .checked(self.process.treemap_mode == mode),
+                    );
+                }
+            }
             items.push(
                 MenuItem::new(label("shell.page.processes"), FrontendAction::CloseOverlay)
                     .icon("AppsIcon")
                     .submenu(controls),
-            );
-        }
-        if caption::compact(window) {
-            let on_top = self.keeps_on_top();
-            items.push(MenuItem::separator());
-            items.push(
-                MenuItem::new(
-                    label("shell.window.onTop"),
-                    FrontendAction::Preference(caption::KEEP_ON_TOP.into(), json!(!on_top)),
-                )
-                .icon("PinIcon")
-                .checked(on_top),
             );
         }
         if self.nav.page.is_list() {
@@ -1365,6 +1441,15 @@ impl Desktop {
         if self.nav.page == Page::History {
             items.push(MenuItem::separator());
             items.extend(self.history_more_items());
+        }
+        if self.nav.page == Page::Processes {
+            items.push(
+                MenuItem::new(
+                    label("processes.featured.manage"),
+                    FrontendAction::Dialog("featured".into(), json!({})),
+                )
+                .icon("StarIcon"),
+            );
         }
         if self.nav.page == Page::Services {
             items.push(
@@ -1433,22 +1518,21 @@ impl Desktop {
     pub(in crate::frontend) fn has_search(&self) -> bool {
         self.nav.page.is_list()
     }
-    /// Whether the process page moves its controls into the "⋯" menu: in a
-    /// short, narrow window, or while the regular bar, as last measured at
-    /// this width and navigation, would leave the table less than one row.
+    /// Whether the process page moves its controls into the "⋯" menu: while
+    /// the regular bar, as last measured at this width and navigation, would
+    /// leave the table less than one row.
     pub(in crate::frontend) fn compact_process_toolbar(&self, window: &Window) -> bool {
         let viewport = window.viewport_size();
         self.nav.page == Page::Processes
-            && ((viewport.height < px(300.) && viewport.width < px(680.))
-                || self.process.regular_chrome.get().is_some_and(|chrome| {
-                    chrome.bar_width == self.page_bar_width(window)
-                        && chrome.top_navigation == self.navigation_at_top(window)
-                        && viewport.height - chrome.reserved_height
-                            < self.minimum_process_table_height()
-                }))
+            && self.process.regular_chrome.get().is_some_and(|chrome| {
+                chrome.bar_width == self.page_bar_width(window)
+                    && chrome.top_navigation == self.navigation_at_top(window)
+                    && viewport.height - chrome.reserved_height
+                        < self.minimum_process_table_height()
+            })
     }
 
-    /// Pages with controls of their own in the page bar (`.page-controls`).
+    /// Pages with controls of their own in the page bar.
     fn has_controls(&self, window: &Window) -> bool {
         if self.compact_process_toolbar(window) {
             return false;
@@ -1478,8 +1562,8 @@ impl Desktop {
                     != status.version.as_deref().unwrap_or_default()
             })
     }
-    /// The narrowest the search box gets: its placeholder and the room around
-    /// it (`--fit` in the interface's SearchBox), measured for the current face and size.
+    /// Minimum search box width: placeholder plus icon/padding, measured for
+    /// the current font face and size.
     fn search_fit(&self, window: &Window, cx: &App) -> Pixels {
         let placeholder = label(self.search_placeholder());
         let size = theme::font(13.);
@@ -1505,55 +1589,45 @@ impl Desktop {
     /// a row of their own. Each page, text size, language, navigation and the
     /// history page's "Latest" button keeps what it learned: coming back, the
     /// bar starts at the level that room allows. Until a level fits, the
-    /// frames drawn at the others are not presented (`track_bar`). Returns the
-    /// level to draw.
+    /// frames drawn at the others are not presented (`track_bar`). The tabs are
+    /// the same on every page and stay where they are from one to the next:
+    /// once a page's bar had no room for their names, the others show the
+    /// icons too, or a second click would meet the tab beside the one aimed
+    /// at. Returns the level to draw.
     pub(in crate::frontend) fn fit_toolbar(
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> u8 {
         let navigation_at_top = self.navigation_at_top(window);
-        let key = format!(
-            "{}|{}|{}|{}|{}|{}",
-            self.nav.page,
+        // The metric chooser shows in the distribution view alone, as wide as
+        // the metric's name.
+        let metric = self
+            .shows_treemap()
+            .then(|| self.process.treemap_mode.as_str());
+        let tabs = format!(
+            "{}|{}|{}",
             self.nav.font_size,
             theme::font_epoch(),
-            navigation_at_top,
             argus_core::i18n::locale() as u8,
+        );
+        let key = format!(
+            "{}|{tabs}|{}|{}|{}",
+            self.nav.page,
+            navigation_at_top,
             // The history page's live button names what a click does.
-            self.nav.page == Page::History && self.history_follows()
+            self.nav.page == Page::History && self.history_follows(),
+            metric.unwrap_or_default()
         );
         let regions = *self.nav.bar_regions.borrow();
         let room = self.page_bar_width(window);
         let mut state = self.nav.toolbar_fit.borrow_mut();
         if state.key != key {
-            let mut learned = std::mem::take(&mut state.learned);
-            let previous = std::mem::take(&mut state.key);
-            if !previous.is_empty() {
-                learned.insert(previous, state.need);
-            }
-            let need = learned.get(&key).copied().unwrap_or_default();
-            // The first level this room does not rule out (an unknown need fits).
-            let mut level = 0;
-            while level < OWN_ROW
-                && need[level as usize] > px(0.)
-                && room + px(0.5) < need[level as usize]
-            {
-                level += 1;
-            }
-            *state = widgets::ToolbarFit {
-                key,
-                level,
-                need,
-                drawn: None,
-                learned,
-            };
+            state.turn_to(key, tabs, room, navigation_at_top);
             self.nav.bar_settling.set(true);
         }
         let before = state.level;
-        while state.level > 0 && room + px(0.5) >= state.need[state.level as usize - 1] {
-            state.level -= 1;
-        }
+        state.ease(room, navigation_at_top);
         // The regions measure the level last drawn: once the current one is
         // drawn, see whether it fits.
         if state.drawn == Some(state.level)
@@ -1562,16 +1636,9 @@ impl Desktop {
         {
             let overflow = trailing_overflow(regions[0], regions[1]);
             if overflow > px(0.5) && state.level < OWN_ROW {
-                let need = room + overflow;
-                let mut level = state.level;
-                state.need[level as usize] = need;
-                level += 1;
-                // A level that would draw the same bar needs the same room.
-                while level < OWN_ROW && !self.draws_level(level, navigation_at_top) {
-                    state.need[level as usize] = need;
-                    level += 1;
-                }
-                state.level = level;
+                state.tighten(room + overflow, |level| {
+                    self.draws_level(level, navigation_at_top)
+                });
             } else {
                 self.nav.bar_settling.set(false);
             }
@@ -1693,7 +1760,7 @@ impl Desktop {
     pub(in crate::frontend) fn statusbar(
         &self,
         compact: bool,
-        narrow: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
@@ -1769,7 +1836,12 @@ impl Desktop {
         } else {
             badge_color.opacity(0.4)
         };
-        let hint = label(&format!("shell.elevation.{privilege}Hint"));
+        let hint = label(&format!("settings.about.{privilege}"));
+        let order_held = self.table_chrome.held_order
+            && self.table_chrome.pointer_in_table
+            && self.hover_holds_order()
+            && !self.paused;
+        let narrow = self.statusbar_narrow(privilege, order_held, window, cx);
         div()
             .pt(px(if compact { 0. } else { 6. }))
             .pb(px(if compact { 1. } else { 8. }))
@@ -1782,44 +1854,40 @@ impl Desktop {
             .text_color(p.faint)
             .whitespace_nowrap()
             .child(version)
-            .child(figures)
-            .when(
-                self.table_chrome.held_order
-                    && self.table_chrome.pointer_in_table
-                    && self.hover_holds_order()
-                    && !self.paused,
-                |d| {
-                    // A badge in the accent, as the privilege badge beside it;
-                    // the pointer, not the pause button beside it.
-                    d.child(
-                        div()
-                            .id("order-held")
-                            .flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .h(px(20.))
-                            .my(px(-2.))
-                            .px(px(8.))
-                            .border_1()
-                            .border_color(p.accent.opacity(0.4))
-                            .bg(p.accent.opacity(0.08))
-                            .rounded_full()
-                            .text_color(p.accent)
-                            .child(icon("PointerIcon", p.accent).size(px(12.)))
-                            .when(!narrow, |badge| {
-                                badge.child(label("shell.status.orderHeld"))
-                            })
-                            .tooltip(|window, cx| {
-                                widgets::wrapping_tooltip(
-                                    label("shell.status.orderHeldHint").into(),
-                                    px(320.),
-                                    window,
-                                    cx,
-                                )
-                            }),
-                    )
-                },
-            )
+            // The figures make way first: none come back into the room the
+            // narrow bar leaves.
+            .child(if narrow { div().flex_1() } else { figures })
+            .when(order_held, |d| {
+                // A badge in the accent, as the privilege badge beside it;
+                // the pointer, not the pause button beside it.
+                d.child(
+                    div()
+                        .id("order-held")
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .h(px(20.))
+                        .my(px(-2.))
+                        .px(px(8.))
+                        .border_1()
+                        .border_color(p.accent.opacity(0.4))
+                        .bg(p.accent.opacity(0.08))
+                        .rounded_full()
+                        .text_color(p.accent)
+                        .child(icon("PointerIcon", p.accent).size(px(12.)))
+                        .when(!narrow, |badge| {
+                            badge.child(label("shell.status.orderHeld"))
+                        })
+                        .tooltip(|window, cx| {
+                            widgets::wrapping_tooltip(
+                                label("shell.status.orderHeldHint").into(),
+                                px(320.),
+                                window,
+                                cx,
+                            )
+                        }),
+                )
+            })
             .child(self.refresh_control(narrow, cx))
             .child(
                 div()
@@ -1842,23 +1910,73 @@ impl Desktop {
             )
             .into_any_element()
     }
-    /// The version, a test build's commit count with it (the hash is in the
-    /// tooltip): it opens this version's notes, and copies the full version
-    /// on a right click.
-    fn version_badge(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.nav.palette;
-        let build = self.shown_version().to_owned();
-        let copied = build.clone();
+    /// Whether the status bar keeps only the icons of its badges and of the
+    /// refresh control, closer together: while the page column is narrower
+    /// than the bar with their names (the figures drop out whole first).
+    /// Measured from the text, so that it does not change between frames.
+    fn statusbar_narrow(
+        &self,
+        privilege: &str,
+        order_held: bool,
+        window: &Window,
+        cx: &App,
+    ) -> bool {
+        let size = theme::font(12.);
+        let text = |text: &str| theme::text_width(text, size, window, cx).ceil();
+        // An outlined badge's insets and border, with an icon and a gap
+        // before its name.
+        let badge = px(8. * 2. + 2.);
+        let named = badge + px(12. + 5.);
+        let lead = match self.update_button() {
+            Some(updates) => named + text(&update_texts(updates).0),
+            None => badge + text(&self.version_text()),
+        };
+        // The border; the reading's insets, dot, gaps and chevron; the
+        // divider; the pause button.
+        let refresh = px(2. + (7. + 6. + 6. + 6. + 12. + 6.) + 1. + (6. + 12. + 6.))
+            + text(&self.refresh_reading());
+        let privilege = named + text(&label(&format!("shell.elevation.{privilege}")));
+        // The version, the figures, the refresh control and the privilege.
+        let mut need = px(16. * 2. + 20. * 3.) + lead + refresh + privilege;
+        if order_held {
+            need += px(20.) + named + text(&label("shell.status.orderHeld"));
+        }
+        need > self.page_bar_width(window)
+    }
+    /// The version in the status bar: a test build's commit count with it.
+    fn version_text(&self) -> String {
+        let build = self.shown_version();
         let short = match build.split_once('+') {
             Some((release, meta)) => {
                 format!("{release}+{}", meta.split('.').next().unwrap_or(meta))
             }
-            None => build.clone(),
+            None => build.to_owned(),
         };
-        let version_hint = tr!(
-            "shell.status.versionHint",
-            version = build,
-            build = self.build_label()
+        tr!("shell.status.version", version = short)
+    }
+    /// The refresh control's reading: the rate, or that sampling is paused.
+    fn refresh_reading(&self) -> String {
+        if self.paused {
+            tr!("shell.status.paused")
+        } else {
+            tr!(
+                "shell.status.interval",
+                seconds = crate::regional::seconds(self.interval)
+            )
+        }
+    }
+    /// The version, a test build's commit count with it (the hash is in the
+    /// tooltip): it opens this version's notes, or in the system image the
+    /// About page (`VersionLink`), and copies the full version on a right
+    /// click.
+    fn version_badge(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.nav.palette;
+        let build = self.shown_version().to_owned();
+        let copied = build.clone();
+        let link = VersionLink::of(crate::system_image::MANAGED);
+        let version_hint = argus_core::i18n::format(
+            link.hint(),
+            &[("version", &build), ("build", &self.build_label())],
         );
         Button::new("version-badge")
             .flex()
@@ -1875,12 +1993,15 @@ impl Desktop {
             .active(move |s| s.bg(p.press))
             .accessibility_label(version_hint.clone())
             .tooltip(move |window, cx| widgets::tooltip(version_hint.clone(), window, cx))
-            .child(tr!("shell.status.version", version = short))
+            .child(self.version_text())
             .when(self.options.test, |d| {
                 d.child(anchor_probe("version-badge", self.nav.anchors.clone()))
             })
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.open_dialog("whatsnew", json!({}), window, cx)
+            .on_click(cx.listener(move |this, _, window, cx| match link {
+                VersionLink::Notes => this.open_dialog("whatsnew", json!({}), window, cx),
+                VersionLink::About => {
+                    this.act(FrontendAction::Page(Page::About), window, cx);
+                }
             }))
             .on_mouse_down(
                 MouseButton::Right,
@@ -1901,40 +2022,8 @@ impl Desktop {
     fn update_badge(&self, updates: &UpdateStatus, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let version = updates.version.clone().unwrap_or_default();
-        // The share received, once the installer's size is known.
-        let progress = updates
-            .total
-            .filter(|total| *total > 0)
-            .map(|total| (updates.received as f64 / total as f64).clamp(0., 1.));
-        let (title, hint) = match updates.state {
-            UpdatePhase::Downloading => (
-                match progress {
-                    Some(progress) => tr!(
-                        "settings.update.status.downloadingPercent",
-                        version = version,
-                        percent = (progress * 100.).floor() as u64
-                    ),
-                    None => tr!("settings.update.status.downloading", version = version),
-                },
-                tr!("updates.button.downloadingTitle", version = version),
-            ),
-            UpdatePhase::Available => (
-                tr!("updates.badge.available", version = version),
-                tr!("updates.button.availableTitle", version = version),
-            ),
-            // Of the rest, only a ready update has a button (`update_button`).
-            UpdatePhase::Ready
-            | UpdatePhase::Disabled
-            | UpdatePhase::Idle
-            | UpdatePhase::Checking
-            | UpdatePhase::UpToDate
-            | UpdatePhase::Installing
-            | UpdatePhase::Error => (
-                tr!("updates.badge.ready", version = version),
-                tr!("updates.button.title", version = version),
-            ),
-        };
-        let progress = progress.unwrap_or(0.);
+        let (title, hint) = update_texts(updates);
+        let progress = update_progress(updates).unwrap_or(0.);
         let filled = updates.state != UpdatePhase::Downloading;
         let color = if filled { p.on_accent } else { p.ink };
         Button::new("update-status")
@@ -2008,14 +2097,7 @@ impl Desktop {
         });
         let pause_tip = format!("{pause}\n{}", label("shell.status.holdHint"));
         let rate = label("shell.interval.label");
-        let reading = if paused {
-            tr!("shell.status.paused")
-        } else {
-            tr!(
-                "shell.status.interval",
-                seconds = crate::regional::seconds(self.interval)
-            )
-        };
+        let reading = self.refresh_reading();
         div()
             .id("status-rate")
             .relative()
@@ -2109,9 +2191,9 @@ impl Desktop {
                     }
                 });
                 let ending = desktop.clone();
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        let _ = ending.update(cx, |this, cx| this.end_drag(cx));
+                        let _ = ending.update(cx, |this, cx| this.end_drag(window, cx));
                     }
                 });
             },
@@ -2120,7 +2202,8 @@ impl Desktop {
         .size_0()
     }
     /// Ends a splitter drag and keeps the width it left.
-    fn end_drag(&mut self, cx: &mut Context<Self>) {
+    fn end_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_picker_drag(window, cx);
         if let Some((kind, _, _)) = self.nav.drag.take() {
             if kind == "details" {
                 self.prefs.set("detailsWidth", self.process.details_width);
@@ -2138,10 +2221,18 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(drag) = self.overlay.color_picker.and_then(|open| open.drag) {
+            if event.pressed_button != Some(MouseButton::Left) {
+                self.commit_picker_drag(window, cx);
+            } else {
+                self.update_from_pointer(drag, event.position, window, cx);
+            }
+            return;
+        }
         // A release can come before the listeners above are painted (a click
         // within one frame); a move without the button means it came.
         if self.nav.drag.is_some() && event.pressed_button != Some(MouseButton::Left) {
-            self.end_drag(cx);
+            self.end_drag(window, cx);
             return;
         }
         if let Some((kind, origin, start)) = &self.nav.drag {
@@ -2172,7 +2263,7 @@ impl Render for Desktop {
             .render_count
             .set(self.nav.render_count.get().wrapping_add(1));
         if std::mem::take(&mut self.nav.page_enter_pending) {
-            // As a CSS animation: it starts when first drawn, after the switch's work.
+            // Start the entrance motion on first paint, after page-switch work finishes.
             self.nav.page_switched = Instant::now();
             self.hold_entrance(window, cx);
         }
@@ -2214,7 +2305,7 @@ impl Render for Desktop {
         } else {
             px(0.)
         };
-        let footer = self.statusbar(compact_process, caption::compact(window), cx);
+        let footer = self.statusbar(compact_process, window, cx);
         let body = div()
             .flex_1()
             .min_h_0()
@@ -2264,7 +2355,10 @@ impl Render for Desktop {
             .on_drop(cx.listener(Self::accept_dropped_files))
             // Before any text input, which then takes over from it.
             .children(composer)
-            .when(self.nav.drag.is_some(), |d| d.child(self.drag_capture(cx)))
+            .when(
+                self.nav.drag.is_some() || self.overlay.color_picker.is_some(),
+                |d| d.child(self.drag_capture(cx)),
+            )
             // First, so its press and wheel listeners precede the page's.
             .child(self.table_chrome.tip_layer.clone())
             .child(toolbar)
@@ -2355,6 +2449,100 @@ fn track_region<const N: usize>(
         window.defer(cx, move |_, cx| {
             let _ = owner.update(cx, |_, cx| cx.notify());
         });
+    }
+}
+
+impl widgets::ToolbarFit {
+    /// The least level whose tabs are drawn as on the pages seen before.
+    fn least(&self, room: Pixels, navigation_at_top: bool) -> u8 {
+        if navigation_at_top && room + px(0.5) < self.named.1 {
+            ICONS
+        } else {
+            0
+        }
+    }
+    /// Another page's bar, or the same in another text, language or navigation:
+    /// at the first level that what was learned does not rule out for `room`
+    /// (an unknown need fits).
+    fn turn_to(&mut self, key: String, tabs: String, room: Pixels, navigation_at_top: bool) {
+        let previous = std::mem::replace(&mut self.key, key);
+        if !previous.is_empty() {
+            self.learned.insert(previous, self.need);
+        }
+        if self.named.0 != tabs {
+            self.named = (tabs, px(0.));
+        }
+        self.need = self.learned.get(&self.key).copied().unwrap_or_default();
+        self.level = self.least(room, navigation_at_top);
+        while self.level < OWN_ROW
+            && self.need[self.level as usize] > px(0.)
+            && room + px(0.5) < self.need[self.level as usize]
+        {
+            self.level += 1;
+        }
+        self.drawn = None;
+    }
+    /// Goes back to the fullest level that has the `room` it wanted, or on to
+    /// the tabs the other pages have in it.
+    fn ease(&mut self, room: Pixels, navigation_at_top: bool) {
+        let least = self.least(room, navigation_at_top);
+        while self.level > least && room + px(0.5) >= self.need[self.level as usize - 1] {
+            self.level -= 1;
+        }
+        self.level = self.level.max(least);
+    }
+    /// The bar wanted the room `need` at the level drawn: goes on to the next
+    /// one that `draws` it otherwise. One that would draw the same bar needs
+    /// the same room.
+    fn tighten(&mut self, need: Pixels, draws: impl Fn(u8) -> bool) {
+        let named = self.level < ICONS;
+        self.need[self.level as usize] = need;
+        self.level += 1;
+        while self.level < OWN_ROW && !draws(self.level) {
+            self.need[self.level as usize] = need;
+            self.level += 1;
+        }
+        if named && self.level >= ICONS && draws(ICONS) {
+            self.named.1 = self.named.1.max(need);
+        }
+    }
+}
+
+/// The title row's regions as the first frame draws them, before it has
+/// measured any: the `brand` that wide, and the row up to the caption buttons
+/// of a window `width` wide. Without them the first frame had no search box,
+/// and the clicks and letters of someone quicker than the second were lost.
+fn first_title_regions(
+    brand: Pixels,
+    width: Pixels,
+    height: Pixels,
+    rtl: bool,
+) -> [Bounds<Pixels>; 3] {
+    let buttons = px(caption::BUTTONS_WIDTH);
+    let row = size((width - buttons).max(px(0.)), height);
+    let region = |start: Pixels, size: Size<Pixels>| {
+        let left = if rtl {
+            width - start - size.width
+        } else {
+            start
+        };
+        Bounds::new(point(left, px(0.)), size)
+    };
+    [
+        region(px(12.), size(brand, height)),
+        Bounds::default(),
+        region(px(0.), row),
+    ]
+}
+
+/// Where the search box may begin and end: 8 px off the brand, and as far
+/// off the row's 4 px inset before the caption buttons. Right to left, the
+/// brand is on the right and they are on the left.
+fn search_room(regions: &[Bounds<Pixels>; 3], rtl: bool) -> (Pixels, Pixels) {
+    if rtl {
+        (regions[2].left() + px(12.), regions[0].left() - px(8.))
+    } else {
+        (regions[0].right() + px(8.), regions[2].right() - px(12.))
     }
 }
 
@@ -2463,6 +2651,110 @@ pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
         tr!("format.uptime.hours", hours = hours, minutes = minutes)
     } else {
         tr!("format.uptime.minutes", minutes = minutes, seconds = s % 60)
+    }
+}
+
+/// The share of an update received, once the installer's size is known.
+fn update_progress(updates: &UpdateStatus) -> Option<f64> {
+    updates
+        .total
+        .filter(|total| *total > 0)
+        .map(|total| (updates.received as f64 / total as f64).clamp(0., 1.))
+}
+
+/// The update badge's text and its tooltip.
+fn update_texts(updates: &UpdateStatus) -> (String, String) {
+    let version = updates.version.clone().unwrap_or_default();
+    match updates.state {
+        UpdatePhase::Downloading => (
+            match update_progress(updates) {
+                Some(progress) => tr!(
+                    "settings.update.status.downloadingPercent",
+                    version = version,
+                    percent = (progress * 100.).floor() as u64
+                ),
+                None => tr!("settings.update.status.downloading", version = version),
+            },
+            tr!("updates.button.downloadingTitle", version = version),
+        ),
+        UpdatePhase::Available => (
+            tr!("updates.badge.available", version = version),
+            tr!("updates.button.availableTitle", version = version),
+        ),
+        // Of the rest, only a ready update has a button (`update_button`).
+        UpdatePhase::Ready
+        | UpdatePhase::Disabled
+        | UpdatePhase::Idle
+        | UpdatePhase::Checking
+        | UpdatePhase::UpToDate
+        | UpdatePhase::Installing
+        | UpdatePhase::Error => (
+            tr!("updates.badge.ready", version = version),
+            tr!("updates.button.title", version = version),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod title_and_page_bar_tests {
+    use super::{FOLD, ICONS, OWN_ROW, first_title_regions, search_room};
+    use crate::frontend::widgets::ToolbarFit;
+    use gpui_kit::gpui::{Bounds, px};
+
+    /// The search box was placed by what the frame before had measured: the
+    /// first one had none, and a click right after the window came up, and
+    /// the letters after it, went nowhere.
+    #[test]
+    fn the_first_frame_has_room_for_the_search_box() {
+        let regions = first_title_regions(px(76.), px(1000.), px(48.), false);
+        let (left, right) = search_room(&regions, false);
+        assert_eq!((left, right), (px(12. + 76. + 8.), px(1000. - 184. - 12.)));
+        let regions = first_title_regions(px(76.), px(1000.), px(48.), true);
+        assert_eq!(
+            search_room(&regions, true),
+            (px(1000.) - right, px(1000.) - left)
+        );
+        let (left, right) = search_room(&[Bounds::default(); 3], false);
+        assert!(right <= left, "no room before anything is measured");
+    }
+
+    /// In a window 816 px wide the processes page had icons for tabs and the
+    /// performance page names: after the first click the next one met the tab
+    /// beside the one it was aimed at.
+    #[test]
+    fn the_tabs_are_alike_on_every_page_of_one_width() {
+        let (narrow, wide) = (px(816.), px(960.));
+        let draws = |level| level != FOLD;
+        let mut bar = ToolbarFit::default();
+        let turn = |bar: &mut ToolbarFit, page: &str, room| {
+            bar.turn_to(page.into(), "13".into(), room, true);
+            bar.ease(room, true);
+            bar.level
+        };
+        assert_eq!(turn(&mut bar, "processes", narrow), 0);
+        bar.tighten(px(900.), draws);
+        assert_eq!(bar.level, ICONS);
+        assert_eq!(turn(&mut bar, "performance", narrow), ICONS);
+        assert_eq!(turn(&mut bar, "processes", narrow), ICONS);
+        // Controls on a row of their own are that page's alone.
+        bar.tighten(px(830.), draws);
+        assert_eq!(bar.level, OWN_ROW);
+        assert_eq!(turn(&mut bar, "performance", narrow), ICONS);
+
+        // Wide enough for every page seen, the names are back on each.
+        bar.ease(wide, true);
+        assert_eq!(bar.level, 0);
+        assert_eq!(turn(&mut bar, "processes", wide), 0);
+        assert_eq!(turn(&mut bar, "performance", wide), 0);
+        bar.ease(narrow, true);
+        assert_eq!(bar.level, ICONS);
+
+        // Beside a side navigation there are no tabs, and in another text
+        // size nothing is known of them.
+        bar.turn_to("performance, side".into(), "13".into(), narrow, false);
+        assert_eq!(bar.level, 0);
+        bar.turn_to("performance, large".into(), "16".into(), narrow, true);
+        assert_eq!(bar.level, 0);
     }
 }
 

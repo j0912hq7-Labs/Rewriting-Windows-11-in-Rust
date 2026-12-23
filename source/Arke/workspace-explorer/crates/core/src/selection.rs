@@ -156,6 +156,14 @@ impl Selection {
         self.bump_revision();
     }
 
+    /// Takes the cursor off the items (it went to a row that isn't one). The selection and the
+    /// anchor stay, so a range can go on past that row.
+    pub fn leave_cursor(&mut self) {
+        if self.cursor.take().is_some() {
+            self.bump_revision();
+        }
+    }
+
     /// Name of the item the cursor is on.
     pub fn cursor_name(&self) -> Option<&Arc<str>> {
         self.cursor.as_ref()
@@ -226,6 +234,18 @@ impl Selection {
         self.bump_revision();
     }
 
+    /// "Invert selection" (#879): selects the items of `entries` that aren't selected and
+    /// deselects the ones that are. The cursor and anchor stay.
+    pub fn invert(&mut self, entries: &[Entry]) {
+        let rest: HashSet<Arc<str>> = entries
+            .iter()
+            .filter(|e| !self.names.contains(&e.name))
+            .map(|e| Arc::clone(&e.name))
+            .collect();
+        self.names = rest;
+        self.bump_revision();
+    }
+
     /// After a full content replacement, drops names that no longer exist.
     pub fn retain_existing(&mut self, entries: &[Entry]) {
         if self.names.is_empty() {
@@ -264,6 +284,45 @@ impl Selection {
         }
     }
 
+    /// Items get other names, which `new_name` tells: they stay selected under those, and so do the
+    /// cursor and the range anchor.
+    pub fn rename(&mut self, new_name: impl Fn(&Arc<str>) -> Option<Arc<str>>) {
+        let named = self.names.iter().chain(&self.cursor).chain(&self.anchor);
+        if named.into_iter().all(|name| new_name(name).is_none()) {
+            return;
+        }
+        let renamed = |name: Arc<str>| new_name(&name).unwrap_or(name);
+        self.names = self.names.drain().map(renamed).collect();
+        self.cursor = self.cursor.take().map(renamed);
+        self.anchor = self.anchor.take().map(renamed);
+        self.bump_revision();
+    }
+
+    /// Whether this is still the selection `put`, which names items that may not be in the list
+    /// yet: then the list may have dropped them ([`Self::retain_existing`],
+    /// [`Self::retain_visible`]) or given them an entry's spelling ([`Self::adopt_case`]). One the
+    /// user changed or cleared isn't.
+    pub fn is_still(&self, put: &Self) -> bool {
+        let same = |name: &Option<Arc<str>>, put: &Option<Arc<str>>| match (name, put) {
+            (Some(name), Some(put)) => same_ignoring_case(name, put),
+            (None, None) => true,
+            _ => false,
+        };
+        let dropped = self.names.is_empty() && self.cursor.is_none() && self.anchor.is_none();
+        if dropped || self.revision == put.revision {
+            return true;
+        }
+        if !same(&self.cursor, &put.cursor) || !same(&self.anchor, &put.anchor) {
+            return false;
+        }
+        let others: Vec<&Arc<str>> = self.names.difference(&put.names).collect();
+        if others.is_empty() {
+            return true;
+        }
+        let put: HashSet<String> = put.names.iter().map(|name| name.to_lowercase()).collect();
+        others.iter().all(|name| put.contains(&name.to_lowercase()))
+    }
+
     /// Drops names reported deleted by the watcher, without scanning the list.
     pub fn remove_names(&mut self, removed: &[Arc<str>]) {
         let mut changed = false;
@@ -293,6 +352,61 @@ mod tests {
             .filter(|e| sel.contains(&e.name))
             .map(|e| e.name.to_string())
             .collect()
+    }
+
+    /// Only the items that get another name are touched, and the cursor and the range anchor stay
+    /// with theirs.
+    #[test]
+    fn renamed_items_stay_selected_under_their_new_names() {
+        let list = entries(&["a", "b", "c", "d"]);
+        let mut sel = Selection::default();
+        sel.select_only(&list, 0);
+        sel.extend_to(&list, 2, false);
+        let revision = sel.revision();
+        sel.rename(|name| matches!(&**name, "b" | "c").then(|| format!("{name}2").into()));
+        let list = entries(&["a", "b2", "c2", "d"]);
+        assert_eq!(selected(&sel, &list), ["a", "b2", "c2"]);
+        assert_eq!(sel.len(), 3);
+        assert_eq!(sel.cursor().map(|name| &**name), Some("c2"));
+        assert_ne!(sel.revision(), revision);
+        sel.extend_to(&list, 3, false);
+        assert_eq!(selected(&sel, &list), ["a", "b2", "c2", "d"], "from a on");
+        let revision = sel.revision();
+        sel.rename(|name| (&**name == "e").then(|| "f".into()));
+        assert_eq!(sel.revision(), revision, "nothing it is about");
+    }
+
+    /// What a rename put at names that aren't there yet is still that after the list dropped them
+    /// or took them for an entry in another case, but not once the user changed it.
+    #[test]
+    fn a_selection_is_still_the_one_put_until_the_user_changes_it() {
+        let list = entries(&["a", "B", "c"]);
+        let mut put = Selection::default();
+        put.select_names(["b".into(), "x".into()]);
+        assert!(put.is_still(&put));
+        let mut dropped = put.clone();
+        dropped.retain_existing(&list);
+        assert!(dropped.is_empty() && dropped.is_still(&put));
+        let mut filtered = put.clone();
+        filtered.retain_visible(&list);
+        assert!(filtered.is_still(&put));
+        let mut respelled = put.clone();
+        assert!(respelled.adopt_case(&list));
+        assert!(respelled.contains("B") && respelled.is_still(&put));
+        for change in [
+            (|sel, _| sel.clear()) as fn(&mut Selection, &[Entry]),
+            |sel, list| sel.select_only(list, 2),
+            |sel, list| sel.toggle(list, 2),
+            |sel, list| sel.move_cursor(list, 0),
+            |sel, list| sel.select_all(list),
+            |sel, list| sel.invert(list),
+        ] {
+            for sel in [&put, &dropped, &respelled] {
+                let mut changed = sel.clone();
+                change(&mut changed, &list);
+                assert!(!changed.is_still(&put), "{changed:?}");
+            }
+        }
     }
 
     #[test]
@@ -424,6 +538,27 @@ mod tests {
         sel.remove_names(&[Arc::from("gone")]);
         sel.retain_existing(&list);
         assert_eq!(sel.revision(), before);
+    }
+
+    /// Invert selection: what was selected isn't, the rest is, and a name the list no longer
+    /// has drops out.
+    #[test]
+    fn invert_swaps_selected_and_unselected() {
+        let list = entries(&["a", "b", "c", "d"]);
+        let mut sel = Selection::default();
+        sel.select_only(&list, 1);
+        sel.toggle(&list, 3);
+        sel.names.insert("gone".into());
+        let before = sel.revision();
+        sel.invert(&list);
+        assert_eq!(selected(&sel, &list), ["a", "c"]);
+        assert!(!sel.contains("gone"));
+        assert_ne!(sel.revision(), before);
+        sel.invert(&list);
+        assert_eq!(selected(&sel, &list), ["b", "d"]);
+        sel.clear();
+        sel.invert(&list);
+        assert_eq!(sel.len(), 4);
     }
 
     #[test]

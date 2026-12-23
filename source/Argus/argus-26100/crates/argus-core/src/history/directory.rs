@@ -43,32 +43,50 @@ pub(super) fn pin_marker(dir: &Path, _exclusive: bool) -> io::Result<fs::File> {
     Ok(marker)
 }
 
+/// Marks `dir` as Argus's, and returns once the disk has the marker.
 pub(super) fn mark(dir: &Path) -> io::Result<()> {
+    create_marker(dir)?.map_or(Ok(()), |marker| marker.sync_all())
+}
+
+/// Marks `dir` as Argus's. The marker, if it was missing until now: the disk
+/// may not have it yet.
+fn create_marker(dir: &Path) -> io::Result<Option<fs::File>> {
     match fs::File::create_new(dir.join(MARKER)) {
-        Ok(file) => file.sync_all(),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => pin_marker(dir, false).map(drop),
+        Ok(marker) => Ok(Some(marker)),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => pin_marker(dir, false).map(|_| None),
         Err(e) => Err(e),
     }
 }
 
 /// A nonempty custom folder keeps its other files outside Argus storage.
 pub fn prepare_directory(default: &Path, selected: Option<&Path>) -> io::Result<PathBuf> {
-    let actual = choose_directory(default, selected)?;
+    let (actual, unsaved) = choose_directory(default, selected)?;
+    if let Some(marker) = unsaved {
+        marker.sync_all()?;
+    }
     migration::recover(&actual)?;
     Ok(actual)
 }
-fn choose_directory(default: &Path, selected: Option<&Path>) -> io::Result<PathBuf> {
+/// The folder the records go to, marked as Argus's, and its marker if the disk
+/// must have that before anything is recorded.
+pub(super) fn choose_directory(
+    default: &Path,
+    selected: Option<&Path>,
+) -> io::Result<(PathBuf, Option<fs::File>)> {
     let dir = selected.unwrap_or(default);
     if !dir.is_absolute() {
         return Err(invalid());
     }
     fs::create_dir_all(dir)?;
     if dir == default {
-        mark(dir)?;
-        return Ok(dir.into());
+        // This is on the way to the window at the first start, and a busy disk
+        // can take seconds. It is Argus's folder with or without the marker,
+        // which is put here again if it gets lost.
+        create_marker(dir)?;
+        return Ok((dir.into(), None));
     }
     if marked(dir)? {
-        return Ok(dir.into());
+        return Ok((dir.into(), None));
     }
     let actual = if fs::read_dir(dir)?.next().transpose()?.is_none() {
         dir.into()
@@ -81,7 +99,7 @@ fn choose_directory(default: &Path, selected: Option<&Path>) -> io::Result<PathB
                     return Err(invalid());
                 }
                 if marked(&child)? {
-                    return Ok(child);
+                    return Ok((child, None));
                 }
                 if fs::read_dir(&child)?.next().transpose()?.is_some() {
                     return Err(invalid());
@@ -91,8 +109,29 @@ fn choose_directory(default: &Path, selected: Option<&Path>) -> io::Result<PathB
         }
         child
     };
-    mark(&actual)?;
-    Ok(actual)
+    // Without it the records would be a stranger's files at the next start.
+    let marker = create_marker(&actual)?;
+    Ok((actual, marker))
+}
+
+/// Deletes what Argus keeps in the history folder `dir`: its records and
+/// observations, then its marker, and the folder itself once nothing else is
+/// left in it. Files of the user's own stay, and so does the folder that
+/// holds them; a folder without the marker is not Argus's, and nothing in it
+/// is touched. Recording into `dir` must have stopped.
+pub fn remove_directory(dir: &Path) -> io::Result<()> {
+    if !marked(dir)? {
+        return Ok(());
+    }
+    migration::recover(dir)?;
+    super::files::clear(dir)?;
+    super::watch::WatchRecorder::delete_saved(dir)
+        .map_err(|_| io::Error::other("observation cleanup failed"))?;
+    fs::remove_file(dir.join(MARKER))?;
+    match fs::remove_dir(dir) {
+        Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(()),
+        result => result,
+    }
 }
 
 fn marked(dir: &Path) -> io::Result<bool> {

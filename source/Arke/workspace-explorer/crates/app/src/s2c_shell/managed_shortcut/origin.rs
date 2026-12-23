@@ -289,10 +289,17 @@ fn machine_owner(account: &str) -> bool {
             | "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
     )
 }
-fn installed_path(path: &Path, root: &Path, suffix: &str) -> bool {
+/// A program under Program Files, in a folder of its own.
+fn installed_program(path: &Path, root: &Path) -> bool {
+    under(path, root, "exe") && path.parent().is_some_and(|d| d != root)
+}
+/// A shortcut in the Start menu of all users. Installers put many right into its Programs folder.
+pub(super) fn installed_link(path: &Path, root: &Path) -> bool {
+    under(path, root, "lnk")
+}
+fn under(path: &Path, root: &Path, suffix: &str) -> bool {
     file::local(path)
         && path.starts_with(root)
-        && path.parent().is_some_and(|d| d != root)
         && path
             .extension()
             .is_some_and(|x| x.eq_ignore_ascii_case(suffix))
@@ -331,10 +338,10 @@ pub(super) fn capture(path: &Path) -> Option<(Origin, Vec<u8>)> {
         ));
     }
     let programs = known(&FOLDERID_ProgramFiles)?;
-    let (input, target, original) = if installed_path(path, &programs, "exe") {
+    let (input, target, original) = if installed_program(path, &programs) {
         (MachineInput::Direct, path.to_owned(), None)
     } else {
-        if !installed_path(path, &known(&FOLDERID_CommonPrograms)?, "lnk") {
+        if !installed_link(path, &known(&FOLDERID_CommonPrograms)?) {
             return None;
         }
         let _source_dir = file::Directory::open(path.parent()?).ok()?;
@@ -354,7 +361,7 @@ pub(super) fn capture(path: &Path) -> Option<(Origin, Vec<u8>)> {
             Some(data),
         )
     };
-    if !installed_path(&target, &programs, "exe") {
+    if !installed_program(&target, &programs) {
         return None;
     }
     let dir = target.parent()?;
@@ -461,7 +468,7 @@ impl Origin {
                 let Some(programs) = known(&FOLDERID_ProgramFiles) else {
                     return false;
                 };
-                if !installed_path(executable, &programs, "exe") {
+                if !installed_program(executable, &programs) {
                     return false;
                 }
                 let (Ok(_programs), Ok(_root)) =
@@ -477,7 +484,7 @@ impl Origin {
                     let Some(common) = known(&FOLDERID_CommonPrograms) else {
                         return false;
                     };
-                    if !machine_owner(link_owner) || !installed_path(shortcut, &common, "lnk") {
+                    if !machine_owner(link_owner) || !installed_link(shortcut, &common) {
                         return false;
                     }
                     let Ok(_common) = file::Directory::open(&common) else {

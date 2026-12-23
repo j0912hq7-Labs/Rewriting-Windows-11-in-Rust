@@ -42,7 +42,7 @@ use super::ffi::{
     KillTimer, LPARAM, LRESULT, LoadCursorW, MEMORYSTATUSEX, MF_SEPARATOR,
     MF_STRING, PAINTSTRUCT, POINT, RECT, RegisterClassExW, SPI_GETWORKAREA, SW_HIDE, SW_SHOWNORMAL,
     SWP_SHOWWINDOW, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow, SystemParametersInfoW,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, UpdateWindow, VK_BACK, VK_DOWN, VK_ESCAPE,
+    TPM_RETURNCMD, TPM_RIGHTBUTTON, UpdateWindow, VK_BACK, VK_DOWN, VK_ESCAPE,
     VK_RETURN, VK_UP, WM_ACTIVATE, WM_CHAR, WM_ERASEBKGND, WM_EXPLORER_EXIT, WM_KEYDOWN,
     WM_LBUTTONDOWN, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP,
     WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW, WPARAM, WS_CLIPCHILDREN, WS_EX_TOOLWINDOW,
@@ -234,6 +234,14 @@ pub struct MenuItem {
     pub icon_hint: String,
     pub vector_icon: ArgusIcon,
     pub action: ItemTarget,
+}
+
+impl MenuItem {
+    /// This PC, in the right column or found by the search. File Explorer opens the same page of
+    /// Arke, but it isn't the computer.
+    fn is_this_pc(&self, lang: ShellLang) -> bool {
+        self.action == ItemTarget::ArkeHome && self.title == l10n::tr_for(lang, "place.this_pc")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -431,10 +439,11 @@ struct StartMenuState {
     power_popup_open: bool,
     opened_at: Instant,
     focus_acquired: bool,
-    shortcut_open: bool,
+    /// When the menu last began to ask for the keyboard, and how often it had to ask again.
+    focus_since: Instant,
+    retakes: u8,
     opened_under_fg: HWND,
     return_target: Option<super::window_cycle::Window>,
-    opening_input: Option<u32>,
     prev_idle: u64,
     prev_kern: u64,
     prev_user: u64,
@@ -1114,6 +1123,18 @@ impl StartMenuState {
         }
     }
 
+    /// Where the rows of the left list are among all places of the menu.
+    fn left_rows(&self) -> Vec<usize> {
+        let of_list = |(at, (_, action)): (usize, &(RECT, HitAction))| {
+            matches!(action, HitAction::LaunchLeft(_)).then_some(at)
+        };
+        self.hit_rects
+            .iter()
+            .enumerate()
+            .filter_map(of_list)
+            .collect()
+    }
+
     fn ensure_visible_icons_cached(&mut self, visible_slice: &[MenuItem]) {
         self.icon_cache.ensure(self.hwnd, visible_slice);
     }
@@ -1164,12 +1185,19 @@ pub fn is_open() -> bool {
     })
 }
 
-pub(super) fn pending_escape() -> bool {
+fn pending_escape() -> bool {
     REJECTED_OPEN.get().is_some()
 }
 
+/// Remember an opening that Windows refused the keyboard. The hook reads Escape for it.
+fn reject_open(opened: Option<Instant>) {
+    REJECTED_OPEN.set(opened);
+    super::start_keys::hook::set_loose_menu(opened.is_some());
+}
+
 pub(super) fn dismiss_rejected_open() {
-    let Some(id) = REJECTED_OPEN.take() else { return };
+    let Some(id) = REJECTED_OPEN.get() else { return };
+    reject_open(None);
     let menu = START_STATE.with(|cell| {
         let state = cell.try_borrow().ok()?;
         let st = state.as_ref()?;
@@ -1184,14 +1212,13 @@ pub(super) fn dismiss_rejected_open() {
 }
 
 pub fn hide() {
-    REJECTED_OPEN.set(None);
+    reject_open(None);
     close_power_flyout();
     let hwnd = START_STATE.with(|c| {
         c.try_borrow_mut().ok().and_then(|mut b| {
             b.as_mut().map(|st| {
                 st.pinned_open = false;
                 st.return_target = None;
-                st.shortcut_open = false;
                 st.power_popup_open = false;
                 st.search_focused = false;
                 st.hwnd
@@ -1302,12 +1329,8 @@ fn allow_debounced_setting_reload() -> bool {
     })
 }
 
-/// Toggles the built-in 1:1 Argus/Arke Classic Dual-Column Start Menu.
+/// Toggles the built-in 1:1 Argus/Arke Classic Dual-Column Start Menu on a click.
 pub fn toggle() {
-    toggle_from(null_mut(), None);
-}
-
-pub(super) fn toggle_from(tray: HWND, request: Option<super::start_handoff::Request>) {
     let now = Instant::now();
     if LAST_TOGGLE_AT
         .get()
@@ -1315,22 +1338,38 @@ pub(super) fn toggle_from(tray: HWND, request: Option<super::start_handoff::Requ
     {
         return;
     }
-    let intent = if let Some(gesture) = request
-        && super::installation::native_desktop()
-    {
-        let Some(verified) = gesture.prepare_toggle(tray) else { return; };
-        Some(verified)
-    } else {
-        None
-    };
     LAST_TOGGLE_AT.set(Some(now));
-    if !tray.is_null() {
-        super::flyouts::hide();
-    }
     if is_open() {
         hide();
     } else {
-        show_requested(None, None, false, intent);
+        show_requested(None, None, false, false);
+    }
+}
+
+/// The Windows key or Ctrl+Esc. `start_keys::accept` has already sorted out repeats.
+pub(super) fn toggle_by_key() {
+    LAST_TOGGLE_AT.set(Some(Instant::now()));
+    super::flyouts::hide();
+    if is_open() {
+        dismiss();
+    } else {
+        show_requested(None, None, false, true);
+    }
+}
+
+/// Close on a key and give the keyboard back to the window the menu was opened over.
+fn dismiss() {
+    let (menu, target) = START_STATE.with(|c| {
+        c.try_borrow().ok().and_then(|b| b.as_ref().map(|st| (st.hwnd, st.return_target)))
+    }).unwrap_or((null_mut(), None));
+    let power = POWER_STATE.with(|c| {
+        c.try_borrow().ok().and_then(|b| b.as_ref().map(|st| st.hwnd))
+    }).unwrap_or(null_mut());
+    let front = super::foreground::current();
+    let owns_input = !front.is_null() && (front == menu || front == power);
+    hide();
+    if owns_input && let Some(target) = target {
+        super::taskbar::return_from_start(menu, target);
     }
 }
 
@@ -1432,40 +1471,42 @@ pub fn show_with_options(
     stay_open_ms: Option<u32>,
     open_all_programs: bool,
 ) {
-    show_requested(force_dark, stay_open_ms, open_all_programs, None);
+    show_requested(force_dark, stay_open_ms, open_all_programs, false);
 }
 
 fn show_requested(
     force_dark: Option<bool>,
     stay_open_ms: Option<u32>,
     open_all_programs: bool,
-    request: Option<super::start_handoff::Intent>,
+    by_key: bool,
 ) {
     let mut timer = super::taskbar::UiTimer::start();
-    REJECTED_OPEN.set(None);
+    reject_open(None);
+    let prev_fg = super::foreground::current();
     let fresh = ensure_window_created();
     timer.stage("start.window");
-    super::taskbar::refresh_catalog(true);
-    close_power_flyout();
     let cur_hwnd = START_STATE.with(|c| {
         c.try_borrow()
             .ok()
             .and_then(|b| b.as_ref().map(|s| s.hwnd))
             .unwrap_or(null_mut())
     });
+    if by_key && !cur_hwnd.is_null() {
+        // Still hidden. What the user types from here on waits in the queue of the menu.
+        // SAFETY: activates a window of this thread. No state borrow is held.
+        unsafe { let _ = SetForegroundWindow(cur_hwnd); }
+        if super::foreground::current() == cur_hwnd {
+            super::start_keys::keyboard_settled();
+        }
+        timer.stage("start.keyboard");
+    }
+    super::taskbar::refresh_catalog(true);
+    close_power_flyout();
     let dpi = super::security_cli::live_window_dpi(cur_hwnd);
     let (x, y, w, h) = compute_anchor(dpi);
     let is_dark = force_dark.unwrap_or_else(|| !is_light_system_theme());
     let tokens = ThemeTokens::for_mode(is_dark, false);
-    let intent = request.and_then(super::start_handoff::Intent::refresh);
-    if request.is_some() && intent.is_none() {
-        log::info!("s2c-start: discarded stale or out-of-scope physical request");
-        return;
-    }
-    let prev_fg = intent.map_or_else(super::foreground::current, super::start_handoff::Intent::observed);
-    let opening_input = super::foreground::input_stamp();
-    let original = intent.map_or(prev_fg, super::start_handoff::Intent::origin);
-    let return_target = super::taskbar::start_return_target(original);
+    let return_target = super::taskbar::start_return_target(prev_fg);
     timer.stage("start.prepare");
 
     let hwnd = START_STATE.with(|c| {
@@ -1481,8 +1522,7 @@ fn show_requested(
         st.search.clear();
         st.query_input.reset();
         st.keyboard_choice.clear();
-        st.search_focused = intent.is_some();
-        st.shortcut_open = intent.is_some();
+        st.search_focused = by_key;
         st.hover_idx = None;
         st.power_popup_open = false;
         if !fresh {
@@ -1491,9 +1531,10 @@ fn show_requested(
         st.pinned_open = stay_open_ms.is_some();
         st.opened_at = Instant::now();
         st.focus_acquired = false;
+        st.focus_since = st.opened_at;
+        st.retakes = 0;
         st.opened_under_fg = prev_fg;
         st.return_target = return_target;
-        st.opening_input = opening_input;
         Some(st.hwnd)
     });
 
@@ -1503,20 +1544,10 @@ fn show_requested(
         timer.stage("start.dwm");
         // SAFETY: HWND belongs to our UI thread. The menu state borrow was dropped.
         unsafe {
-            // Physical requests only position the hidden window. Use the same
-            // normal show as Search after a fresh gesture and ownership check.
-            let flags = if intent.is_some() { super::ffi::SWP_NOACTIVATE } else { SWP_SHOWWINDOW };
-            let _ = SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, flags);
+            let _ = SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, SWP_SHOWWINDOW);
             timer.stage("start.position");
-            if intent.is_none() {
-                let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
-                timer.stage("start.show");
-            }
-        }
-        if intent.is_some_and(|handoff| !handoff.activate(hwnd)) {
-            log::info!("s2c-start: physical request canceled before focus verification");
-            hide();
-            return;
+            let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
+            timer.stage("start.show");
         }
         // Verify focus before any first-frame work or cold device counter reads.
         // SAFETY: the UI thread owns the menu window and timer.
@@ -1549,88 +1580,71 @@ fn show_requested(
     }
 }
 
-/// A cold native search surface can appear after the initial menu timer
-/// has stopped. Keep the user's menu visible and accurately show the
-/// existing click-to-type hint. Do not take the other queue's focus.
-fn decline_broker_activation(hwnd: HWND, next: HWND) -> bool {
+/// A window the user cannot see took the keyboard, for example the inbox search host when it
+/// starts late. The menu is still what the user looks at, so it takes the keyboard back.
+/// Bounded, because two programs that insist would never stop.
+fn regain_keyboard(hwnd: HWND) -> bool {
+    const RETAKES: u8 = 3;
     let front = super::foreground::current();
-    if front.is_null()
-        || (!next.is_null() && next != front)
-        || !super::installation::native_desktop()
-        || !super::is_shell_owner()
-        || super::is_quitting()
-    {
+    if !front.is_null() && !super::ffi::is_window_cloaked(front) {
         return false;
     }
-    let Some(target) = super::foreground::window(front) else {
-        return false;
-    };
-    if !super::start_keys::hidden_search(target)
-        || front != super::foreground::current()
-        || super::foreground::window(front) != Some(target)
-    {
-        return false;
-    }
-    let changed = START_STATE.with(|cell| {
-        let mut state = cell.try_borrow_mut().ok()?;
-        let st = state.as_mut()?;
-        if st.hwnd != hwnd || st.pinned_open || st.power_popup_open || !st.shortcut_open {
-            return None;
-        }
-        st.focus_acquired = false;
-        st.search_focused = false;
-        // A handoff that has run its course cannot be restarted.
-        st.opening_input = None;
-        Some(st.opened_at)
+    // After a click outside there can be a moment without a foreground window, too.
+    let clicked = [0x01, 0x02, 0x04].into_iter().any(|button| {
+        // SAFETY: reads the state of the three mouse buttons only.
+        (unsafe { super::ffi::GetAsyncKeyState(button) }) < 0
     });
-    if let Some(opened) = changed {
-        REJECTED_OPEN.set(Some(opened));
-        // SAFETY: local repaint only, after dropping the state borrow.
-        unsafe {
-            let _ = InvalidateRect(hwnd, null(), 0);
-        }
-        log::info!("s2c-start: observed late cloaked search, click required");
-        return true;
-    }
-    false
+    let again = !clicked && START_STATE.with(|cell| {
+        cell.try_borrow_mut().is_ok_and(|mut state| state.as_mut().is_some_and(|st| {
+            if st.hwnd != hwnd || st.pinned_open || st.power_popup_open || st.retakes >= RETAKES {
+                return false;
+            }
+            st.retakes += 1;
+            st.focus_since = Instant::now();
+            true
+        }))
+    });
+    // SAFETY: the timer belongs to this menu window and its UI thread.
+    again && unsafe { SetTimer(hwnd, TIMER_START_INPUT, 40, null()) } != 0
 }
 
 fn poll_start_input(hwnd: HWND) {
     let snapshot = START_STATE.with(|c| {
         let state = c.try_borrow().ok()?;
         let st = state.as_ref()?;
-        (st.hwnd == hwnd && !st.power_popup_open).then_some((
-            st.opened_at, st.opened_under_fg, st.focus_acquired, st.opening_input,
-        ))
+        (st.hwnd == hwnd && !st.power_popup_open)
+            .then_some((st.opened_at, st.focus_since, st.opened_under_fg, st.focus_acquired))
     });
-    if let Some((start, origin, acquired, input)) = snapshot
+    if let Some((opened, since, origin, acquired)) = snapshot
         && unsafe { IsWindowVisible(hwnd) != 0 }
     {
-        let sample = super::start_focus::poll(hwnd, start.elapsed().as_millis(), origin, acquired, input);
+        let sample = super::start_focus::poll(hwnd, since.elapsed().as_millis(), origin, acquired);
         if sample.verified {
             START_STATE.with(|c| {
                 if let Ok(mut b) = c.try_borrow_mut()
                     && let Some(st) = b.as_mut()
-                    && st.opened_at == start && st.hwnd == hwnd
+                    && st.opened_at == opened && st.hwnd == hwnd
                 {
                     st.focus_acquired = true;
                 }
             });
         }
         if !sample.done { return; }
-        // SAFETY: repaint the local window after the last observed transition,
-        // including a refused activation. The renderer checks it again.
-        unsafe { let _ = InvalidateRect(hwnd, null(), 0); }
         if !sample.verified {
-            let abandoned = START_STATE.with(|cell| {
+            // Another window won. The menu closes like after any click outside.
+            auto_hide_on_external_activation(super::foreground::current());
+            let abandoned = is_open() && START_STATE.with(|cell| {
                 cell.try_borrow().is_ok_and(|state| state.as_ref().is_some_and(|st| {
-                    st.opened_at == start && st.hwnd == hwnd && !st.pinned_open && !st.power_popup_open
+                    st.opened_at == opened && st.hwnd == hwnd && !st.pinned_open && !st.power_popup_open
                 }))
             });
             if abandoned {
-                REJECTED_OPEN.set(Some(start));
+                reject_open(Some(opened));
             }
         }
+        // SAFETY: repaint the local window after the last observed transition,
+        // including a refused activation. The renderer checks it again.
+        unsafe { let _ = InvalidateRect(hwnd, null(), 0); }
     }
     // SAFETY: the timer belongs to this menu window and its UI thread.
     unsafe { let _ = KillTimer(hwnd, TIMER_START_INPUT); }
@@ -1784,10 +1798,10 @@ fn ensure_window_created() -> bool {
         power_popup_open: false,
         opened_at: Instant::now(),
         focus_acquired: false,
-        shortcut_open: false,
+        focus_since: Instant::now(),
+        retakes: 0,
         opened_under_fg: null_mut(),
         return_target: None,
-        opening_input: None,
         prev_idle: PRIMED_IDLE.load(Ordering::Acquire),
         prev_kern: PRIMED_KERN.load(Ordering::Acquire),
         prev_user: PRIMED_USER.load(Ordering::Acquire),
@@ -3234,7 +3248,7 @@ unsafe extern "system" fn start_wnd_proc(
         }
         WM_SETFOCUS => {
             let mut timer = super::taskbar::UiTimer::start();
-            if Keyboard::current(hwnd) == Keyboard::Ready { REJECTED_OPEN.set(None); }
+            if Keyboard::current(hwnd) == Keyboard::Ready { reject_open(None); }
             // SAFETY: invalidate the local window outside its state borrow.
             unsafe { let _ = InvalidateRect(hwnd, null(), 0); }
             position_search_ime(hwnd,false,0);
@@ -3340,7 +3354,7 @@ unsafe extern "system" fn start_wnd_proc(
                     })
                     .unwrap_or(true)
             });
-            if !active && !keep && !decline_broker_activation(hwnd, l as HWND) {
+            if !active && !keep && !regain_keyboard(hwnd) {
                 hide();
             }
             0
@@ -3511,17 +3525,19 @@ unsafe extern "system" fn start_wnd_proc(
             close_power_flyout();
             let x = (l as i16) as i32;
             let y = ((l >> 16) as i16) as i32;
-            let target_info = START_STATE.with(|c| -> Option<(ItemTarget, Option<PathBuf>, bool)> {
+            let target_info = START_STATE.with(|c| {
                 let mut b = c.try_borrow_mut().ok()?;
                 let st = b.as_mut()?;
                 let (_, act) = st.hit_rects.iter().find(|(r, _)| r.contains(x, y)).copied()?;
-                let item_action = match act {
-                    HitAction::LaunchLeft(idx) => st.visible_left_items().get(idx)?.action.clone(),
-                    HitAction::LaunchRight(idx) => st.places.get(idx)?.action.clone(),
+                let lang = st.lang;
+                let of = |item: &MenuItem| (item.action.clone(), item.is_this_pc(lang));
+                let (item_action, this_pc) = match act {
+                    HitAction::LaunchLeft(idx) => of(st.visible_left_items().get(idx)?),
+                    HitAction::LaunchRight(idx) => of(st.places.get(idx)?),
                     HitAction::OpenUserFolder => {
                         let prof = std::env::var("USERPROFILE")
                             .unwrap_or_else(|_| r"C:\Users\Administrator".into());
-                        ItemTarget::ArkePath(prof)
+                        (ItemTarget::ArkePath(prof), false)
                     }
                     _ => return None,
                 };
@@ -3542,9 +3558,9 @@ unsafe extern "system" fn start_wnd_proc(
                     _ => None,
                 };
                 st.power_popup_open = true;
-                Some((item_action, disk_path, st.is_dark))
+                Some((item_action, disk_path, st.is_dark, this_pc))
             });
-            if let Some((item_action, disk_path, is_dark)) = target_info {
+            if let Some((item_action, disk_path, is_dark, this_pc)) = target_info {
                 sync_uxtheme_menu_mode(hwnd, is_dark);
                 // Elevation target (exe, lnk, cmd, bat, ps1, msi, msc) + its parameters.
                 let runas_target: Option<(PathBuf, String)> = match &item_action {
@@ -3577,6 +3593,15 @@ unsafe extern "system" fn start_wnd_proc(
                         if runas_target.is_some() {
                             let _ = AppendMenuW(menu, MF_STRING, 2, wide(l10n::tr("r3t.run_as_admin")).as_ptr());
                         }
+                        if this_pc {
+                            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, null());
+                            let _ = AppendMenuW(
+                                menu,
+                                MF_STRING,
+                                5,
+                                wide(l10n::tr("r3t.properties")).as_ptr(),
+                            );
+                        }
                         if app_path.is_some() {
                             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, null());
                             if pinned {
@@ -3608,14 +3633,11 @@ unsafe extern "system" fn start_wnd_proc(
                             );
                         }
                         let _ = SetForegroundWindow(hwnd);
-                        let picked = TrackPopupMenu(
+                        let picked = super::shell_loop::track_menu(
                             menu,
                             TPM_RETURNCMD | TPM_RIGHTBUTTON,
-                            pt.x,
-                            pt.y,
-                            0,
+                            pt,
                             hwnd,
-                            null(),
                         );
                         let _ = DestroyMenu(menu);
                         picked
@@ -3676,13 +3698,19 @@ unsafe extern "system" fn start_wnd_proc(
                     4 => {
                         if let Some(p) = &disk_path {
                             hide();
-                            let _ = super::security_cli::spawn_ntfs_security(p);
+                            super::launch::act(p.clone(), super::security_cli::spawn_ntfs_security);
                         }
+                    }
+                    5 if this_pc => {
+                        hide();
+                        super::control_route::open_system();
                     }
                     5 => {
                         if let Some(p) = &disk_path {
                             hide();
-                            let _ = super::security_cli::spawn_native_properties(p, None);
+                            super::launch::act(p.clone(), |p| {
+                                super::security_cli::spawn_native_properties(p, None)
+                            });
                         }
                     }
                     _ => {}
@@ -3691,17 +3719,11 @@ unsafe extern "system" fn start_wnd_proc(
             0
         }
         WM_KEYDOWN => {
-            if Keyboard::current(hwnd) != Keyboard::Ready { return 0; }
+            // USER32 sends keys only to the window that had the keyboard when they were typed.
+            // The rest of a queue must not work in a menu that has been closed since.
+            if !is_open() { return 0; }
             if w == VK_ESCAPE {
-                let target = START_STATE.with(|c| c.try_borrow().ok().and_then(|state| {
-                    state.as_ref().and_then(|s| s.return_target)
-                }));
-                let input = super::foreground::input_stamp();
-                let owns_input = super::foreground::current() == hwnd;
-                hide();
-                if owns_input && let (Some(target), Some(stamp)) = (target, input) {
-                    super::taskbar::return_from_start(hwnd, target, stamp);
-                }
+                dismiss();
                 return 0;
             }
             if w == VK_BACK || w == super::ffi::VK_DELETE {
@@ -3725,33 +3747,24 @@ unsafe extern "system" fn start_wnd_proc(
                 // SAFETY: leave an active composition to the normal input method.
                 return unsafe { DefWindowProcW(hwnd, msg, w, l) };
             }
-            if w == VK_UP || w == VK_DOWN {
+            if let Some(step) = selection::Step::of(w) {
                 START_STATE.with(|c| {
                     if let Ok(mut b) = c.try_borrow_mut()
                         && let Some(st) = b.as_mut()
                     {
                         let items = st.visible_left_items();
                         if !st.search.trim().is_empty() {
-                            st.keyboard_choice.navigate(&items, &mut st.scroll, w == VK_DOWN);
+                            st.keyboard_choice.navigate(&items, &mut st.scroll, step);
                             st.hover_idx = None;
                             return;
                         }
-                        let available = items.len();
-                        let rows: Vec<usize> = st.hit_rects.iter().enumerate()
-                            .filter_map(|(i, (_, action))| matches!(action, HitAction::LaunchLeft(_)).then_some(i)).collect();
-                        if !rows.is_empty() && available != 0 {
-                            let current = st.hover_idx.and_then(|i| rows.iter().position(|n| *n == i));
-                            let next = match current {
-                                None => 0,
-                                Some(i) if w == VK_DOWN && i + 1 < rows.len() => i + 1,
-                                Some(i) if w == VK_DOWN => {
-                                    st.scroll = (st.scroll + 1).min(available.saturating_sub(rows.len()));
-                                    i
-                                }
-                                Some(0) => { st.scroll = st.scroll.saturating_sub(1); 0 }
-                                Some(i) => i - 1,
-                            };
-                            st.hover_idx = rows.get(next).copied();
+                        let rows = st.left_rows();
+                        let current = selection::on_row(&rows, st.hover_idx, st.scroll);
+                        if !rows.is_empty()
+                            && let Some(next) =
+                                step.take(current, &mut st.scroll, items.len(), rows.len())
+                        {
+                            st.hover_idx = rows.get(next - st.scroll).copied();
                         }
                     }
                 });
@@ -3776,7 +3789,10 @@ unsafe extern "system" fn start_wnd_proc(
                         .hover_idx
                         .and_then(|hi| s.hit_rects.get(hi))
                         .and_then(|(_, act)| match *act {
-                            HitAction::LaunchLeft(idx) => items.get(idx).cloned(),
+                            HitAction::LaunchLeft(_) => {
+                                selection::on_row(&s.left_rows(), s.hover_idx, s.scroll)
+                                    .and_then(|idx| items.get(idx).cloned())
+                            }
                             HitAction::LaunchRight(idx) => s.places.get(idx).cloned(),
                             _ => None,
                         })
@@ -3794,7 +3810,11 @@ unsafe extern "system" fn start_wnd_proc(
             unsafe { DefWindowProcW(hwnd, msg, w, l) }
         }
         WM_CHAR => {
-            if Keyboard::current(hwnd) != Keyboard::Ready { return 0; }
+            if !is_open() { return 0; }
+            if w == start_ime::PASTE {
+                start_ime::paste(hwnd);
+                return 0;
+            }
             let changed=START_STATE.with(|cell|{
                 let Ok(mut state)=cell.try_borrow_mut() else {return false;};
                 let Some(st)=state.as_mut() else {return false;};
@@ -3928,10 +3948,10 @@ pub fn render_start_menu_preview_png(cfg: &StartMenuPreviewConfig) -> Vec<u8> {
         power_popup_open: cfg.overlay_power_flyout,
         opened_at: Instant::now(),
         focus_acquired: true,
-        shortcut_open: false,
+        focus_since: Instant::now(),
+        retakes: 0,
         opened_under_fg: null_mut(),
         return_target: None,
-        opening_input: None,
         prev_idle: 0,
         prev_kern: 0,
         prev_user: 0,
@@ -4025,6 +4045,37 @@ mod tests {
         for lang in [ShellLang::ZhHans, ShellLang::ZhHant, ShellLang::Ja, ShellLang::Ko, ShellLang::En] {
             let hint = search_activation_hint(lang);
             assert!(hint.contains("Win+S") && !hint.contains('|'));
+        }
+    }
+
+    #[test]
+    fn only_this_pc_has_the_computers_properties() {
+        let caps = StartMenuCapabilities::full();
+        for (lang, name) in [
+            (ShellLang::ZhHans, "此电脑"),
+            (ShellLang::ZhHant, "本機"),
+            (ShellLang::Ja, "PC"),
+            (ShellLang::Ko, "내 PC"),
+            (ShellLang::En, "This PC"),
+        ] {
+            let places = right_column_places_with_caps(lang, caps);
+            let computers: Vec<&str> = places
+                .iter()
+                .filter(|place| place.is_this_pc(lang))
+                .map(|place| place.title.as_str())
+                .collect();
+            assert_eq!(computers, [name]);
+
+            // File Explorer has the same target.
+            let programs = default_pinned_items_with_caps(lang, caps);
+            let explorer = |item: &&MenuItem| item.action == ItemTarget::ArkeHome;
+            assert_eq!(programs.iter().filter(explorer).count(), 1);
+            assert!(!programs.iter().any(|item| item.is_this_pc(lang)));
+
+            // Found by the search, it is still This PC.
+            let items = programs.iter().chain(&places);
+            let hits = super::super::app_catalog::search(items, &name.to_lowercase());
+            assert!(hits.iter().any(|item| item.is_this_pc(lang)), "{name}");
         }
     }
 

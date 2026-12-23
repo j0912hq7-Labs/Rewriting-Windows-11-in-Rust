@@ -139,6 +139,8 @@ fn successor(layouts: &[usize], current: usize) -> Option<usize> {
 pub(super) struct BeforeSwitch {
     target: Target,
     hkl: usize,
+    /// When the user asked, in milliseconds since the start of Windows.
+    at: u64,
 }
 
 pub(super) fn before_switch() -> Option<BeforeSwitch> {
@@ -149,9 +151,14 @@ pub(super) fn before_switch() -> Option<BeforeSwitch> {
     Some(BeforeSwitch {
         target,
         hkl: read(target)?,
+        // SAFETY: this reads the monotonic tick count without pointers.
+        at: unsafe { ffi::GetTickCount64() },
     })
 }
 
+/// A switch reaches only the field it was asked for, and only from the layout it had then.
+/// WinRust checks the same before its retry since commit f51ec1a (`lang_retry` in
+/// plugins/topbar/src/lang.rs, #1356, issue #1337).
 fn unchanged(before: BeforeSwitch, recipient: Target, hkl: usize) -> bool {
     before.target == recipient && before.hkl == hkl
 }
@@ -258,6 +265,7 @@ mod tests {
         let before = BeforeSwitch {
             target: editor,
             hkl: 0x04110411,
+            at: 0,
         };
         assert!(unchanged(before, editor, 0x04110411));
         assert!(!unchanged(before, editor, 0x04120412));

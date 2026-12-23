@@ -93,16 +93,142 @@ Arke contains no RAR decoder. RAR, `.tar.xz`, `.tar.bz2` and `.tar.zst` are read
 libarchive that ships with Windows (`System32\archiveint.dll`, or `System32\tar.exe` on older
 versions), loaded or run at run time as part of the operating system.
 
-## Files app (MIT), design reference only
+## Files app (MIT): design reference and translations
 
 The folder handler registration (`Folder\shell\open` / `explore` with an empty `DelegateExecute`, the
 Win+E class) and the stand-in shell window that receives "Show in folder" selections follow the design
 of the Files app's launcher (`Files.App.Launcher`, https://github.com/files-community/Files). Arke
 contains no code from it; the implementation is written from the documented shell interfaces.
 
-Copyright (c) Files Community. Licensed under the MIT License.
+Some interface texts of a language Arke was added in with `cargo xtask i18n add --files` are the
+translations in the Files app's `Strings/<language>/Resources.resw`, taken where Arke's English text
+is word for word the same as theirs; `tools/xtask/i18n/from_files.tsv` lists them (language and
+key), and `cargo xtask i18n report` counts them. The `.resw` files are read from a copy on the
+developer's disk; nothing is downloaded and none of them ships with Arke.
+
+Licensed under the MIT License:
+
+```text
+MIT License
+
+Copyright (c) 2018 - present Files Community
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Zed `project_panel` / `worktree` (GPL-3.0)
 
 No code was copied. They were only read to understand list virtualization and file watching;
 Arke's implementation is independent.
+
+## RustyFiles (`gelenmedya/rustyfiles`, MIT)
+
+- License: MIT License (full text shipped in [LICENSE-rustyfiles-MIT.txt](LICENSE-rustyfiles-MIT.txt))
+- Copyright (c) 2026 Özer Güzel (gelenmedya)
+- Source: <https://github.com/gelenmedya/rustyfiles> (`19876a06c280c29e000c21ed98c9353189650198`)
+
+`crates/app/src/s2c_shell/open_rules.rs` inherits and adapts extension normalization, executable
+protection, file argument quoting, and per-extension user open-rule persistence from
+`crates/rf-core/src/openrules.rs` and `crates/rf-win/src/openrules.rs`.
+`crates/app/src/s2c_shell/net_flyout.rs` adapts `LocationDenied` handling and SSID sorting/dedup
+from `crates/rf-win/src/sysstatus/wifi.rs`.
+
+## WinRust (`The-Rustceeans/WinRust`, MIT / Apache-2.0)
+
+- License: MIT License / Apache License 2.0 (full MIT text shipped in [LICENSE-WinRust-MIT.txt](LICENSE-WinRust-MIT.txt))
+- Copyright (c) 2026 Lemxy (The-Rustceeans)
+- Source: <https://github.com/The-Rustceeans/WinRust> (`61eb1835c28d76951546585e2f5bf204d8d8721e`)
+
+`crates/app/src/s2c_shell/open_with_dialog.rs` adapts Start Menu `.lnk` target filtering
+(`is_start_app_target`) from `plugins/rust-explorer/src/appchooser.rs`.
+`crates/app/src/s2c_shell/flyouts/audio.rs` adapts the list of output devices and the change of the
+default one from `common/src/audio.rs` (`954697b6375d95cacb0b51a196f6c875b2d63424`).
+`crates/app/src/s2c_shell/net_flyout.rs` adapts active-connection injection via
+`WlanQueryInterface(wlan_intf_opcode_current_connection)` and `ERROR_ACCESS_DENIED` handling
+from `plugins/topbar/src/fly/radio.rs` and `plugins/topbar/src/status.rs`.
+`crates/app/src/s2c_shell/keyboard/winrust_input.rs` adapts the input indicator of
+`plugins/topbar/src/lang.rs` (version 0.8.3, `544e8c9194aee47f280dd52441d1fbc4d0aa9f1e`). Its limit
+for queries without an answer follows `d10472ba8e64db0286272610378a28181eb77ce5`.
+`crates/app/src/s2c_shell/keyboard/picker/methods.rs` adapts the input methods that share a keyboard
+layout from `plugins/topbar/src/lang/profile.rs` and `choices` in `plugins/topbar/src/lang.rs`
+(`dc72e3a2fbf6b2e2dfae642b37e2c54d0cddded5`).
+`crates/app/src/s2c_shell/start_keys/hook.rs` takes the masking key, the separate thread that sends
+keys and the renewal of the keyboard hook from `plugins/topbar/src/run.rs`, `activate.rs` and
+`main.rs` (`954697b6375d95cacb0b51a196f6c875b2d63424`).
+`crates/app/src/s2c_shell/taskbar/switcher.rs` takes the order of the windows, the rows of cards and
+the place of a picture in its card from `plugins/topbar/src/alt_order.rs`, `thumbs.rs` and
+`switcher.rs` (`954697b6375d95cacb0b51a196f6c875b2d63424`).
+
+## Lucide icons (ISC, some of them MIT)
+
+- License: ISC License; the icons that come from Feather: MIT License (both texts below)
+- Copyright (c) 2013-present Cole Bemis, Copyright (c) 2026 Lucide Icons and Contributors
+- Source: <https://github.com/lucide-icons/lucide>
+
+`crates/app/src/s2c_shell/start_menu/argus_sdf.rs` draws the shapes of these icons in the Start
+menu, as Argus uses them: `user.svg`, `users.svg`, `monitor.svg`, `network.svg`, `settings.svg`,
+`sliders-horizontal.svg`, `puzzle.svg`, `database.svg`, `bluetooth.svg`, `microchip.svg`,
+`blocks.svg`, `terminal.svg`, `square-terminal.svg`, `power.svg`, `lock.svg`, `log-out.svg`,
+`moon.svg`, `rotate-cw.svg`, `search.svg`, `menu.svg`, `arrow-left.svg`, `chevron-right.svg`,
+`chevron-up.svg`, `app-window.svg`.
+
+```text
+Copyright (c) 2013-present Cole Bemis
+Copyright (c) 2026 Lucide Icons and Contributors
+
+ISC License
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

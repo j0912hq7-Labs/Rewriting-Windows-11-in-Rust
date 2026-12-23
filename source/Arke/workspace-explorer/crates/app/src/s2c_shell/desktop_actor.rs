@@ -5,8 +5,7 @@ mod policy;
 use super::{desktop, ffi, foreground, installation, managed_shortcut::local_file,
     startup_gate, window_cycle::Window};
 use policy::{Facts, Principal};
-use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 use windows::Win32::Foundation::{ERROR_NO_TOKEN,HANDLE};
 use windows::Win32::Security::{
@@ -19,13 +18,12 @@ use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThread, OpenProcess, OpenProcessToken, OpenThreadToken,
     PROCESS_QUERY_LIMITED_INFORMATION,
 };
-use windows::Win32::UI::Shell::GetUserProfileDirectoryW;
+use windows::Win32::UI::Shell::{GetProfilesDirectoryW, GetUserProfileDirectoryW};
 use windows::core::{Owned,PWSTR};
 
 struct Owner {
     principal: Principal,
     desktop: Window,
-    profile: PathBuf,
 }
 
 static OWNER: OnceLock<Owner> = OnceLock::new();
@@ -143,18 +141,29 @@ fn discover() -> Option<Owner> {
     {
         return None;
     }
-    let mut path = [0u16; 1024];
-    let mut len = path.len() as u32;
     // SAFETY: query the system profile of this exact token, never USERPROFILE or HKCU.
-    unsafe { GetUserProfileDirectoryW(*token, Some(PWSTR(path.as_mut_ptr())), &raw mut len) }.ok()?;
-    if len <= 1 || len as usize > path.len() {
+    let profile = folder(|path, len| unsafe { GetUserProfileDirectoryW(*token, path, len) })?;
+    if !policy::profile_root(&profile, &profiles()?) {
         return None;
     }
+    Some(Owner { principal, desktop })
+}
+
+/// A folder Windows writes into a buffer of the given length in characters.
+fn folder(
+    ask: impl FnOnce(Option<PWSTR>, *mut u32) -> windows::core::Result<()>,
+) -> Option<PathBuf> {
+    let mut path = [0u16; 1024];
+    let mut len = path.len() as u32;
+    ask(Some(PWSTR(path.as_mut_ptr())), &raw mut len).ok()?;
     let end = path.iter().position(|&c|c==0)?;
-    if end == 0 || end > len as usize { return None; }
-    let profile = PathBuf::from(String::from_utf16(&path[..end]).ok()?);
-    if !policy::profile_root(&profile) { return None; }
-    Some(Owner {principal, desktop, profile})
+    (end > 0).then(|| String::from_utf16(&path[..end]).ok().map(PathBuf::from))?
+}
+
+/// Where Windows keeps the profiles: `C:\Users`, or where an answer file put them.
+fn profiles() -> Option<PathBuf> {
+    // SAFETY: the buffer and its length belong together.
+    folder(|path, len| unsafe { GetProfilesDirectoryW(path, len) })
 }
 
 pub(super) fn initialize() {
@@ -211,20 +220,8 @@ pub(super) fn destination(hwnd: ffi::HWND) -> bool {
     }
 }
 
-/// Only an item in the OS-bound private desktop, held by the caller with
-/// READ_CONTROL, no reparse traversal, no delete sharing and no replacement.
-pub(super) fn private_item(parent: &Path, directory: &File, file: &File) -> bool {
-    let Some(owner) = verified() else { return false };
-    policy::private_desktop(&owner.profile, parent)
-        && [directory, file].into_iter().all(|f| local_file::owner(f)
-            .is_ok_and(|sid| owner.principal.owns(&sid)))
-}
-
-pub(super) fn local_folder() -> Option<PathBuf> {
-    Some(verified()?.profile.join(r"AppData\Local"))
-}
-
-pub(super) fn profile_owner(file: &File) -> bool {
-    verified().is_some_and(|owner|local_file::owner(file)
-        .is_ok_and(|sid| owner.principal.owns(&sid)))
+/// The account of the administrator this desktop belongs to, and the one Windows gives the files
+/// this process makes to.
+pub(super) fn accounts() -> Option<(&'static str, &'static str)> {
+    Some(verified()?.principal.accounts())
 }

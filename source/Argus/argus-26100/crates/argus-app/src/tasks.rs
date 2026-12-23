@@ -238,6 +238,19 @@ mod native {
         }
     }
 
+    /// The verb that opens a task, with administrator rights or without. A
+    /// process that has them passes them on whatever it opens. Asking for them
+    /// again works for programs, scripts and consoles alone: a folder, a
+    /// document, a web address or a settings page has no "runas" verb and
+    /// would fail as if nothing could open it (1155).
+    pub(super) fn verb(elevated: bool, host_elevated: bool) -> PCWSTR {
+        if elevated && !host_elevated {
+            w!("runas")
+        } else {
+            w!("open")
+        }
+    }
+
     pub(super) fn activate(owner: usize, command: &str, elevated: bool) -> Result<(), TaskError> {
         if !valid(command) {
             return Err(TaskError::code("validate", 87));
@@ -283,7 +296,7 @@ mod native {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI,
             hwnd: HWND(owner as *mut _),
-            lpVerb: if elevated { w!("runas") } else { w!("open") },
+            lpVerb: verb(elevated, argus_core::privilege::is_elevated()),
             lpFile: PCWSTR(file.as_ptr()),
             lpParameters: PCWSTR(arguments.as_ptr()),
             lpDirectory: directory
@@ -803,7 +816,7 @@ mod native {
 
     /// A task-launch helper exits before native window, single-instance or settings setup.
     pub fn run_mode() -> Option<i32> {
-        let args: Vec<_> = std::env::args().collect();
+        let args = argus_core::arguments();
         if let Some(code) = uac_pipe::run_elevated_helper_mode(&args) {
             return Some(code);
         }
@@ -850,7 +863,7 @@ mod tests {
     use super::native::{
         HELPER_ARG, HELPER_ELEVATED, HELPER_ENVIRONMENT, Shell, ShellLaunch,
         adopt_account_environment, environment_block, environment_entries, helper_result,
-        run_worker, shell_outcome, shell_process, spawn_under,
+        run_worker, shell_outcome, shell_process, spawn_under, verb,
     };
     use super::*;
     #[cfg(windows)]
@@ -889,6 +902,18 @@ mod tests {
         ] {
             assert!(split_command(bad, |_| None).is_err());
         }
+    }
+
+    /// Folders, documents and links have no "runas" verb: an administrator's
+    /// Argus must open them like everything else.
+    #[cfg(windows)]
+    #[test]
+    fn only_a_process_without_administrator_rights_asks_for_them() {
+        let chosen = |elevated, host| unsafe { verb(elevated, host).to_string() }.unwrap();
+        assert_eq!(chosen(true, true), "open");
+        assert_eq!(chosen(true, false), "runas");
+        assert_eq!(chosen(false, true), "open");
+        assert_eq!(chosen(false, false), "open");
     }
 
     #[cfg(windows)]

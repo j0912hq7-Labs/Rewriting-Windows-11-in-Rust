@@ -24,6 +24,48 @@ pub(super) trait Desktop {
     fn check_restored(&self, _ordered: Vec<Window>, _unchanged: Vec<Window>) {}
 }
 
+/// All windows but the one in front, which stays where it is.
+pub(super) struct Others<'a, D> {
+    pub desktop: &'a D,
+    pub front: Window,
+    /// The window that a dialog in front belongs to, or the one in front itself. A dialog goes
+    /// with its window.
+    pub owner: Window,
+}
+
+impl<D: Desktop> Desktop for Others<'_, D> {
+    fn windows(&self) -> Vec<Window> {
+        let mut all = self.desktop.windows();
+        all.retain(|window| ![self.front, self.owner].contains(window));
+        all
+    }
+
+    fn foreground(&self) -> Option<Window> {
+        None
+    }
+
+    fn is_minimized(&self, window: Window) -> Option<bool> {
+        self.desktop.is_minimized(window)
+    }
+
+    fn minimize(&self, window: Window) {
+        self.desktop.minimize(window);
+    }
+
+    fn restore(&self, window: Window) {
+        self.desktop.restore(window);
+    }
+
+    /// Whichever window came back, the user stays where they are.
+    fn focus(&self, _: Window) {
+        self.desktop.focus(self.owner);
+    }
+
+    fn begin(&self) {
+        self.desktop.begin();
+    }
+}
+
 struct Snapshot {
     // The full original order, including non-minimizable anchor windows.
     // Neither a pre-minimized task nor a disappearing window belongs here.
@@ -300,6 +342,38 @@ mod tests {
             );
         }
         assert!(desk.events.borrow().iter().all(|(_, w)| *w != win(2)));
+    }
+
+    #[test]
+    fn the_others_go_and_come_back_behind_the_window_in_front() {
+        let desk = Model::new(vec![
+            (win(1), false),
+            (win(2), false),
+            (win(3), true),
+            (win(4), false),
+        ]);
+        let others = Others {
+            desktop: &desk,
+            front: win(9),
+            owner: win(1),
+        };
+        assert_eq!(
+            desk.state.apply(&others, Request::Toggle),
+            Transition::Hidden(2)
+        );
+        assert_eq!(*desk.events.borrow(), [("min", win(2)), ("min", win(4))]);
+        desk.events.borrow_mut().clear();
+        assert_eq!(
+            desk.state.apply(&others, Request::Toggle),
+            Transition::Restored(2)
+        );
+        assert_eq!(
+            *desk.events.borrow(),
+            [("restore", win(4)), ("restore", win(2)), ("focus", win(1))]
+        );
+        assert_eq!(desk.is_minimized(win(3)), Some(true));
+        // The window in front is not one of those whose order is checked.
+        assert!(desk.checked.borrow().is_none());
     }
 
     #[test]

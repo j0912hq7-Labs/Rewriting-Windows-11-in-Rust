@@ -31,6 +31,16 @@ pub(super) enum Source {
     },
 }
 
+impl Source {
+    /// The single extension it was read from; `None` for the whole menu.
+    pub(super) const fn handler(&self) -> Option<&MenuHandler> {
+        match self {
+            Self::Whole { .. } => None,
+            Self::Handler { handler, .. } | Self::Drop { handler, .. } => Some(handler),
+        }
+    }
+}
+
 /// A menu that was read and not released yet.
 pub(super) struct Read {
     session: u64,
@@ -71,6 +81,15 @@ pub(super) fn take(session: u64) -> Option<Read> {
     let mut read = READ.lock();
     let at = read.iter().position(|r| r.session == session)?;
     read.remove(at)
+}
+
+/// The item menu `session` was read for, where it was read for one alone.
+pub(super) fn item(session: u64) -> Option<PathBuf> {
+    let read = READ.lock();
+    match &*read.iter().find(|r| r.session == session)?.paths {
+        [path] => Some(path.clone()),
+        _ => None,
+    }
 }
 
 impl Read {
@@ -168,6 +187,7 @@ mod tests {
 
     use super::super::{BEGUN_REPLY, HOST, HostReply, HostRequest, Reply};
     use super::*;
+    use crate::platform::sys::TestWindow;
 
     /// In the folder of the item asked about: when the next host is to end ([`host_child`]).
     const CRASH: &str = "crash.txt";
@@ -249,7 +269,9 @@ mod tests {
                     say(id, reply);
                     crash(&folder, "open");
                 }
-                HostRequest::Invoke { id, item, .. } => {
+                HostRequest::Invoke {
+                    id, item, owner, ..
+                } => {
                     crash(&folder, "asked");
                     say(BEGUN_REPLY, Reply::Begun);
                     let mut ran = std::fs::OpenOptions::new()
@@ -258,9 +280,15 @@ mod tests {
                         .open(folder.join(RAN))
                         .unwrap();
                     writeln!(ran, "{}", labels[item as usize - 1]).unwrap();
+                    if let Some(owner) = owner {
+                        // As a dialog of the command does.
+                        TestWindow::disable(owner);
+                        writeln!(ran, "window enabled: {}", TestWindow::is_enabled(owner)).unwrap();
+                    }
                     crash(&folder, "running");
                     say(id, Reply::Invoked);
                 }
+                HostRequest::DriveVerb { id, .. } => say(id, Reply::DriveVerbRan),
                 _ => {}
             }
         }
@@ -323,6 +351,59 @@ mod tests {
         std::fs::write(dir.path().join(CRASH), "reading").unwrap();
         super::super::invoke(menu.session, 1, (0, 0), None).unwrap();
         assert!(super::super::query(&paths, false, false).is_err());
+    }
+
+    /// The host ends while a dialog of the command is open over Arke's window (S2C: that may be
+    /// the desktop). The dialog had disabled it, and it works again.
+    #[test]
+    fn a_window_is_given_back_when_the_host_ends_with_a_dialog_open() {
+        // It answers messages, as Arke's windows do while a command runs.
+        let window = TestWindow::open();
+        let owner = window.window();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(CRASH), "running").unwrap();
+        let menu = super::super::query(&[dir.path().join("repo")], false, false).unwrap();
+        assert!(super::super::invoke(menu.session, 2, (0, 0), Some(owner)).is_err());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(RAN)).unwrap(),
+            "Commit\nwindow enabled: false\n"
+        );
+        assert!(TestWindow::is_enabled(owner));
+    }
+
+    /// What the hosts learned of this PC's menus doesn't go with the host that learned it: here one
+    /// that ran a drive's verb, before there was a spare to take its place.
+    #[test]
+    fn what_was_learned_outlives_its_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let menu = super::super::query(&[dir.path().join("notes.txt")], false, false).unwrap();
+        super::super::release(menu.session);
+        assert_eq!(super::super::learned_now().recent.len(), 1, "learned");
+        let ran = super::super::run_drive_verb(dir.path(), "eject");
+        assert!(matches!(ran, Some(Ok(()))), "{ran:?}");
+        super::super::with_host(|_| Ok(())).unwrap();
+        assert_eq!(super::super::learned_now().recent.len(), 1, "still known");
+    }
+
+    /// A command that Arke runs itself needs the file the menu was read for, and only one (S2C).
+    #[test]
+    fn a_menu_of_one_item_says_which() {
+        let menu = |session| ShellMenu {
+            session,
+            ..ShellMenu::default()
+        };
+        let whole = || Source::Whole {
+            background: false,
+            extended: true,
+        };
+        let [one, other] = [r"C:\图片\一 二.jpg", r"C:\b.jpg"].map(PathBuf::from);
+        let (single, several) = (0xF0F0, 0xF0F1);
+        note(std::slice::from_ref(&one), whole(), &menu(single));
+        note(&[one.clone(), other], whole(), &menu(several));
+        assert_eq!(item(single), Some(one));
+        assert_eq!(item(several), None);
+        assert!(take(single).is_some() && take(several).is_some());
+        assert_eq!(item(single), None, "it was released");
     }
 
     /// The same item is found by what it says, wherever its id went; never another one.

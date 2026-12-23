@@ -201,6 +201,51 @@ fn the_menu_closes_when_the_window_goes_to_the_background_or_moves(cx: &mut Test
     assert!(popups(cx).is_empty());
 }
 
+/// #1707: a window that belongs to Arke's, as a context menu extension makes one, can take the
+/// activation for a moment while the menu fills in. The menu stays if Arke's window is in front
+/// again right after; if the other window stays, the menu goes.
+#[gpui::test]
+fn a_window_of_its_own_flashing_by_leaves_the_menu_open(cx: &mut TestAppContext) {
+    use crate::popup::InFront;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\m", vec![file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\m");
+    wait_until(cx, &view, "load", loaded(r"C:\m"));
+    let opened = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        open_menu_at(&view, cx, point(px(300.), px(200.)));
+        assert_eq!(popups(cx).len(), 1);
+    };
+    let later = |cx: &mut VisualTestContext| {
+        cx.executor().advance_clock(Duration::from_millis(500));
+        cx.run_until_parked();
+        view.update(cx, |v, _| v.context_menu.open.is_some())
+    };
+
+    for first in [InFront::Belongs, InFront::This] {
+        opened(cx);
+        crate::popup::set_test_in_front(first);
+        cx.deactivate_window();
+        crate::popup::set_test_in_front(InFront::This);
+        assert!(later(cx), "gone, though Arke is in front ({first:?})");
+        cx.simulate_keystrokes("escape");
+    }
+
+    opened(cx);
+    crate::popup::set_test_in_front(InFront::Belongs);
+    cx.deactivate_window();
+    assert!(!later(cx), "it stayed in front: a dialog, say");
+
+    // Nor is a menu opened meanwhile closed for what happened to the one before it.
+    opened(cx);
+    crate::popup::set_test_in_front(InFront::Belongs);
+    cx.deactivate_window();
+    cx.simulate_keystrokes("escape");
+    opened(cx);
+    assert!(later(cx), "the next menu was closed");
+}
+
 /// Near the bottom right corner of a small window the menu isn't squeezed into it: it opens at the
 /// pointer and reaches past the window, kept inside the monitor's work area.
 #[gpui::test]
@@ -321,6 +366,7 @@ fn the_tab_menu_opens_in_a_window_of_its_own(cx: &mut TestAppContext) {
 /// window draw after the list opened (it stayed open on screen).
 #[gpui::test]
 fn a_settings_dropdown_closes_on_a_press_beside_it(cx: &mut TestAppContext) {
+    standalone(cx);
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
@@ -426,6 +472,15 @@ fn a_settings_dropdown_opened_with_the_mouse_shows_no_keyboard_cursor(cx: &mut T
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    // S2C's own choice, the Home page, is the first row.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.start_location = crate::settings::StartLocation::Home,
+                cx,
+            );
+        });
+    });
     let _ = open_start_dropdown_scrolled(&ws, cx);
     let cursor = |cx: &mut VisualTestContext| {
         read_settings(&ws, cx, |p, _| p.dropdown_cursor_for_test())
@@ -510,6 +565,7 @@ fn the_font_list_has_a_scrollbar(cx: &mut TestAppContext) {
 /// is no room below, not over it. Opened with the mouse, it lights no row (the current folder is
 /// in bold); an arrow key lights the next one.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_path_bar_folder_menu_opens_under_the_bar_or_above_it(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\a", vec![dir("b"), dir("c"), dir("d")]);
@@ -656,6 +712,7 @@ fn a_dropdown_across_two_monitors_takes_the_monitor_of_its_aligned_edge(cx: &mut
 /// Pressing the › that opened the path bar's folder menu again closes it, as a menu's button does,
 /// rather than closing it on the press and opening it again on the release.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_path_bar_folder_menu_closes_when_its_chevron_is_pressed_again(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\a", vec![dir("b"), dir("c")]);
@@ -682,6 +739,7 @@ fn the_path_bar_folder_menu_closes_when_its_chevron_is_pressed_again(cx: &mut Te
 /// sidebar has it, nothing is read) and the network shares opened before. The drive the path is
 /// on is in bold and the keys start there; Enter opens the row, Home opens the Home page.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn the_path_bar_lists_the_drives_before_the_first_segment(cx: &mut TestAppContext) {
     use arke_core::format::format_size;
     let fs = FakeFs::new();
@@ -854,6 +912,7 @@ fn click_menu_delete(view: &Entity<Explorer>, cx: &mut VisualTestContext, modifi
 /// Shift+click on the menu's Delete button deletes permanently after asking, as in File Explorer:
 /// nothing is recycled. Tab and Space confirm and the file is purged.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn shift_click_on_the_menus_delete_button_asks_to_delete_permanently(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\m", vec![file("a.txt", 1)]);
@@ -953,6 +1012,7 @@ fn a_long_path_bar_folder_menu_has_a_scrollbar(cx: &mut TestAppContext) {
 
 /// A plain click on the menu's Delete button still recycles, without asking.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_plain_click_on_the_menus_delete_button_recycles(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\m", vec![file("a.txt", 1)]);
@@ -1001,8 +1061,8 @@ fn shift_click_on_the_selection_bars_delete_button_asks_to_delete_permanently(
     assert!(shell.ops().is_empty());
 }
 
-/// In a folder's menu, Cut's button takes no letter, so T is Open in Terminal's alone: it runs
-/// at once, and nothing is cut (#422).
+/// In a folder's menu, Cut (S2C: a row, not a button) takes no letter, so T is Open in Terminal's
+/// alone: it runs at once, and nothing is cut (#422).
 #[gpui::test]
 fn in_a_folders_menu_t_opens_the_terminal(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -1053,9 +1113,85 @@ fn drawn_in(
     popup_cx.debug_bounds(selector)
 }
 
+/// The five icon buttons of a folder have room for their labels in every language: at the menu's
+/// edges as much as the other rows have, and some between them. The menu is as wide as that takes,
+/// within its widest; a file's four share it evenly.
+#[ignore = "S2C's menus have no icon row (explorer/menu/classic.rs)"]
+#[gpui::test]
+fn icon_buttons_have_room_for_their_labels(cx: &mut TestAppContext) {
+    use crate::theme;
+    const BUTTONS: [(&str, &str); 5] = [
+        ("menu-action-NewFolderIn", "menu.new_folder"),
+        ("menu-action-Cut", "menu.cut"),
+        ("menu-action-Copy", "menu.copy"),
+        ("menu-action-Rename", "menu.rename"),
+        ("menu-action-Delete", "menu.delete"),
+    ];
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\m", vec![dir("docs"), file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\m");
+    wait_until(cx, &view, "load", loaded(r"C:\m"));
+    for locale in arke_lang::codes() {
+        rust_i18n::set_locale(locale);
+        right_click(&view, cx, Some(0));
+        let (popup, _) = level_popup(&view, cx, 0).expect("the menu has a window");
+        let mut popup_cx = VisualTestContext::from_window(popup, &cx.cx);
+        let panel = drawn_in(&mut popup_cx, "context-menu-0").expect("the menu drawn");
+        assert!(
+            panel.size.width <= theme::scaled_px(420.) + px(0.5),
+            "{locale}: {panel:?}"
+        );
+        for (ix, (selector, key)) in BUTTONS.into_iter().enumerate() {
+            let button = drawn_in(&mut popup_cx, selector).expect("the button drawn");
+            let label = t!(key).into_owned();
+            let run = gpui::TextRun {
+                len: label.len(),
+                font: theme::ui_font_at(gpui::FontWeight::NORMAL),
+                color: gpui::Hsla::default(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let text = popup_cx.update(|window, _| {
+                let text_system = window.text_system();
+                let line = text_system.shape_line(label.into(), theme::fs_12(), &[run], None);
+                line.width
+            });
+            // The label is centered: half of what it leaves is at each side.
+            let room = (button.size.width - text) / 2.;
+            let edge = match ix {
+                0 => Some(button.left() - panel.left() + room),
+                4 => Some(panel.right() - button.right() + room),
+                _ => None,
+            };
+            let least = if edge.is_some() { 12. } else { 4. };
+            assert!(
+                edge.unwrap_or(room) >= theme::scaled_px(least) - px(1.),
+                "{locale}: {key} has {room:?} beside it, {edge:?} to the edge"
+            );
+        }
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+    }
+
+    rust_i18n::set_locale("zh-TW");
+    right_click(&view, cx, Some(1));
+    let (popup, _) = level_popup(&view, cx, 0).expect("the menu has a window");
+    let mut popup_cx = VisualTestContext::from_window(popup, &cx.cx);
+    let widths: Vec<gpui::Pixels> = BUTTONS[1..]
+        .iter()
+        .map(|(selector, _)| drawn_in(&mut popup_cx, selector).expect("drawn").size.width)
+        .collect();
+    assert!(
+        widths.iter().all(|w| (*w - widths[0]).abs() < px(0.5)),
+        "{widths:?}"
+    );
+}
+
 /// In Chinese the icon buttons' text is the label alone, never "剪下(T)", which crowds them. The
 /// key shows beside the top of the icon once the underlines do, with a gap, without moving the
 /// button, and works whether it is shown or not (#422).
+#[ignore = "S2C's menus have no icon row (explorer/menu/classic.rs)"]
 #[gpui::test]
 fn icon_buttons_show_their_key_beside_the_icon_only_with_the_underlines(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -1208,12 +1344,8 @@ fn wheel_down(popup_cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
 
 /// A menu taller than the screen (here a short one, under a short window) is capped to it and
 /// kept on it; its rows scroll by the wheel a notch at a time and by the keys, every row can be
-/// reached, and the buttons at its bottom stay in view below them.
+/// reached. (S2C: Cut and Delete are among these rows, not buttons that stay in view.)
 #[gpui::test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one scenario: the wheel, then the keys, over the same menu"
-)]
 fn a_menu_taller_than_the_screen_fits_on_it_and_every_row_can_be_reached(cx: &mut TestAppContext) {
     let work = ScreenRect::new(0, 0, 1600, 300);
     crate::popup::set_test_monitors(one_monitor(work));
@@ -1240,21 +1372,7 @@ fn a_menu_taller_than_the_screen_fits_on_it_and_every_row_can_be_reached(cx: &mu
         })
         .expect("drawn");
     assert!(panel.bottom() <= viewport.height, "{panel:?} {viewport:?}");
-    let buttons = |popup_cx: &mut VisualTestContext| {
-        popup_cx.debug_bounds("menu-action-Cut").expect("Cut drawn")
-    };
-    // Placed over the pointer with more of it above (the pointer is 200 px down a 300 px
-    // screen): it counts as opened up, so its buttons are at the bottom (#671), and Up from the
-    // first row comes round to the last row below.
-    assert!(
-        !icon_row_on_top(&view, cx),
-        "opened up over the pointer: {placed:?}"
-    );
-    let cut = buttons(&mut popup_cx);
-    assert!(
-        cut.top() >= rows.bottom() && cut.bottom() <= panel.bottom(),
-        "the buttons are below the rows, in the panel: {cut:?} {rows:?} {panel:?}"
-    );
+    assert!(rows.bottom() <= panel.bottom(), "{rows:?} {panel:?}");
 
     // The wheel: a notch moves by more than a few pixels, and notches reach the end.
     wheel_down(&mut popup_cx, rows.center());
@@ -1272,7 +1390,6 @@ fn a_menu_taller_than_the_screen_fits_on_it_and_every_row_can_be_reached(cx: &mu
         v.context_menu.open.as_ref().unwrap().rows_for_test(0)
     });
     assert_row_in_view(rows, row_drawn(&view, cx, 0, footer - 1), "the last row");
-    assert_eq!(buttons(&mut popup_cx), cut, "the buttons didn't move");
 
     // Home goes back to the first row, at the top.
     let first = *selectable.first().unwrap();
@@ -1314,7 +1431,7 @@ fn a_menu_taller_than_the_screen_fits_on_it_and_every_row_can_be_reached(cx: &mu
     let (_, _, rows) = rows_scroll(&view, cx, 0);
     assert_row_in_view(rows, row_drawn(&view, cx, 0, last), "the last row, by Up");
 
-    // Opened from the keyboard (Shift+F10) too: on the screen, the buttons whole in the panel.
+    // Opened from the keyboard (Shift+F10) too: on the screen, the rows in the panel.
     cx.simulate_keystrokes("escape");
     assert!(view.update(cx, |v, _| v.context_menu.open.is_none()));
     cx.simulate_keystrokes("shift-f10");
@@ -1325,13 +1442,17 @@ fn a_menu_taller_than_the_screen_fits_on_it_and_every_row_can_be_reached(cx: &mu
         "on the screen: {placed:?}"
     );
     let mut popup_cx = VisualTestContext::from_window(popup, &cx.cx);
+    let viewport = popup_cx.update(|window, _| window.viewport_size());
     let panel = view
         .update(cx, |v, _| {
             v.context_menu.open.as_ref().unwrap().panel_for_test(0).0
         })
         .expect("drawn");
-    let cut = buttons(&mut popup_cx);
-    assert!(cut.bottom() <= panel.bottom(), "{cut:?} {panel:?}");
+    let (_, _, rows) = rows_scroll(&view, cx, 0);
+    assert!(
+        rows.bottom() <= panel.bottom() && panel.bottom() <= viewport.height,
+        "{rows:?} {panel:?} {viewport:?}"
+    );
 }
 
 /// Right-clicks the first file and opens "Show more options", once it has loaded: level 1.
@@ -1475,6 +1596,7 @@ fn a_menu_that_fits_is_not_capped_and_does_not_scroll(cx: &mut TestAppContext) {
 
 /// A submenu opened by resting on its row closes when the pointer rests on the icon buttons
 /// below the rows, as it does on any other row without a submenu (#549).
+#[ignore = "S2C's menus have no icon row (explorer/menu/classic.rs)"]
 #[gpui::test]
 fn a_submenu_closes_when_the_pointer_rests_on_the_icon_row(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -1889,6 +2011,7 @@ fn told_rows(cx: &mut VisualTestContext) -> Vec<String> {
 /// The icon row (#671) is on the pointer's side of the menu, as in File Explorer: at the top
 /// when the menu opens down from the pointer, at the bottom when it has to open upward. The other
 /// rows keep their order, and a screen reader is told the buttons where they are drawn.
+#[ignore = "S2C's menus have no icon row (explorer/menu/classic.rs)"]
 #[gpui::test]
 fn the_icon_row_is_at_the_top_when_the_menu_opens_down_and_at_the_bottom_when_up(
     cx: &mut TestAppContext,
@@ -1949,6 +2072,7 @@ fn the_icon_row_is_at_the_top_when_the_menu_opens_down_and_at_the_bottom_when_up
 /// Where the icon row goes is decided once, as the menu opens (#671): a menu that opened down
 /// and then grows past the bottom of the screen is placed again, above the pointer, but keeps its
 /// icon row at the top instead of moving it to the other end.
+#[ignore = "S2C's menus have no icon row (explorer/menu/classic.rs)"]
 #[gpui::test]
 fn the_icon_row_stays_put_when_the_menu_grows_and_is_placed_again(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -2014,6 +2138,7 @@ fn the_icon_row_stays_put_when_the_menu_grows_and_is_placed_again(cx: &mut TestA
 /// and Right move along it and stop at its ends, Up from it comes round to the last row and Down
 /// goes to the first, Down from the last row comes round to the first, past it, and Enter presses
 /// the button a screen reader is told is focused. Down from nothing still goes to the first row.
+#[ignore = "S2C's menus have no icon row (explorer/menu/classic.rs)"]
 #[gpui::test]
 fn the_arrow_keys_reach_the_icon_row_above_the_first_row(cx: &mut TestAppContext) {
     crate::popup::set_test_monitors(one_monitor(ScreenRect::new(0, 0, 4000, 4000)));
@@ -2061,6 +2186,7 @@ fn the_arrow_keys_reach_the_icon_row_above_the_first_row(cx: &mut TestAppContext
 /// Opened up, near the bottom of the screen, the icon row is at the bottom and the arrows reach
 /// it as before (#795): Down from the last row enters it, Up from the first row comes round to
 /// the last row, Up from the icon row goes back there and Down to the first row.
+#[ignore = "S2C's menus have no icon row (explorer/menu/classic.rs)"]
 #[gpui::test]
 fn the_arrow_keys_reach_the_icon_row_below_the_last_row_when_the_menu_opens_up(
     cx: &mut TestAppContext,

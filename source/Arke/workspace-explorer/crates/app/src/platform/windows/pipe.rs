@@ -1,32 +1,32 @@
 //! The resident Arke's named pipe (`instance.rs` has the protocol): the first Arke holds its first
 //! instance and serves it on a thread; later launches connect, send one message and read the reply.
 
-use std::ffi::{OsString, c_void};
+use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use arke_indexd::pipe::wait_for_client;
+use arke_indexd::sec::{
+    OwnedHandle, SecurityDescriptor, current_user_sid, is_plain_sid, token_user_sid,
+};
 use windows::Win32::Foundation::{
-    ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE,
-    GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+    ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE,
+    INVALID_HANDLE_VALUE,
 };
-use windows::Win32::Security::{
-    GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TokenUser,
-};
+use windows::Win32::Security::{RevertToSelf, SECURITY_ATTRIBUTES, TOKEN_QUERY};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE,
     FlushFileBuffers, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile,
 };
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId,
+    CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId, ImpersonateNamedPipeClient,
     PIPE_READMODE_MESSAGE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES,
     PIPE_WAIT, SetNamedPipeHandleState, WaitNamedPipeW,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentProcessId, OpenProcessToken,
-};
+use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThread, OpenThreadToken};
 use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 use windows::core::{Owned, PCWSTR};
 
@@ -37,133 +37,16 @@ use crate::instance::{
 
 /// Max message size: paths up to 32767 UTF-16 units plus the other fields.
 const MAX_MESSAGE_BYTES: usize = 128 * 1024;
-const SDDL_REVISION_1: u32 = 1;
 
-#[repr(C)]
-struct RawTokenUser {
-    sid: *mut c_void,
-    attributes: u32,
-}
-
-#[link(name = "advapi32")]
-unsafe extern "system" {
-    fn ConvertSidToStringSidW(sid: *mut c_void, string_sid: *mut *mut u16) -> i32;
-    fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
-        string_sd: *const u16,
-        string_sd_revision: u32,
-        security_descriptor: *mut *mut c_void,
-        security_descriptor_size: *mut u32,
-    ) -> i32;
-    fn GetUserNameW(buffer: *mut u16, pcb_buffer: *mut u32) -> i32;
-}
-
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn LocalFree(hmem: *mut c_void) -> *mut c_void;
-}
-
-struct LocalMemGuard(*mut c_void);
-
-impl Drop for LocalMemGuard {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            // SAFETY: self.0 was allocated by LocalAlloc via Convert* Win32 APIs and is freed once.
-            let _ = unsafe { LocalFree(self.0) };
-        }
-    }
-}
-
-fn query_current_user_sid_string() -> Option<String> {
-    let mut token = HANDLE::default();
-    // SAFETY: GetCurrentProcess returns a pseudo-handle requiring no CloseHandle.
-    let current = unsafe { GetCurrentProcess() };
-    // SAFETY: current is valid and token is a writable out pointer.
-    unsafe { OpenProcessToken(current, TOKEN_QUERY, &raw mut token) }.ok()?;
-    // SAFETY: OpenProcessToken returned a newly opened handle owned solely here.
-    let token = unsafe { Owned::new(token) };
-
-    let mut needed = 0u32;
-    // SAFETY: probing required buffer size with null buffer and zero length.
-    let _ = unsafe { GetTokenInformation(*token, TokenUser, None, 0, &raw mut needed) };
-    if needed == 0 {
-        return None;
-    }
-    let mut aligned = vec![0u64; (needed as usize).div_ceil(size_of::<u64>())];
-    // SAFETY: aligned buffer has at least `needed` bytes and 8-byte alignment for TOKEN_USER.
-    unsafe {
-        GetTokenInformation(
-            *token,
-            TokenUser,
-            Some(aligned.as_mut_ptr().cast()),
-            needed,
-            &raw mut needed,
-        )
-    }
-    .ok()?;
-    // SAFETY: GetTokenInformation populated a valid TOKEN_USER header at the start of `aligned`.
-    let sid_ptr = unsafe { (*aligned.as_ptr().cast::<RawTokenUser>()).sid };
-    if sid_ptr.is_null() {
-        return None;
-    }
-    let mut wide_sid: *mut u16 = std::ptr::null_mut();
-    // SAFETY: sid_ptr points into `aligned` (alive across this call); wide_sid is an out pointer.
-    let ok = unsafe { ConvertSidToStringSidW(sid_ptr, &raw mut wide_sid) };
-    if ok == 0 || wide_sid.is_null() {
-        return None;
-    }
-    let _guard = LocalMemGuard(wide_sid.cast());
-    let mut len = 0usize;
-    loop {
-        // SAFETY: ConvertSidToStringSidW returned a NUL-terminated UTF-16 buffer of at least `len + 1` code units.
-        let ch_ptr = unsafe { wide_sid.add(len) };
-        // SAFETY: `ch_ptr` points to a valid UTF-16 element inside the `ConvertSidToStringSidW` buffer.
-        if unsafe { *ch_ptr } == 0 {
-            break;
-        }
-        len += 1;
-    }
-    // SAFETY: wide_sid is valid for `len` UTF-16 code units before `_guard` frees it.
-    let slice = unsafe { std::slice::from_raw_parts(wide_sid, len) };
-    let sid = String::from_utf16_lossy(slice);
-    is_valid_sid_text(&sid).then_some(sid)
-}
-
-fn is_valid_sid_text(sid: &str) -> bool {
-    sid.starts_with("S-1-")
-        && sid
-            .bytes()
-            .all(|b| b == b'S' || b == b'-' || b.is_ascii_digit())
-}
-
-fn current_user_sid() -> Option<&'static str> {
-    static CACHED_SID: OnceLock<Option<String>> = OnceLock::new();
-    CACHED_SID.get_or_init(query_current_user_sid_string).as_deref()
-}
-
-fn fallback_username_lower() -> String {
-    let mut buf = [0u16; 257];
-    let mut len = buf.len() as u32;
-    // SAFETY: buf has `len` writable UTF-16 elements; `len` receives count including NUL.
-    let ok = unsafe { GetUserNameW(buf.as_mut_ptr(), &raw mut len) };
-    if ok != 0 && len > 1 {
-        let count = (len as usize - 1).min(buf.len());
-        let name = String::from_utf16_lossy(&buf[..count]).trim().to_lowercase();
-        if !name.is_empty() {
-            return name;
-        }
-    }
-    std::env::var("USERNAME").unwrap_or_default().to_lowercase()
-}
-
-fn current_user_pipe_key() -> String {
-    current_user_sid().map_or_else(fallback_username_lower, str::to_owned)
-}
-
-fn build_pipe_sddl(user_sid: Option<&str>) -> String {
-    match user_sid.filter(|s| is_valid_sid_text(s)) {
-        Some(sid) => format!("D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{sid})S:(ML;;NW;;;ME)"),
-        None => "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;AU)S:(ML;;NW;;;ME)".to_owned(),
-    }
+/// Whose pipe it is, in its name: the SID this process runs as. Not `%USERNAME%`: the environment
+/// Winlogon starts the desktop shell with (S2C) may lack it or spell it differently, and the shell
+/// and its file-manager worker would then miss each other. The name is only what is left when the
+/// token can't be read, in which case nothing is served either ([`listen_at`]).
+fn pipe_owner() -> &'static str {
+    static OWNER: OnceLock<String> = OnceLock::new();
+    OWNER.get_or_init(|| {
+        current_user_sid().unwrap_or_else(|| std::env::var("USERNAME").unwrap_or_default())
+    })
 }
 
 fn pipe_name() -> Vec<u16> {
@@ -173,7 +56,7 @@ fn pipe_name() -> Vec<u16> {
     // Ignored: on failure session stays 0, which only affects the name.
     // SAFETY: valid out pointer.
     let _ = unsafe { ProcessIdToSessionId(pid, &raw mut session) };
-    let user = current_user_pipe_key();
+    let user = pipe_owner();
     let profile = if cfg!(debug_assertions) { "-dbg" } else { "" };
     // A portable copy is an Arke of its own (#345): it neither takes nor hands over the folders
     // another copy is asked to open.
@@ -207,36 +90,44 @@ impl Pipe {
 pub(crate) struct Listener {
     first: Pipe,
     name: Vec<u16>,
+    /// The user SID text (the only account besides SYSTEM the pipe's ACL names, and the only one
+    /// a client may run as).
+    sid: String,
 }
 
-fn create_instance(name: &[u16], first: bool) -> Option<Pipe> {
+/// The pipe's ACL: full access for SYSTEM and for `sid` only, inherited from nobody. Without it
+/// the default ACL lets every local user read from the pipe. The label is medium (S2C): the shell
+/// and its worker run elevated when UAC is off, and the user's programs that don't still reach them.
+fn pipe_sddl(sid: &str) -> Option<String> {
+    // The SID goes into SDDL text, so nothing but a plain numeric SID may through.
+    is_plain_sid(sid).then(|| format!("D:P(A;;GA;;;SY)(A;;GA;;;{sid})S:(ML;;NW;;;ME)"))
+}
+
+/// Whether a client running as `client` may use the pipe of the user `own`.
+fn client_allowed(own: &str, client: &str) -> bool {
+    own == client
+}
+
+fn create_instance(name: &[u16], first: bool, sddl: &str) -> Option<Pipe> {
     let mut open_mode = PIPE_ACCESS_DUPLEX;
     if first {
         open_mode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
     }
-    let sddl = arke_core::wide(build_pipe_sddl(current_user_sid()));
-    let mut sd_ptr: *mut c_void = std::ptr::null_mut();
-    // SAFETY: sddl is a NUL-terminated UTF-16 SDDL string; sd_ptr receives LocalAlloc memory.
-    let sd_ok = unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            sddl.as_ptr(),
-            SDDL_REVISION_1,
-            &raw mut sd_ptr,
-            std::ptr::null_mut(),
-        )
+    // Built per instance (microseconds) so the listener stays `Send` without wrapping the raw
+    // descriptor pointer.
+    let sd = match SecurityDescriptor::from_sddl(sddl) {
+        Ok(sd) => sd,
+        Err(err) => {
+            log::error!("resident pipe: bad security descriptor: {err}");
+            return None;
+        }
     };
-    let _sd_guard = LocalMemGuard(if sd_ok != 0 {
-        sd_ptr
-    } else {
-        std::ptr::null_mut()
-    });
-    let sa = SECURITY_ATTRIBUTES {
+    let attrs = SECURITY_ATTRIBUTES {
         nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: sd_ptr,
+        lpSecurityDescriptor: sd.0.0,
         bInheritHandle: false.into(),
     };
-    let sa_opt = (sd_ok != 0 && !sd_ptr.is_null()).then_some(&raw const sa);
-    // SAFETY: name is a NUL-terminated UTF-16 string and sa_opt (with _sd_guard) outlives the call.
+    // SAFETY: name is a NUL-terminated UTF-16 string valid for the call; attrs and sd outlive it.
     let handle = unsafe {
         CreateNamedPipeW(
             PCWSTR(name.as_ptr()),
@@ -246,7 +137,7 @@ fn create_instance(name: &[u16], first: bool) -> Option<Pipe> {
             4096,
             MAX_MESSAGE_BYTES as u32,
             0,
-            sa_opt,
+            Some(&raw const attrs),
         )
     };
     if handle.is_invalid() || handle == INVALID_HANDLE_VALUE {
@@ -275,8 +166,40 @@ pub(crate) fn listen() -> Option<Listener> {
 }
 
 fn listen_at(name: Vec<u16>) -> Option<Listener> {
-    let first = create_instance(&name, true)?;
-    Some(Listener { first, name })
+    let Some(sid) = current_user_sid() else {
+        log::error!("resident pipe: cannot read this user's SID, not serving");
+        return None;
+    };
+    listen_as(name, sid)
+}
+
+/// [`listen_at`] for the user `sid`.
+fn listen_as(name: Vec<u16>, sid: String) -> Option<Listener> {
+    let sddl = pipe_sddl(&sid)?;
+    let first = create_instance(&name, true, &sddl)?;
+    Some(Listener { first, name, sid })
+}
+
+/// The user SID of the process on the other end of a connected server pipe, read by impersonating
+/// it for an instant (identification only; the thread reverts before anything else runs). Only
+/// works once data has been read from the pipe.
+fn client_sid(pipe: &Pipe) -> Option<String> {
+    // SAFETY: pipe.0 is a valid, connected pipe handle.
+    unsafe { ImpersonateNamedPipeClient(*pipe.0) }.ok()?;
+    let mut token = HANDLE::default();
+    // SAFETY: no arguments; the pseudo handle of this thread needs no closing.
+    let thread = unsafe { GetCurrentThread() };
+    // SAFETY: this thread is impersonating the client; asks for query access only and opens the
+    // token as this process itself (OpenAsSelf).
+    let opened = unsafe { OpenThreadToken(thread, TOKEN_QUERY, true, &raw mut token) };
+    // SAFETY: plain Win32 call. If reverting fails the thread would keep the client's identity,
+    // so go no further.
+    if unsafe { RevertToSelf() }.is_err() {
+        std::process::abort();
+    }
+    opened.ok()?;
+    let token = OwnedHandle(token);
+    token_user_sid(token.0)
 }
 
 /// Handle requests on a background thread. `handler` returns `true` when handled (e.g. the window
@@ -285,29 +208,44 @@ pub(crate) fn serve<R: Into<Reply>>(
     listener: Listener,
     handler: impl Fn(Request) -> R + Send + 'static,
 ) {
+    let own = listener.sid.clone();
+    serve_for(listener, own, handler);
+}
+
+/// [`serve`], answering only clients that run as the user `allowed`; the others are dropped.
+fn serve_for<R: Into<Reply>>(
+    listener: Listener,
+    allowed: String,
+    handler: impl Fn(Request) -> R + Send + 'static,
+) {
     let spawned = std::thread::Builder::new()
         .name("arke-instance".into())
         .spawn(move || {
-            let Listener { first, name } = listener;
+            let Listener { first, name, sid } = listener;
+            // Only fails with the instance that worked for the first one, so not realistically.
+            let Some(sddl) = pipe_sddl(&sid) else {
+                return;
+            };
             let mut current = first;
             loop {
-                // SAFETY: current.0 is a valid pipe HANDLE; synchronous mode needs no OVERLAPPED.
-                let connected = unsafe { ConnectNamedPipe(*current.0, None) };
-                if let Err(err) = connected
-                    && err.code() != ERROR_PIPE_CONNECTED.to_hresult()
-                {
-                    log::warn!("resident pipe connect failed: {err}");
-                    std::thread::sleep(Duration::from_millis(50));
-                    continue;
+                match wait_for_client(*current.0) {
+                    Ok(true) => {}
+                    // It gave up while the one before it was served, or only looked who is here.
+                    Ok(false) => continue,
+                    Err(err) => {
+                        log::warn!("resident pipe connect failed: {err}");
+                        std::thread::sleep(Duration::from_millis(50));
+                        continue;
+                    }
                 }
                 // Create the next instance before handling this connection so the pipe name always
                 // exists; otherwise an Arke launched in the gap would see no server and become a
                 // second resident.
-                let Some(next) = create_instance(&name, false) else {
+                let Some(next) = create_instance(&name, false, &sddl) else {
                     log::error!("cannot create next pipe instance, stopping resident service");
                     return;
                 };
-                handle_connection(&current, &handler);
+                handle_connection(&current, &allowed, &handler);
                 // Logged only: the next connection goes to the next instance either way, and this
                 // one is closed below.
                 // SAFETY: current.0 is a valid, connected pipe HANDLE.
@@ -326,11 +264,26 @@ pub(crate) fn serve<R: Into<Reply>>(
     }
 }
 
-fn handle_connection<R: Into<Reply>>(pipe: &Pipe, handler: &impl Fn(Request) -> R) {
+fn handle_connection<R: Into<Reply>>(pipe: &Pipe, allowed: &str, handler: &impl Fn(Request) -> R) {
     let mut buf = vec![0u8; MAX_MESSAGE_BYTES];
     let mut read = 0u32;
     // SAFETY: buf is valid and writable for the call; read is a valid out pointer.
     let ok = unsafe { ReadFile(*pipe.0, Some(&mut buf), Some(&raw mut read), None) };
+    // The client can only be identified after something was read from the pipe. Whoever isn't the
+    // user (or can't be told) gets no reply and nothing is handled.
+    if ok.is_ok() {
+        match client_sid(pipe) {
+            Some(sid) if client_allowed(allowed, &sid) => {}
+            Some(sid) => {
+                log::warn!("resident pipe: dropped a client running as {sid}");
+                return;
+            }
+            None => {
+                log::warn!("resident pipe: dropped a client that could not be identified");
+                return;
+            }
+        }
+    }
     let reply = if let Err(err) = ok {
         log::warn!("resident pipe read failed: {err}");
         Reply::Status(false)
@@ -663,6 +616,7 @@ mod tests {
             launched_unix_ms: ms,
             page: None,
             new_window: false,
+            from_handler: false,
         })
     }
 
@@ -696,6 +650,22 @@ mod tests {
         assert!(listen_at(name).is_none());
     }
 
+    /// A program that gives up while another one is served leaves without a word (S2C). It used to
+    /// take the pipe with it: no folder window opened any more until the resident ended.
+    #[test]
+    fn a_client_that_leaves_before_its_turn_keeps_nobody_out() {
+        let name = test_pipe("left");
+        let listener = listen_at(name.clone()).unwrap();
+        let gone = connect(&name);
+        assert!(gone.is_ok());
+        drop(gone);
+        serve(listener, |_| true);
+        assert_eq!(
+            send_to(name, &open_req(1), Duration::from_secs(5)),
+            SendOutcome::Delivered
+        );
+    }
+
     /// `--quit` from one copy of Arke leaves another copy's resident process running.
     #[test]
     fn quit_only_asks_the_same_exe() {
@@ -719,8 +689,11 @@ mod tests {
             Quit::StillRunning
         );
         // `quit_at` stops waiting for its pipe thread after `CLIENT_TIMEOUT`; on a busy CI runner
-        // the request can still be on its way then.
-        assert_eq!(rx.recv_timeout(CLIENT_TIMEOUT).unwrap(), Request::Quit);
+        // the request can still be on its way then, longer than that again.
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+            Request::Quit
+        );
     }
 
     /// An Arke that finishes its file operations first is waited for past the timeout (#1078).
@@ -810,6 +783,85 @@ mod tests {
     }
 
     #[test]
+    fn the_acl_names_only_system_and_the_user() {
+        let sid = "S-1-5-21-1-2-3-1001";
+        assert_eq!(
+            pipe_sddl(sid).as_deref(),
+            Some("D:P(A;;GA;;;SY)(A;;GA;;;S-1-5-21-1-2-3-1001)S:(ML;;NW;;;ME)")
+        );
+        assert!(
+            pipe_sddl("S-1-5-18)(A;;GA;;;WD").is_none(),
+            "no SDDL injection"
+        );
+        assert!(pipe_sddl("").is_none());
+        assert!(SecurityDescriptor::from_sddl(&pipe_sddl(sid).unwrap()).is_ok());
+    }
+
+    /// The name goes by the account, not by an environment variable the shell may start without.
+    #[test]
+    fn the_pipe_is_named_after_the_account() {
+        let name = String::from_utf16(&pipe_name()).unwrap();
+        let sid = current_user_sid().unwrap();
+        assert!(
+            name.trim_end_matches('\0').ends_with(&format!(".{sid}")),
+            "{name}"
+        );
+    }
+
+    #[test]
+    fn only_the_same_user_is_allowed() {
+        assert!(client_allowed("S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1001"));
+        assert!(!client_allowed(
+            "S-1-5-21-1-2-3-1001",
+            "S-1-5-21-1-2-3-1002"
+        ));
+        assert!(!client_allowed("S-1-5-21-1-2-3-1001", "S-1-5-18"));
+    }
+
+    /// The user's own Arke is still served with the ACL in place.
+    #[test]
+    fn the_acl_still_serves_the_user() {
+        let name = test_pipe("acl-own");
+        let me = current_user_sid().unwrap();
+        let listener = listen_at(name.clone()).unwrap();
+        assert_eq!(listener.sid, me);
+        let (tx, rx) = flume::unbounded();
+        serve(listener, move |req| {
+            let _ = tx.send(req);
+            true
+        });
+        assert_eq!(
+            send_to(name, &open_req(7), Duration::from_secs(2)),
+            SendOutcome::Delivered
+        );
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+            open_req(7)
+        );
+    }
+
+    /// A client running as anyone else gets no answer and nothing is handled.
+    #[test]
+    fn another_user_is_dropped() {
+        let name = test_pipe("acl-other");
+        let (tx, rx) = flume::unbounded();
+        serve_for(
+            listen_at(name.clone()).unwrap(),
+            "S-1-5-21-1-2-3-1002".to_owned(),
+            move |req| {
+                let _ = tx.send(req);
+                true
+            },
+        );
+        assert_eq!(
+            send_to(name.clone(), &open_req(1), Duration::from_secs(2)),
+            SendOutcome::Failed
+        );
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        assert_eq!(ask_at(name, "{}", Duration::from_secs(2)), Asked::Failed);
+    }
+
+    #[test]
     fn sees_a_pipe_without_connecting() {
         let name = test_pipe("exists");
         assert!(!pipe_exists(&name));
@@ -826,34 +878,5 @@ mod tests {
         assert!(pipe_exists(&name));
         drop(listener);
         assert!(!pipe_exists(&name));
-    }
-
-    #[test]
-    fn token_sid_and_split_token_pipe_sddl_are_valid() {
-        let sid = current_user_sid().expect("current process token must yield a valid SID string");
-        assert!(is_valid_sid_text(sid), "unexpected SID format: {sid}");
-        let sddl = build_pipe_sddl(Some(sid));
-        assert!(sddl.contains("(A;;GA;;;SY)"));
-        assert!(sddl.contains("(A;;GA;;;BA)"));
-        assert!(sddl.contains(&format!("(A;;GA;;;{sid})")));
-        assert!(sddl.ends_with("S:(ML;;NW;;;ME)"));
-
-        let wide_sddl = arke_core::wide(&sddl);
-        let mut sd_ptr: *mut c_void = std::ptr::null_mut();
-        // SAFETY: wide_sddl is NUL-terminated and sd_ptr is freed via LocalMemGuard right below.
-        let ok = unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                wide_sddl.as_ptr(),
-                SDDL_REVISION_1,
-                &raw mut sd_ptr,
-                std::ptr::null_mut(),
-            )
-        };
-        let _guard = LocalMemGuard(if ok != 0 {
-            sd_ptr
-        } else {
-            std::ptr::null_mut()
-        });
-        assert!(ok != 0 && !sd_ptr.is_null(), "SDDL failed to compile: {sddl}");
     }
 }

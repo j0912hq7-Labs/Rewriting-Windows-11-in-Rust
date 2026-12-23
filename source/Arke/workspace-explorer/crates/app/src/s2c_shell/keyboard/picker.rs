@@ -1,29 +1,34 @@
 //! Non-activating HKL chooser for the installed 29716 desktop only.
 //! Keep USER32 and the application authoritative. Never install a layout,
 //! switch the system UI, move focus, synthesize input or load another shell.
+//! Input methods that share an HKL are entries of their own (`methods`).
+mod methods;
 mod model;
 mod panel;
 
 use super::super::{
-    desktop_actor, ffi, foreground, installation, is_quitting, is_shell_owner, taskbar,
-    window_cycle::Window,
+    desktop_actor, ffi, foreground, installation, is_quitting, is_shell_owner, start_keys::hook,
+    taskbar, window_cycle::Window,
 };
 use super::{BeforeSwitch, REQUEST, Request, Target, read, target};
 use ffi::HWND;
-use model::{Action, Selection, View, identity, place, unique};
+use methods::{Choice, Method};
+use model::{Action, Selection, View, identity, unique};
 use std::cell::{Cell, RefCell};
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 pub(crate) const TIMER: usize = 0x4716;
 const TICK: u32 = 32;
+/// How long the program in front before the click may take to come back.
+const RETURN_MS: u64 = 600;
 
 #[link(name = "Kernel32")]
 unsafe extern "system" {
     fn GetLocaleInfoW(lcid: u32, code: u32, out: *mut u16, size: i32) -> i32;
     fn GetLocaleInfoEx(name: *const u16, code: u32, out: *mut u16, size: i32) -> i32;
 }
-#[link(name = "Imm32")]
+#[link(name = "imm32.dll", kind = "raw-dylib", modifiers = "+verbatim")]
 unsafe extern "system" {
     fn ImmGetDescriptionW(hkl: usize, text: *mut u16, size: u32) -> u32;
 }
@@ -95,21 +100,26 @@ fn transient_tag(id: usize) -> Option<String> {
     found
 }
 
-fn description(id: usize) -> String {
+/// LOCALE_SLOCALIZEDDISPLAYNAME, in the user's existing display language.
+fn language(id: usize, tag: Option<&str>) -> Option<String> {
     let mut text = [0u16; 256];
-    // LOCALE_SLOCALIZEDDISPLAYNAME, in the user's existing display language.
     // SAFETY: fixed-size local UTF-16 buffers with the stated lengths.
-    let tag = transient_tag(id);
-    let got = if let Some(name) = &tag {
+    let got = if let Some(name) = tag {
         unsafe { GetLocaleInfoEx(ffi::wide(name).as_ptr(), 2, text.as_mut_ptr(), 256) }
     } else {
         unsafe { GetLocaleInfoW(u32::from(id as u16), 2, text.as_mut_ptr(), 256) }
     };
-    let lang = if (2..=256).contains(&got) {
-        String::from_utf16_lossy(&text[..(got - 1) as usize])
-    } else {
-        format!("键盘 {:08X}", identity(id))
-    };
+    (2..=256)
+        .contains(&got)
+        .then(|| String::from_utf16_lossy(&text[..(got - 1) as usize]))
+}
+
+fn description(id: usize) -> String {
+    let mut text = [0u16; 256];
+    let tag = transient_tag(id);
+    let name = language(id, tag.as_deref());
+    let named = name.is_some();
+    let lang = name.unwrap_or_else(|| format!("键盘 {:08X}", identity(id)));
     // For classic input methods the IME's own name is more useful than an
     // opaque handle. Do not derive a TSF profile name from an HKL.
     let n = unsafe { ImmGetDescriptionW(id, text.as_mut_ptr(), 256) } as usize;
@@ -119,11 +129,11 @@ fn description(id: usize) -> String {
             return format!("{lang} · {ime}");
         }
     }
-    let title = if let Some(name) = tag {
-        if got < 2 {
-            name
+    let title = if let Some(tag) = tag {
+        if named {
+            format!("{lang} ({tag})")
         } else {
-            format!("{lang} ({name})")
+            tag
         }
     } else {
         lang
@@ -135,15 +145,25 @@ fn description(id: usize) -> String {
     }
 }
 
-fn names(ids: &[usize]) -> Rc<[String]> {
-    let mut labels = ids.iter().map(|v| description(*v)).collect::<Vec<_>>();
+fn label(choice: Choice) -> String {
+    let Some(method) = choice.method.and_then(Method::name) else {
+        return description(choice.layout);
+    };
+    match language(choice.layout, None) {
+        Some(lang) if !method.contains(&lang) => format!("{lang} · {method}"),
+        _ => method,
+    }
+}
+
+fn names(choices: &[Choice]) -> Rc<[String]> {
+    let mut labels = choices.iter().map(|v| label(*v)).collect::<Vec<_>>();
     let mut counts = std::collections::HashMap::new();
     for label in &labels {
         *counts.entry(label.clone()).or_insert(0usize) += 1;
     }
-    for (id, label) in ids.iter().zip(&mut labels) {
+    for (choice, label) in choices.iter().zip(&mut labels) {
         if counts.get(label).copied().unwrap_or(0) > 1 {
-            *label = format!("{:08X} · {label}", identity(*id));
+            *label = format!("{:08X} · {label}", identity(choice.layout));
         }
     }
     Rc::from(labels)
@@ -189,8 +209,18 @@ fn now() -> u64 {
 fn down(key: u32) -> bool {
     unsafe { ffi::GetAsyncKeyState(key as i32) < 0 }
 }
+/// Down now or since the last look: a key can be faster than the timer.
+fn pressed(key: u32) -> bool {
+    unsafe { ffi::GetAsyncKeyState(key as i32) != 0 }
+}
 fn win() -> bool {
     down(ffi::VK_LWIN) || down(ffi::VK_RWIN)
+}
+/// Escape since the last look. The hook keeps it from the program while the list of a click is
+/// open. Everywhere else, and without the hook, the key state tells.
+fn escaped() -> bool {
+    let kept = hook::take_list_escape();
+    pressed(ffi::VK_ESCAPE as u32) || kept
 }
 
 pub(crate) fn enabled() -> bool {
@@ -203,6 +233,7 @@ struct Session {
     field: Window,
     recipient: Target,
     ids: Vec<usize>,
+    choices: Vec<Choice>,
     labels: Rc<[String]>,
     state: Selection,
     menu_buttons_up: bool,
@@ -213,23 +244,29 @@ impl Session {
         let top = foreground::window(foreground::current())?;
         let field = foreground::window(before.target.hwnd as HWND)?;
         let ids = loaded()?;
-        let origin = place(&ids, before.hkl)?;
-        let state = Selection::new(ids.len(), origin, now(), menu)?;
+        let active = methods::active(before.hkl as u16);
+        let choices = methods::listed(&ids, before.hkl, active, methods::enabled);
+        let origin = methods::in_use(&choices, before.hkl, |_| active)?;
+        let state = Selection::new(choices.len(), origin, before.at, menu)?;
         let fresh = Self {
             tray,
             top,
             field,
             recipient: before.target,
-            labels: names(&ids),
+            labels: names(&choices),
             ids,
+            choices,
             state,
             menu_buttons_up: false,
         };
         fresh.actual()?;
+        // One from before the list doesn't count.
+        escaped();
         Some(fresh)
     }
 
-    fn actual(&self) -> Option<usize> {
+    /// The layout of the field, as long as nothing else has changed.
+    fn layout(&self) -> Option<usize> {
         let h = self.recipient.hwnd as HWND;
         if !enabled()
             || !taskbar::owns_primary_tray(self.tray)
@@ -241,27 +278,58 @@ impl Session {
         {
             return None;
         }
-        place(&self.ids, read(self.recipient)?)
+        read(self.recipient)
+    }
+
+    fn entry(&self, layout: usize) -> Option<usize> {
+        methods::in_use(&self.choices, layout, methods::active)
+    }
+
+    fn actual(&self) -> Option<usize> {
+        let layout = self.layout()?;
+        let now = self.entry(layout);
+        if self.state.pending() {
+            let state = &self.state;
+            return methods::under_way(&self.choices, state.origin, state.selected, layout, now);
+        }
+        now
     }
 
     fn post(&self, index: usize) -> bool {
-        let Some(&requested) = self.ids.get(index) else {
+        let Some(&choice) = self.choices.get(index) else {
             return false;
         };
-        let Some(actual) = self.actual() else {
+        let requested = choice.layout;
+        // Not `actual`: here a change by somebody else counts as one.
+        let current = || self.entry(self.layout()?);
+        let Some(actual) = current() else {
             return false;
         };
         let h = self.recipient.hwnd as HWND;
         // Single asynchronous request, with explicit HKL (neither direction flag).
         // The foreground and desktop-actor guards remain in force up to the post.
         if actual != self.state.origin
-            || self.ids[actual] == requested
+            || self.choices[actual] == choice
             || loaded().as_ref() != Some(&self.ids)
             || native_visible()
             || !desktop_actor::destination(h)
-            || self.actual() != Some(actual)
+            || current() != Some(actual)
         {
             return false;
+        }
+        if let Some(method) = choice.method {
+            if let Err(error) = method.activate() {
+                log::warn!("s2c-input: no switch to {method:?}: {error}");
+                return false;
+            }
+            log::info!(
+                "s2c-input: picker asked for {method:?} tid={}",
+                self.recipient.tid
+            );
+            if identity(self.choices[actual].layout) == identity(requested) {
+                return true;
+            }
+            // From another language, the field is asked for this one like for any other.
         }
         let ok = unsafe {
             ffi::PostMessageW(
@@ -304,10 +372,7 @@ impl Session {
         let Some(actual) = self.actual() else {
             return false;
         };
-        if native_visible()
-            || down(ffi::VK_ESCAPE as u32)
-            || [0x10, 0x11, 0x12].into_iter().any(down)
-        {
+        if native_visible() || escaped() || [0x10, 0x11, 0x12].into_iter().any(down) {
             return false;
         }
         if self.state.menu() {
@@ -317,19 +382,119 @@ impl Session {
                 return false;
             }
         }
-        let action = self.state.poll(now(), win(), actual, false);
+        let now = now();
+        if self.state.late(now) {
+            log::info!("s2c-input: switch dropped, the desktop thread was busy");
+        }
+        let waiting = self.state.pending();
+        let action = self.state.poll(now, win(), actual, false);
+        if waiting && let Action::Show(result) = action {
+            log::info!(
+                "s2c-input: picker result={result:?} entry={} of {}",
+                self.state.selected + 1,
+                self.choices.len()
+            );
+        }
         self.apply(action)
+    }
+}
+
+/// The taskbar can take the keyboard for the Start button. Because of that, a click anywhere on it
+/// takes the program in front out of the foreground, even where the window procedure refuses the
+/// activation. Windows Terminal then sometimes came back without its input method. So the taskbar
+/// is a window that can't be activated while the pointer is over the input sign.
+pub(crate) fn hover(tray: HWND, over: bool) {
+    if !enabled() {
+        return;
+    }
+    let bit = ffi::WS_EX_NOACTIVATE as isize;
+    // SAFETY: a style bit of the taskbar window, which belongs to this thread.
+    unsafe {
+        let style = ffi::GetWindowLongPtrW(tray, ffi::GWL_EXSTYLE);
+        let wanted = if over { style | bit } else { style & !bit };
+        if wanted != style {
+            ffi::SetWindowLongPtrW(tray, ffi::GWL_EXSTYLE, wanted);
+        }
+    }
+}
+
+/// The program that a click on the taskbar has just taken out of the foreground without putting
+/// anybody there: a touch, or a click that came before the pointer was seen over the sign.
+fn displaced(tray: HWND, prior: HWND) -> Option<Window> {
+    let front = foreground::current();
+    if front.is_null() || front == tray {
+        foreground::window(prior)
+    } else {
+        None
+    }
+}
+
+/// A displaced program gets its place back first, and the list opens when it has it.
+#[derive(Clone, Copy)]
+struct Returning {
+    tray: HWND,
+    program: Window,
+    until: u64,
+}
+
+fn give_back(program: Window) {
+    // SAFETY: a plain request. The click was the last input and came to this process, so Windows
+    // grants it.
+    unsafe { ffi::SetForegroundWindow(program.hwnd as HWND) };
+}
+
+impl Returning {
+    fn start(tray: HWND, program: Window) -> Self {
+        give_back(program);
+        Self {
+            tray,
+            program,
+            until: now().saturating_add(RETURN_MS),
+        }
+    }
+
+    fn step(self, front: Option<Window>, now: u64) -> Option<Stage> {
+        if front == Some(self.program) {
+            return listed(self.tray, self.program.hwnd as HWND);
+        }
+        if now < self.until {
+            return Some(Stage::Returning(self));
+        }
+        log::info!(
+            "s2c-input: no list, hwnd={:#x} didn't come back to the front",
+            self.program.hwnd
+        );
+        None
+    }
+}
+
+enum Stage {
+    Returning(Returning),
+    Open(Session),
+}
+
+impl Stage {
+    fn session(self) -> Option<Session> {
+        match self {
+            Self::Returning(_) => None,
+            Self::Open(session) => Some(session),
+        }
+    }
+
+    /// The list that a click opens. It stays until it is closed.
+    fn is_list(&self) -> bool {
+        matches!(self, Self::Open(session) if session.state.menu())
     }
 }
 
 thread_local! {
     // Never keep a RefCell borrow across USER32 calls; the window procedure
     // can receive synchronous notifications while creating or painting a window.
-    static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
+    static SESSION: RefCell<Option<Stage>> = const { RefCell::new(None) };
     static GENERATION: Cell<u64> = const { Cell::new(0) };
 }
 
-fn run(tray: HWND, event: impl FnOnce(Option<Session>) -> Option<Session>) {
+fn run(tray: HWND, event: impl FnOnce(Option<Stage>) -> Option<Stage>) {
     let seq = GENERATION.get().wrapping_add(1);
     GENERATION.set(seq);
     let prev = SESSION.take();
@@ -337,12 +502,14 @@ fn run(tray: HWND, event: impl FnOnce(Option<Session>) -> Option<Session>) {
     if GENERATION.get() != seq {
         return;
     }
+    hook::set_list(next.as_ref().is_some_and(Stage::is_list));
     if let Some(next) = next
         && unsafe { ffi::SetTimer(tray, TIMER, TICK, null()) } != 0
     {
         SESSION.set(Some(next));
         return;
     }
+    hook::set_list(false);
     unsafe {
         ffi::KillTimer(tray, TIMER);
     }
@@ -355,6 +522,7 @@ pub(crate) fn space(tray: HWND, before: Option<BeforeSwitch>) {
             return None;
         }
         let before = before?;
+        let old = old.and_then(Stage::session);
         let mut s = if let Some(mut prev) = old.filter(|v| v.state.hold() || v.state.pending()) {
             if before.target != prev.recipient {
                 return None;
@@ -362,7 +530,7 @@ pub(crate) fn space(tray: HWND, before: Option<BeforeSwitch>) {
             let actual = prev.actual()?;
             if prev.state.pending() {
                 if actual != prev.state.selected {
-                    return Some(prev);
+                    return Some(Stage::Open(prev));
                 }
                 Session::start(tray, before, false)?
             } else {
@@ -373,46 +541,72 @@ pub(crate) fn space(tray: HWND, before: Option<BeforeSwitch>) {
             panel::hide();
             Session::start(tray, before, false)?
         };
-        s.step().then_some(s)
+        s.step().then_some(Stage::Open(s))
     });
 }
 
+/// The list for the program in front.
+fn listed(tray: HWND, prior: HWND) -> Option<Stage> {
+    let t = target(tray, prior)?;
+    let before = BeforeSwitch {
+        target: t,
+        hkl: read(t)?,
+        at: now(),
+    };
+    let mut s = Session::start(tray, before, true)?;
+    s.step().then_some(Stage::Open(s))
+}
+
+/// A left click on the indicator. `prior` was in front before it.
 pub(crate) fn click(tray: HWND, prior: HWND) {
     run(tray, |old| {
-        if old.is_some_and(|s| s.state.menu() || s.state.pending()) || native_visible() {
+        let again = old.is_some_and(|stage| {
+            stage
+                .session()
+                .is_none_or(|s| s.state.menu() || s.state.pending())
+        });
+        let program = displaced(tray, prior);
+        if again {
+            if let Some(program) = program {
+                give_back(program);
+            }
             return None;
         }
-        let t = target(tray, prior)?;
-        let before = BeforeSwitch {
-            target: t,
-            hkl: read(t)?,
-        };
-        let mut s = Session::start(tray, before, true)?;
-        s.step().then_some(s)
+        if native_visible() {
+            return None;
+        }
+        if let Some(program) = program {
+            return Some(Stage::Returning(Returning::start(tray, program)));
+        }
+        listed(tray, prior)
     });
 }
 
 fn choose(tray: HWND, index: usize) {
     run(tray, |old| {
-        let mut s = old?;
+        let mut s = old?.session()?;
         if s.tray != tray || !s.state.menu() || native_visible() {
             return None;
         }
         let actual = s.actual()?;
         let action = s.state.choose(index, now(), actual);
-        s.apply(action).then_some(s)
+        s.apply(action).then_some(Stage::Open(s))
     });
 }
 
 pub(crate) fn timer(tray: HWND) {
-    run(tray, |old| {
-        let mut s = old?;
-        (s.tray == tray && s.step()).then_some(s)
+    run(tray, |old| match old? {
+        Stage::Returning(waiting) if waiting.tray == tray => {
+            waiting.step(foreground::window(foreground::current()), now())
+        }
+        Stage::Open(mut s) => (s.tray == tray && s.step()).then_some(Stage::Open(s)),
+        Stage::Returning(_) => None,
     });
 }
 pub(crate) fn close(tray: HWND) {
     GENERATION.set(GENERATION.get().wrapping_add(1));
     SESSION.set(None);
+    hook::set_list(false);
     unsafe {
         ffi::KillTimer(tray, TIMER);
     }

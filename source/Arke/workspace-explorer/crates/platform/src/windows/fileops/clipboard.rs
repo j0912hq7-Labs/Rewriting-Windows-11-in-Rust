@@ -28,7 +28,7 @@ use crate::types::{ClipboardData, ClipboardFiles};
 use crate::windows::long_path;
 
 /// CF_HDROP payload: a DROPFILES header plus a double-NUL-terminated list of wide paths.
-pub(crate) fn hdrop_bytes(paths: &[PathBuf]) -> Vec<u8> {
+pub fn hdrop_bytes(paths: &[PathBuf]) -> Vec<u8> {
     let header = DROPFILES {
         pFiles: size_of::<DROPFILES>() as u32,
         pt: POINT::default(),
@@ -176,19 +176,13 @@ pub(super) fn drop_effect_format() -> u32 {
     unsafe { RegisterClipboardFormatW(w!("Preferred DropEffect")) }
 }
 
-/// Shell data object, the same kind Explorer puts on the clipboard (CF_HDROP, Shell IDList
-/// Array, file names, ...) plus Preferred DropEffect. Needed for Explorer's "Paste shortcut"
-/// and apps like Outlook that only accept shell formats. Parsing network paths can block, so
-/// call from a background thread with COM initialized.
-pub(crate) fn shell_data_object(
+/// The shell's own data object for `paths` (CF_HDROP, Shell IDList Array, file names, ...), which
+/// may be in different folders. Parsing network paths can block, so call from a background thread
+/// with COM initialized.
+pub fn items_data(
     paths: &[PathBuf],
-    cut: bool,
 ) -> Result<windows::Win32::System::Com::IDataObject, PlatformError> {
-    use std::mem::ManuallyDrop;
-    use windows::Win32::System::Com::{
-        CoTaskMemFree, DVASPECT_CONTENT, FORMATETC, IDataObject, STGMEDIUM, STGMEDIUM_0,
-        TYMED_HGLOBAL,
-    };
+    use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
         BHID_DataObject, IShellItemArray, SHCreateShellItemArrayFromIDLists, SHParseDisplayName,
@@ -219,7 +213,20 @@ pub(crate) fn shell_data_object(
     // SAFETY: the PIDLs in list stay alive (Pidls) for the call; the array keeps its own copies.
     let array: IShellItemArray = unsafe { SHCreateShellItemArrayFromIDLists(&list) }?;
     // SAFETY: plain call on a valid array; the data object keeps its own copies.
-    let object: IDataObject = unsafe { array.BindToHandler(None, &BHID_DataObject) }?;
+    Ok(unsafe { array.BindToHandler(None, &BHID_DataObject) }?)
+}
+
+/// [`items_data`] as Explorer puts it on the clipboard: plus Preferred DropEffect. Needed for
+/// Explorer's "Paste shortcut" and apps like Outlook that only accept shell formats.
+pub(crate) fn shell_data_object(
+    paths: &[PathBuf],
+    cut: bool,
+) -> Result<windows::Win32::System::Com::IDataObject, PlatformError> {
+    use std::mem::ManuallyDrop;
+    use windows::Win32::System::Com::{
+        DVASPECT_CONTENT, FORMATETC, STGMEDIUM, STGMEDIUM_0, TYMED_HGLOBAL,
+    };
+    let object = items_data(paths)?;
     // Explorer uses COPY|LINK for copy and MOVE for cut.
     let effect = if cut {
         DROPEFFECT_MOVE
@@ -329,6 +336,14 @@ pub fn render_clipboard_on_quit() {
     lazy_clipboard::render_all_now();
 }
 
+/// Once Arke's last window closed and it waits in the background: makes the clipboard formats no
+/// program has asked for yet and puts them there, on the clipboard's own thread, without waiting.
+/// Programs reading the clipboard meanwhile (a paste, a Remote Desktop connection passing a copy
+/// on) then never wait for Arke (#1888). Does nothing if Arke put no files on the clipboard.
+pub fn render_clipboard_in_background() {
+    lazy_clipboard::render_all_soon();
+}
+
 /// Puts `text` on the clipboard.
 pub fn set_clipboard_text(text: &str) -> Result<(), PlatformError> {
     let units = wide(text);
@@ -348,6 +363,11 @@ pub fn set_clipboard_text(text: &str) -> Result<(), PlatformError> {
 pub fn clipboard_files() -> Result<Option<(ClipboardFiles, u32)>, PlatformError> {
     // SAFETY: only queries the sequence number; the clipboard isn't opened.
     let seq = unsafe { GetClipboardSequenceNumber() };
+    // Files Arke put there itself are known without opening it, which another program may hold
+    // for a long while ([`lazy_clipboard::own_files`]).
+    if let Some(files) = lazy_clipboard::own_files() {
+        return Ok(Some((files, seq)));
+    }
     // SAFETY: only queries the format; the clipboard isn't opened.
     let available = unsafe { IsClipboardFormatAvailable(u32::from(CF_HDROP.0)) }.is_ok();
     if !available {
@@ -457,13 +477,6 @@ pub fn clipboard_data() -> Result<Option<ClipboardData>, PlatformError> {
         return Ok(None);
     }
     let _clipboard = OpenedClipboard::open(None)?;
-    // The handles belong to the clipboard and are only read before it closes, never freed.
-    let read = |format: u32| {
-        // SAFETY: the clipboard is open.
-        let handle = unsafe { GetClipboardData(format) }.ok()?;
-        // SAFETY: clipboard memory, read while the clipboard is open.
-        unsafe { global_bytes(HGLOBAL(handle.0)) }
-    };
     if offers(png)
         && let Some(bytes) = read(png)
     {
@@ -474,21 +487,40 @@ pub fn clipboard_data() -> Result<Option<ClipboardData>, PlatformError> {
     {
         return Ok(Some(ClipboardData::Dib(bytes)));
     }
-    if offers(text)
-        && let Some(bytes) = read(text)
-    {
-        let units: Vec<u16> = bytes
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|pair| u16::from_le_bytes(*pair))
-            .take_while(|&unit| unit != 0)
-            .collect();
-        if !units.is_empty() {
-            return Ok(Some(ClipboardData::Text(String::from_utf16_lossy(&units))));
-        }
+    Ok(open_text().map(ClipboardData::Text))
+}
+
+/// The text on the clipboard, whatever else it holds; `None` for none, or only empty text. The
+/// program it comes from may take its time to give it: background thread.
+pub fn clipboard_text() -> Result<Option<String>, PlatformError> {
+    if !offers(u32::from(CF_UNICODETEXT.0)) {
+        return Ok(None);
     }
-    Ok(None)
+    let _clipboard = OpenedClipboard::open(None)?;
+    Ok(open_text())
+}
+
+/// The open clipboard's text.
+fn open_text() -> Option<String> {
+    let text = u32::from(CF_UNICODETEXT.0);
+    let bytes = offers(text).then(|| read(text)).flatten()?;
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .take_while(|&unit| unit != 0)
+        .collect();
+    (!units.is_empty()).then(|| String::from_utf16_lossy(&units))
+}
+
+/// What the open clipboard holds as `format`. The handle belongs to the clipboard and is only
+/// read before it closes, never freed.
+fn read(format: u32) -> Option<Vec<u8>> {
+    // SAFETY: fails while the clipboard isn't open.
+    let handle = unsafe { GetClipboardData(format) }.ok()?;
+    // SAFETY: clipboard memory, read while the clipboard is open.
+    unsafe { global_bytes(HGLOBAL(handle.0)) }
 }
 
 /// A copy of a block of global memory, `None` when it can't be locked.

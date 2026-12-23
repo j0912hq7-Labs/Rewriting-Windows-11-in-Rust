@@ -29,6 +29,7 @@ const TABLE: &[(&str, [&str; 4])] = &[
         ],
     ),
     ("r3m.ow.browse", ["浏览(&B)...", "瀏覽(&B)...", "参照(&B)...", "&Browse..."]),
+    ("r3m.ow.once", ["仅本次打开", "僅本次開啟", "1 回のみ開く", "Just once"]),
     ("r3m.ow.ok", ["确定", "確定", "OK", "OK"]),
     ("r3m.ow.cancel", ["取消", "取消", "キャンセル", "Cancel"]),
     ("r3m.ow.filter_programs", ["程序", "程式", "プログラム", "Programs"]),
@@ -65,12 +66,49 @@ const TABLE: &[(&str, [&str; 4])] = &[
         ],
     ),
     (
+        "r3m.ow.default_failed",
+        [
+            "无法保存默认程序设置：",
+            "無法儲存預設程式設定：",
+            "既定のプログラムを保存できませんでした: ",
+            "The default program could not be saved: ",
+        ],
+    ),
+    // `{app}`: the program's name.
+    (
         "r3m.ow.assoc_unsupported",
         [
-            "此程序不能设为这种文件的默认程序",
-            "此程式不能設為這種檔案的預設程式",
-            "このプログラムは既定のプログラムに設定できません",
-            "This program cannot be set as the default for this kind of file",
+            "“{app}”只能在 Windows 里设为默认程序。请打开“设置 > 应用 > 默认应用”，为这种文件选择它。",
+            "「{app}」只能在 Windows 裡設為預設程式。請開啟「設定 > 應用程式 > 預設應用程式」，為這種檔案選擇它。",
+            "「{app}」は Windows でしか既定のアプリに設定できません。[設定] > [アプリ] > [既定のアプリ] で、この種類のファイルに選んでください。",
+            "Only Windows can make “{app}” the default. Open Settings > Apps > Default apps and choose it for this kind of file.",
+        ],
+    ),
+    (
+        "r3m.ow.assoc_partly",
+        [
+            "从文件窗口和桌面打开这种文件时，会使用“{app}”。其他程序仍使用以前在 Windows 里选择的程序；要一起更改，请打开“设置 > 应用 > 默认应用”。",
+            "從檔案視窗和桌面開啟這種檔案時，會使用「{app}」。其他程式仍使用以前在 Windows 裡選擇的程式；要一起變更，請開啟「設定 > 應用程式 > 預設應用程式」。",
+            "ファイルのウィンドウとデスクトップからは「{app}」で開きます。ほかのプログラムは、以前 Windows で選んだものを使い続けます。まとめて変えるには、[設定] > [アプリ] > [既定のアプリ] を開いてください。",
+            "File windows and the desktop open this kind of file with “{app}” now. Other programs keep the one chosen in Windows before; to change that too, open Settings > Apps > Default apps.",
+        ],
+    ),
+    (
+        "r3m.ow.runs_itself",
+        [
+            "这种文件由 Windows 直接运行，不能更改它的默认程序。",
+            "這種檔案由 Windows 直接執行，不能變更它的預設程式。",
+            "この種類のファイルは Windows が直接実行するため、既定のプログラムは変更できません。",
+            "Windows runs this kind of file itself, so its default program can't be changed.",
+        ],
+    ),
+    (
+        "r3m.ow.no_window",
+        [
+            "无法显示“打开方式”窗口：",
+            "無法顯示「開啟檔案」視窗：",
+            "[プログラムから開く] を表示できませんでした: ",
+            "The Open With window could not be shown: ",
         ],
     ),
     ("r3m.ow.app.paint", ["画图", "小畫家", "ペイント", "Paint"]),

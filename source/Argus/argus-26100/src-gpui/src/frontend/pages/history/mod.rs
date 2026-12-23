@@ -11,6 +11,7 @@ mod axes;
 mod bar;
 mod chooser;
 mod lanes;
+mod marks;
 mod navigator;
 mod picker;
 mod readings;
@@ -23,6 +24,8 @@ mod transition;
 
 use crate::frontend::held::Heard;
 use crate::frontend::motion;
+// Not exported with the configuration (`transfer`): it names the programs run.
+use argus_app::settings::transfer::HISTORY_KINDS;
 use argus_core::watch::WatchState;
 use readings::Reading;
 use series::{FRAME, HOUR, MINUTE, Points, SECOND};
@@ -809,27 +812,32 @@ impl Desktop {
     pub(in crate::frontend) fn history_learn_kinds(&mut self) {
         if !self.perf.history.kinds.loaded {
             self.perf.history.kinds =
-                state::Kinds::from_saved(&self.prefs.get::<Value>("history.kinds", Value::Null));
+                state::Kinds::from_saved(&self.prefs.get::<Value>(HISTORY_KINDS, Value::Null));
         }
         // Per name: whether one instance is an app, whether all are ones
-        // Task Manager lists as Windows' (`model::SectionKind::of`).
-        let mut by_name: HashMap<&str, (bool, bool)> = HashMap::new();
+        // Task Manager lists as Windows' (`model::SectionKind::of`), and
+        // what they tell of the program for the marks after the name.
+        let mut by_name: HashMap<&str, (bool, bool, state::Told)> = HashMap::new();
         for process in self.snapshot.as_ref().map_or(&[][..], |s| &s.processes) {
             let name = process.name.as_ref();
             if name.is_empty() {
                 continue;
             }
-            let entry = by_name.entry(name).or_insert((false, true));
+            let entry = by_name
+                .entry(name)
+                .or_insert((false, true, state::Told::default()));
             entry.0 |= process.in_apps();
             entry.1 &= process.windows_core;
+            entry.2.add(process);
         }
         let mut changed = false;
-        for (name, (app, windows)) in by_name {
+        for (name, (app, windows, told)) in by_name {
             changed |= self.perf.history.kinds.note(name, app, windows);
+            changed |= self.perf.history.kinds.note_marks(name, told);
         }
         if changed {
             self.prefs
-                .set("history.kinds", self.perf.history.kinds.saved());
+                .set(HISTORY_KINDS, self.perf.history.kinds.saved());
         }
     }
 
@@ -859,16 +867,36 @@ impl Desktop {
     pub(in crate::frontend) fn history_forget_kinds(&mut self) {
         self.perf.history.kinds.clear();
         self.perf.history.kinds.loaded = true;
-        self.prefs.set("history.kinds", Value::Null);
+        self.prefs.set(HISTORY_KINDS, Value::Null);
     }
 
     /// The readings there are, from what was recorded.
     fn history_catalogue(&mut self) {
         self.perf.history.readings = match self.perf.history.source {
-            Source::System => readings::catalogue(&self.perf.history.channels, &self.nav.palette),
+            Source::System => {
+                let hardware = self.snapshot.as_ref().map(|s| &s.hardware);
+                self.perf.history.catalogue_gpus = hardware
+                    .into_iter()
+                    .flat_map(|hw| &hw.gpus)
+                    .map(|gpu| gpu.info.clone())
+                    .collect();
+                readings::catalogue(&self.perf.history.channels, &self.nav.palette, hardware)
+            }
             Source::Watch => readings::watch_catalogue(&self.nav.palette),
         };
         self.perf.history.catalogue_key = (self.nav.palette.dark, argus_core::i18n::locale() as u8);
+    }
+
+    // Adapters can arrive, leave or change order without changing any channel.
+    fn history_gpus_changed(&self) -> bool {
+        let previous = &self.perf.history.catalogue_gpus;
+        let current = self.snapshot.as_ref().map_or(&[][..], |s| &s.hardware.gpus);
+        self.perf.history.source == Source::System
+            && (previous.len() != current.len()
+                || previous
+                    .iter()
+                    .zip(current)
+                    .any(|(info, gpu)| !Arc::ptr_eq(info, &gpu.info)))
     }
 
     fn history_reading(&self, id: &str) -> Option<&Reading> {
@@ -1186,6 +1214,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.nav.page == Page::History && self.history_gpus_changed() {
+            self.history_redraw(window, cx);
+        }
         if self.nav.page == Page::History
             && self.perf.history.follow
             && self.options.fixture.is_none()
@@ -1406,20 +1437,14 @@ impl Desktop {
             .unwrap_or(self.perf.history.view)
     }
 
-    fn history_trend_of(&self, lane: &state::Lane) -> &'static str {
-        self.history_reading(&lane.reading)
-            .and_then(|reading| reading.process)
-            .unwrap_or("cpu")
-    }
-
+    /// The table's trend follows the topmost lane.
     fn history_trend_key(&self) -> &'static str {
         self.perf
             .history
             .live_lanes()
             .next()
             .and_then(|lane| self.history_reading(&lane.reading))
-            .and_then(|reading| reading.process)
-            .unwrap_or("cpu")
+            .map_or("cpu", |reading| reading.trend)
     }
 
     fn history_ask_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1462,7 +1487,7 @@ impl Desktop {
                 .perf
                 .history
                 .live_lanes()
-                .filter_map(|lane| self.history_reading(&lane.reading).and_then(|r| r.process))
+                .filter_map(|lane| self.history_reading(&lane.reading)?.process_curve())
                 .collect::<Vec<_>>();
             keys.sort();
             keys.dedup();
@@ -1992,9 +2017,11 @@ impl Desktop {
         cx.notify();
     }
 
-    /// Keyboard on the history page: arrows move the cursor (Shift ten at a
-    /// time), Home goes to the earliest point, End back to the latest, + and −
-    /// zoom, 0 shows the whole range, Esc clears the cursor and selection.
+    /// Keyboard on the history page: Left and Right move the cursor (Shift ten
+    /// at a time), Home goes to the earliest point, End back to the latest, +
+    /// and − zoom, 0 shows the whole range, Esc clears the cursor and
+    /// selection. Up and Down select the process row above or below, Enter
+    /// opens it as a double-click does.
     pub(in crate::frontend) fn history_key(
         &mut self,
         key: &str,
@@ -2021,6 +2048,13 @@ impl Desktop {
         // Typing in the table's search box keeps its keys.
         if self.history_searching(window, cx) {
             return false;
+        }
+        match key {
+            "up" | "down" => {
+                return self.history_table_step(if key == "up" { -1 } else { 1 }, window, cx);
+            }
+            "enter" => return self.history_table_enter(window, cx),
+            _ => {}
         }
         let clock = self.history_clock();
         match key {
@@ -2207,7 +2241,7 @@ impl Desktop {
     }
 
     /// The page's state for the test controls (`inspectLayout.history`).
-    pub(in crate::frontend) fn history_inspect(&self, cx: &App) -> Value {
+    pub(in crate::frontend) fn history_inspect(&self, window: &Window, cx: &App) -> Value {
         let h = &self.perf.history;
         json!({
             "page": h.source.as_str(),
@@ -2225,6 +2259,8 @@ impl Desktop {
             "extent": [h.extent.0, h.extent.1],
             "pin": h.pin,
             "selection": h.selection.map(|(a, b)| [a, b]),
+            "tableSelected": h.selected,
+            "tableFocused": h.table_focus.as_ref().is_some_and(|focus| focus.is_focused(window)),
             "mode": if h.mode == TableMode::Range { "range" } else { "moment" },
             "lanes": h.live_lanes().map(|l| json!({"id": l.id, "reading": l.reading, "overlay": l.overlay, "weight": l.weight})).collect::<Vec<_>>(),
             "active": h.active,
@@ -2248,6 +2284,7 @@ impl Desktop {
         self.history_restore();
         if self.perf.history.catalogue_key
             != (self.nav.palette.dark, argus_core::i18n::locale() as u8)
+            || self.history_gpus_changed()
         {
             self.history_catalogue();
         }

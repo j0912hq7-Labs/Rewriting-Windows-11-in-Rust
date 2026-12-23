@@ -8,6 +8,16 @@ use crate::build_info::Channel;
 use crate::settings::SettingsStore;
 use crate::update::{Release, UpdateState};
 
+/// The parent's, in the standalone Arke: the image has no What's new (S2C).
+fn setup_workspace<'a>(
+    cx: &'a mut TestAppContext,
+    fs: Arc<FakeFs>,
+    start: &str,
+) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+    standalone(cx);
+    super::setup_workspace(cx, fs, start)
+}
+
 fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings)) {
     cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
     cx.run_until_parked();
@@ -708,6 +718,9 @@ fn the_whats_new_star_line_only_opens_github(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    // The folder landing remembers it as the last one: let that happen before settings are read.
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
     cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
     ws.update_in(cx, |ws, window, cx| {
         ws.open_whats_new(crate::workspace::whats_new_page::Mode::Browse, window, cx);
@@ -979,6 +992,7 @@ fn a_screen_reader_hears_the_update_state(cx: &mut TestAppContext) {
 /// An installer that exits before installing (Windows' approval prompt declined, for an all-users
 /// install) leaves Arke open and saying the update didn't happen, instead of Arke being gone.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "the Windows installer and its exit codes")]
 fn an_installer_that_stops_early_leaves_arke_open(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
@@ -1009,6 +1023,7 @@ fn an_installer_that_stops_early_leaves_arke_open(cx: &mut TestAppContext) {
 /// Declining the approval prompt for a downloaded installer keeps the corner notice up with the
 /// reason and Try again, and the sidebar badge; the installer is kept for the retry.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "the Windows installer and its exit codes")]
 fn a_declined_installer_keeps_the_notice_with_a_retry(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);

@@ -22,11 +22,16 @@ use crate::settings::{
 };
 use crate::shell::hotkey::{HotkeyChange, HotkeyFinish};
 
-pub(super) fn settings_view(app: &Host) -> SettingsView {
-    settings_view_with(app, false)
+/// The settings as they are, with the graphics adapters as listed last. Waits
+/// for nothing: the interface reads them on its own thread.
+pub fn settings_view(app: &Host) -> SettingsView {
+    settings_view_with(app, crate::settings::graphics_adapters())
 }
 
-fn settings_view_with(app: &Host, refresh_gpus: bool) -> SettingsView {
+fn settings_view_with(
+    app: &Host,
+    graphics_adapters: Vec<crate::settings::SelectedAdapter>,
+) -> SettingsView {
     let store = app.settings();
     let mut settings = store.get();
     if store.unread() {
@@ -39,14 +44,15 @@ fn settings_view_with(app: &Host, refresh_gpus: bool) -> SettingsView {
         autostart: autostart::enabled(&app.package_info().name),
         hotkey_error: crate::shell::hotkey::error(app),
         default_hotkey: crate::settings::DEFAULT_HOTKEY,
-        graphics_adapters: crate::settings::list_graphics_adapters(refresh_gpus),
+        graphics_adapters,
         unread: store.unread(),
         history_left_behind: None,
     }
 }
 
+/// The settings, with the graphics adapters listed again.
 pub fn get_settings(app: &Host) -> SettingsView {
-    settings_view_with(app, true)
+    settings_view_with(app, crate::settings::list_graphics_adapters())
 }
 
 pub fn privileged_service_status() -> Result<ServiceStatus, Guided> {
@@ -81,18 +87,20 @@ pub fn manage_privileged_service(
     Ok(status)
 }
 
-/// Switches the language at once; the change is returned to save off the
-/// interface thread ([`save_change`]).
+/// Updates the catalog locale and returns the new view; save with
+/// [`save_change`]. See [`app_commands::set_language`].
 pub fn set_language(app: &Host, language: Language) -> (SettingsView, Unsaved) {
     let unsaved =
         app_commands::set_language(app.settings(), &HostShellPort(Some(app)), language, |loc| {
             crate::catalog::set_locale(loc);
         });
+    // The offered release's notes, in the new language where it has them.
+    crate::updater::language_changed(app);
     (settings_view(app), unsaved)
 }
 
-/// Switches the theme at once; the change is returned to save off the
-/// interface thread ([`save_change`]).
+/// Applies the theme and returns the new view; save with [`save_change`].
+/// See [`app_commands::set_theme`].
 pub fn set_theme(app: &Host, theme: Theme) -> (SettingsView, Unsaved) {
     let unsaved = app_commands::set_theme(app.settings(), &HostShellPort(Some(app)), theme);
     (settings_view(app), unsaved)
@@ -153,7 +161,7 @@ pub fn set_update_notify(app: &Host, enabled: bool) -> Result<SettingsView, Stri
 /// system's software rasterizer. The open windows change renderer in place.
 pub fn set_hardware_acceleration(app: &Host, enabled: bool) -> Result<SettingsView, String> {
     app_commands::set_hardware_acceleration(app.settings(), &HostGraphicsPort, enabled)?;
-    Ok(settings_view_with(app, true))
+    Ok(get_settings(app))
 }
 
 /// Selects which hardware graphics adapter draws the interface while hardware
@@ -161,7 +169,7 @@ pub fn set_hardware_acceleration(app: &Host, enabled: bool) -> Result<SettingsVi
 pub fn set_graphics_adapter(app: &Host, adapter: GraphicsAdapter) -> Result<SettingsView, String> {
     let log_id = graphics_adapter_log(&adapter);
     app_commands::set_graphics_adapter(app.settings(), &HostGraphicsPort, adapter, &log_id)?;
-    Ok(settings_view_with(app, true))
+    Ok(get_settings(app))
 }
 
 /// Records that the first start of this version has been dealt with, so what
@@ -179,14 +187,15 @@ fn is_isolated_test(app: &Host) -> bool {
             .starts_with("dev.argus.taskmanager.test.")
 }
 
+/// See [`app_commands::set_close_to_tray`]. The system task manager has no
+/// tray icon to come back from.
 pub fn set_close_to_tray(app: &Host, value: bool) -> Result<SettingsView, String> {
     let effective = if is_isolated_test(app) { value } else { false };
     app_commands::set_close_to_tray(app.settings(), effective)?;
     Ok(settings_view(app))
 }
 
-/// Whether the tray icon shows, its look, its hover card and what a right
-/// click opens; each one given changes, and the icon follows at once.
+/// See [`app_commands::set_tray`]. The tray icon stays off outside tests.
 pub fn set_tray(app: &Host, mut patch: TrayPatch) -> Result<SettingsView, String> {
     if !is_isolated_test(app) {
         patch.visible = Some(false);
@@ -324,7 +333,8 @@ pub fn set_kernel_sensors(
     Ok(settings_view(app))
 }
 
-/// Serializes current in-memory settings and preferences to `path`.
+/// Stamps local time and exports settings and preferences. See
+/// [`app_commands::export_config`].
 pub fn export_config(
     app: &Host,
     path: PathBuf,
@@ -341,14 +351,14 @@ pub fn export_config(
     .map_err(|(op, error)| HostActionError::Transfer { op, error })
 }
 
-/// Reads and validates a configuration file off the UI thread.
+/// See [`app_commands::read_config_import`].
 pub fn read_config_import(path: PathBuf) -> Result<ImportedConfig, HostActionError> {
     app_commands::read_config_import(&path)
         .map_err(|(op, error)| HostActionError::Transfer { op, error })
 }
 
-/// Applies imported settings while keeping local-only fields, returning the
-/// pre-import copy for rollback if preference persistence subsequently fails.
+/// Flushes pending host settings before applying imported ones. See
+/// [`app_commands::apply_imported_settings`].
 pub fn apply_imported_settings(
     app: &Host,
     imported: Settings,

@@ -1,14 +1,15 @@
 //! Native Unicode modal input, so IME, tab order, Enter and Escape use USER32.
 use super::super::super::ffi;
 use super::super::super::l10n::{self, ShellLang};
+use super::super::super::shell_loop::modal;
 use super::{NAME_MAX, invalid};
 use std::cell::Cell;
 use std::io;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     BS_DEFPUSHBUTTON, DS_CENTER, DS_MODALFRAME, DS_SETFONT, DialogBoxIndirectParamW,
-    ES_AUTOHSCROLL, EndDialog, GetDlgItem, GetWindowTextLengthW, GetWindowTextW, IDYES,
-    MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_YESNO, MessageBoxW, SendMessageW,
+    ES_AUTOHSCROLL, EndDialog, GetDlgItem, GetWindowTextLengthW, GetWindowTextW, IDOK,
+    MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_OKCANCEL, MessageBoxW, SendMessageW,
     SetWindowTextW, WM_CLOSE, WM_COMMAND, WM_INITDIALOG, WS_BORDER, WS_CAPTION, WS_CHILD, WS_POPUP,
     WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
 };
@@ -95,29 +96,29 @@ pub(super) fn error(owner: ffi::HWND, failure: &io::Error) {
     let title = ffi::wide(words().title);
     let text = ffi::wide(&failure.to_string());
     // SAFETY: both UTF-16 buffers live through this modal call.
-    unsafe {
+    modal(|| unsafe {
         MessageBoxW(
             Some(HWND(owner)),
             PCWSTR(text.as_ptr()),
             PCWSTR(title.as_ptr()),
             MB_OK | MB_ICONERROR,
         );
-    }
+    });
 }
 
 pub(super) fn confirm_extension(owner: ffi::HWND) -> bool {
     let copy = words();
     let title = ffi::wide(copy.title);
     let text = ffi::wide(copy.extension);
-    // SAFETY: the buffers are owned here. No, close and failure all decline the change.
-    unsafe {
+    // SAFETY: the buffers are owned here. Cancel, Escape and failure all decline the change.
+    modal(|| unsafe {
         MessageBoxW(
             Some(HWND(owner)),
             PCWSTR(text.as_ptr()),
             PCWSTR(title.as_ptr()),
-            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
-        ) == IDYES
-    }
+            MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
+        ) == IDOK
+    })
 }
 
 fn dword(data: &mut Vec<u16>, value: u32) {
@@ -256,7 +257,7 @@ pub(super) fn ask(owner: ffi::HWND, text: &str, selection: usize) -> io::Result<
     TEXT.set(Some(text.to_owned()));
     // SAFETY: synchronous dialog, DWORD-aligned template and a live owner.
     // Only a bounded integer (the selection length) travels in LPARAM.
-    let result = unsafe {
+    let result = modal(|| unsafe {
         let module = HINSTANCE(ffi::GetModuleHandleW(std::ptr::null()));
         DialogBoxIndirectParamW(
             Some(module),
@@ -265,7 +266,7 @@ pub(super) fn ask(owner: ffi::HWND, text: &str, selection: usize) -> io::Result<
             Some(procedure),
             LPARAM(selection as isize),
         )
-    };
+    });
     let reply = TEXT.take();
     match result {
         0 => Ok(None),

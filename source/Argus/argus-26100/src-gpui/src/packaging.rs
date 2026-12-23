@@ -1,6 +1,6 @@
 //! Installer-only commands, handled before settings, collection or window creation.
 pub fn run_mode() -> Option<i32> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let args: Vec<_> = argus_core::arguments().into_iter().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--argus-build-info")
             if args.len() == 1

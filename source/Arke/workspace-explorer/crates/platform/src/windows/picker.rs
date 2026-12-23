@@ -19,7 +19,6 @@ use std::process::{Command, Stdio};
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
     FOS_DONTADDTORECENT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FileOpenDialog,
@@ -175,16 +174,9 @@ pub fn pick(
         Ok(())
     })();
     let _ = child.wait();
-    // A modal dialog disables its owner and enables it again when it closes. If the child died
-    // with the dialog open that never happened; don't leave Arke's window disabled.
+    // The child may have died with the dialog open; don't leave Arke's window disabled.
     if let Some(owner) = owner {
-        let hwnd = HWND(owner.raw() as *mut core::ffi::c_void);
-        // SAFETY: plain Win32 call on Arke's own window handle.
-        if !unsafe { IsWindowEnabled(hwnd) }.as_bool() {
-            // Its result (whether the window was disabled before) says nothing we need.
-            // SAFETY: plain Win32 call on Arke's own window handle.
-            let _ = unsafe { EnableWindow(hwnd, true) };
-        }
+        crate::windows::process::give_back(owner);
     }
     talked?;
     let reply: Reply = serde_json::from_str(line.trim()).map_err(|e| {

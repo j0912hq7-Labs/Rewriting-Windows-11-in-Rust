@@ -1,18 +1,21 @@
 //! Foreground keyboard label, adapted from WinRust 0.8.3 topbar/lang.rs.
 //! Copyright (c) 2026 Lemxy. MIT license in LICENSE-WinRust-MIT.txt.
 //! This worker only reads mode bits. It never reads composition, text or keys.
+//! The limit for failed reads follows commit d10472b of the same file (#1358, issue #1340).
 use super::{Target, ffi, read};
 use std::cell::Cell;
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
 
 const IME_CMODE_NATIVE: usize = 1;
 const WM_IME_CONTROL: u32 = 0x0283;
 const SMTO_ERRORONEXIT: u32 = 0x0020;
-const VALID_FOR: Duration = Duration::from_millis(700);
+/// Failed reads in a row after which a mode counts as unknown. One failure keeps the last
+/// value. An application that does not answer must not leave a wrong one on the taskbar.
+const MISS_LIMIT: u32 = 4;
+const UNKNOWN: &str = "—";
 const LOCALE_SISO639LANGNAME: u32 = 0x59;
 
-#[link(name = "Imm32")]
+#[link(name = "imm32.dll", kind = "raw-dylib", modifiers = "+verbatim")]
 unsafe extern "system" {
     fn ImmGetDefaultIMEWnd(hwnd: ffi::HWND) -> ffi::HWND;
 }
@@ -63,37 +66,78 @@ struct Source {
     hkl: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    Mode(&'static str),
+    /// The application gave no answer in time.
+    Silent,
+    /// There is nobody to ask: no input method, or a window of another account.
+    Closed,
+}
+
 #[derive(Clone, Copy)]
 struct Sample {
     source: Source,
-    at: Instant,
-    mode: &'static str,
+    reading: Reading,
 }
 
-impl Sample {
-    fn for_input(self, source: Source, now: Instant) -> Option<&'static str> {
-        (self.source == source && now.checked_duration_since(self.at)? <= VALID_FOR)
-            .then_some(self.mode)
+/// What is known about one field with one layout.
+#[derive(Clone, Copy)]
+struct Known {
+    source: Source,
+    mode: Option<&'static str>,
+    misses: u32,
+}
+
+impl Known {
+    fn new(source: Source) -> Self {
+        Self {
+            source,
+            mode: None,
+            misses: 0,
+        }
+    }
+
+    /// An answer for another field or layout says nothing about this one.
+    fn learn(&mut self, sample: Sample) {
+        if sample.source != self.source {
+            return;
+        }
+        (self.mode, self.misses) = match sample.reading {
+            Reading::Mode(mode) => (Some(mode), 0),
+            Reading::Silent => (self.mode, self.misses.saturating_add(1)),
+            Reading::Closed => (None, 0),
+        };
+    }
+
+    /// Nothing while the first answer is due or none can come. The caller names the language then.
+    fn text(self) -> Option<&'static str> {
+        if self.misses < MISS_LIMIT {
+            self.mode
+        } else {
+            Some(UNKNOWN)
+        }
     }
 }
 
 struct Indicator {
     send: mpsc::SyncSender<Source>,
     receive: mpsc::Receiver<Sample>,
-    last: Cell<Option<Sample>>,
+    known: Cell<Option<Known>>,
 }
 thread_local! { static INDICATOR: Option<Indicator> = worker(); }
 
-fn poll(source: Source) -> Option<&'static str> {
-    if read(source.field)? != source.hkl {
-        return None;
+fn poll(source: Source) -> Reading {
+    let current = || read(source.field) == Some(source.hkl);
+    if !current() {
+        return Reading::Closed;
     }
     // SAFETY: the HWND belongs to the thread just checked. Null means unavailable.
     let ime = unsafe { ImmGetDefaultIMEWnd(source.field.hwnd as ffi::HWND) };
     if ime.is_null() || !super::super::desktop_actor::destination(ime) {
-        return None;
+        return Reading::Closed;
     }
-    let label = chinese_mode(|command| {
+    let mode = chinese_mode(|command| {
         if !super::super::desktop_actor::destination(ime) {
             return None;
         }
@@ -112,8 +156,11 @@ fn poll(source: Source) -> Option<&'static str> {
             )
         };
         (status != 0).then_some(reply)
-    })?;
-    (read(source.field)? == source.hkl).then_some(label)
+    });
+    match mode {
+        Some(mode) if current() => Reading::Mode(mode),
+        _ => Reading::Silent,
+    }
 }
 
 fn worker() -> Option<Indicator> {
@@ -123,20 +170,15 @@ fn worker() -> Option<Indicator> {
         .name("S2C input indicator".to_owned())
         .spawn(move || {
             while let Ok(source) = rx.recv() {
-                if let Some(mode) = poll(source) {
-                    let _ = result.try_send(Sample {
-                        source,
-                        at: Instant::now(),
-                        mode,
-                    });
-                }
+                let reading = poll(source);
+                let _ = result.try_send(Sample { source, reading });
             }
         })
         .ok()?;
     Some(Indicator {
         send: tx,
         receive,
-        last: Cell::new(None),
+        known: Cell::new(None),
     })
 }
 
@@ -194,17 +236,27 @@ pub(super) fn label(hwnd: ffi::HWND, tid: u32, hkl: usize) -> Option<String> {
         hkl,
     };
     INDICATOR.with(|probe| {
-        let probe = probe.as_ref()?;
-        if let Ok(sample) = probe.receive.try_recv() {
-            probe.last.set(Some(sample));
+        let Some(probe) = probe else {
+            return Some(UNKNOWN.to_owned());
+        };
+        let mut known = probe
+            .known
+            .get()
+            .filter(|known| known.source == source)
+            .unwrap_or_else(|| Known::new(source));
+        match probe.receive.try_recv() {
+            Ok(sample) => known.learn(sample),
+            Err(mpsc::TryRecvError::Empty) => {}
+            // A worker that is gone answers nothing any more.
+            Err(mpsc::TryRecvError::Disconnected) => known.learn(Sample {
+                source,
+                reading: Reading::Silent,
+            }),
         }
+        probe.known.set(Some(known));
         // The UI never waits for an application. A full queue coalesces refreshes.
         let _ = probe.send.try_send(source);
-        probe
-            .last
-            .get()?
-            .for_input(source, Instant::now())
-            .map(str::to_owned)
+        known.text().map(str::to_owned)
     })
 }
 
@@ -227,23 +279,52 @@ mod tests {
         assert_eq!(mode(Some(1), None), None);
         assert_eq!(mode(None, Some(1)), None);
     }
+    const FIELD: Source = Source {
+        field: Target { hwnd: 1, tid: 2 },
+        hkl: 0x08040804,
+    };
+
+    fn answer(source: Source, reading: Reading) -> Sample {
+        Sample { source, reading }
+    }
+
+    /// Issue #1340. The indicator showed 中 again when an application in 英 mode stopped answering.
+    #[test]
+    fn an_unanswered_mode_expires_to_the_neutral_sign_and_comes_back() {
+        let mut known = Known::new(FIELD);
+        assert_eq!(known.text(), None, "the first answer is due");
+        known.learn(answer(FIELD, Reading::Mode("英")));
+        for _ in 1..MISS_LIMIT {
+            known.learn(answer(FIELD, Reading::Silent));
+            assert_eq!(
+                known.text(),
+                Some("英"),
+                "a busy application keeps its value"
+            );
+        }
+        for _ in 0..2 {
+            known.learn(answer(FIELD, Reading::Silent));
+            assert_eq!(known.text(), Some(UNKNOWN));
+        }
+        known.learn(answer(FIELD, Reading::Mode("中")));
+        known.learn(answer(FIELD, Reading::Silent));
+        assert_eq!(known.text(), Some("中"), "an answer starts the count again");
+    }
+
+    #[test]
+    fn silence_is_unknown_but_a_closed_window_shows_its_language() {
+        for (reading, text) in [(Reading::Silent, Some(UNKNOWN)), (Reading::Closed, None)] {
+            let mut known = Known::new(FIELD);
+            for _ in 0..MISS_LIMIT {
+                known.learn(answer(FIELD, reading));
+            }
+            assert_eq!(known.text(), text);
+        }
+    }
+
     #[test]
     fn mode_cannot_leak_across_fields_or_layouts() {
-        let s = Source {
-            field: Target { hwnd: 1, tid: 2 },
-            hkl: 0x08040804,
-        };
-        let at = Instant::now();
-        let cached = Sample {
-            source: s,
-            at,
-            mode: "英",
-        };
-        assert_eq!(cached.for_input(s, at + VALID_FOR), Some("英"));
-        assert_eq!(
-            cached.for_input(s, at + VALID_FOR + Duration::from_millis(1)),
-            None
-        );
+        let s = FIELD;
         for other in [
             Source {
                 field: Target { hwnd: 2, ..s.field },
@@ -258,7 +339,14 @@ mod tests {
                 ..s
             },
         ] {
-            assert_eq!(cached.for_input(other, at), None);
+            let mut known = Known::new(s);
+            known.learn(answer(other, Reading::Mode("英")));
+            assert_eq!(known.text(), None);
+            known.learn(answer(s, Reading::Mode("中")));
+            for _ in 0..MISS_LIMIT {
+                known.learn(answer(other, Reading::Silent));
+            }
+            assert_eq!(known.text(), Some("中"));
         }
     }
     #[test]
@@ -289,7 +377,7 @@ mod tests {
                 field: Target { hwnd: 0, tid: 1 },
                 hkl: 0x08040804
             }),
-            None
+            Reading::Closed
         );
     }
 }

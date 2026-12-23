@@ -7,7 +7,7 @@ const UI_IDS: &[&str] = &[
     "MicrosoftWindows.Client.CoreAI_cw5n1h2txyewy!ClickToDoApp",
 ];
 
-const INBOX: [(&str, &str, &str); 6] = [
+const INBOX: [(&str, &str, &str); 5] = [
     (
         "Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI",
         "Microsoft.SecHealthUI_1000.29716.1001.0_x64__8wekyb3d8bbwe",
@@ -17,11 +17,6 @@ const INBOX: [(&str, &str, &str); 6] = [
         "Microsoft.Copilot_8wekyb3d8bbwe!App",
         r"Microsoft.Copilot_0.25061.2.0_x64__8wekyb3d8bbwe",
         "CopilotNative.exe",
-    ),
-    (
-        "Microsoft.YourPhone_8wekyb3d8bbwe!App",
-        r"Microsoft.YourPhone_1.26062.148.0_x64__8wekyb3d8bbwe",
-        "PhoneExperienceHost.exe",
     ),
     (
         "Microsoft.BingNews_8wekyb3d8bbwe!AppexNews",
@@ -118,7 +113,8 @@ mod tests {
             "MicrosoftWindows.Client.WebExperience_cw5n1h2txyewy!Global.WidgetPicker",
             "Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.WidgetsApp",
             "Microsoft.BingNews_8wekyb3d8bbwe!App",
-            "Microsoft.YourPhone_other!App",
+            // The image has no Phone Link; whoever installs it for the mobile devices page keeps it.
+            "Microsoft.YourPhone_8wekyb3d8bbwe!App",
             "Microsoft.Copilot_8wekyb3d8bbwe!Other",
             "Copilot",
             "Phone Link",

@@ -1,7 +1,8 @@
 //! Position the system's composition and candidate windows at the custom
 //! search field. The renderer owns the visible caret; the hidden USER32
 //! caret supplies the same location to legacy IMEs and accessibility tools.
-use super::ffi::{HWND as RawWindow, RECT as Area, VK_BACK, VK_DELETE};
+use super::ffi::{HWND as RawWindow, PostMessageW, RECT as Area, VK_BACK, VK_DELETE, WM_CHAR};
+use arke_platform::windows::fileops::clipboard_text;
 use std::cell::Cell;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::UI::Input::Ime::{
@@ -116,6 +117,40 @@ fn candidate_indices(mask: u32) -> impl Iterator<Item = u32> {
     (0..32).filter(move |index| wanted & (1u32 << index) != 0)
 }
 
+/// What Ctrl+V sends the search field as a character.
+pub(super) const PASTE: usize = 0x16;
+
+/// Types the clipboard's text into the search field of `menu`. It is read on a thread of its own:
+/// the program it comes from may take its time to give it, or hang.
+pub(super) fn paste(menu: RawWindow) {
+    let menu = menu as usize;
+    let _ = std::thread::Builder::new()
+        .name("s2c-start-paste".into())
+        .spawn(move || match clipboard_text() {
+            Ok(text) => {
+                for unit in typed(&text.unwrap_or_default()) {
+                    // SAFETY: a number for a window that takes no harm from it once it is closed.
+                    unsafe {
+                        PostMessageW(menu as RawWindow, WM_CHAR, usize::from(unit), 0);
+                    }
+                }
+            }
+            Err(error) => log::info!("s2c-start: nothing to paste: {error}"),
+        });
+}
+
+/// The first line of `text` that says something, as far as the search field has room for it. The
+/// field takes a control character for a key, and one of them would paste again.
+fn typed(text: &str) -> Vec<u16> {
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty());
+    let shown = line.unwrap_or_default().chars().filter(|c| !c.is_control());
+    let fits: String = shown.take(LIMIT).collect();
+    fits.encode_utf16().collect()
+}
+
+/// How many characters the search field takes.
+const LIMIT: usize = 64;
+
 /// A Unicode window receives one UTF-16 code unit per WM_CHAR message.
 /// Limit the query in Unicode scalars so CJK text has the same capacity.
 #[derive(Default, Clone, Copy)]
@@ -207,7 +242,7 @@ impl Query {
             self.selection = Selection::All;
             return true;
         }
-        if ch.is_control() || (!self.selected() && text.chars().count() >= 64) {
+        if ch.is_control() || (!self.selected() && text.chars().count() >= LIMIT) {
             return false;
         }
         if self.selected() {
@@ -306,6 +341,15 @@ mod tests {
             candidate_indices(0x8000_0005).collect::<Vec<_>>(),
             vec![0, 2, 31]
         );
+    }
+    #[test]
+    fn one_line_of_what_is_pasted_is_typed() {
+        let text = |typed: Vec<u16>| String::from_utf16(&typed).unwrap();
+        assert_eq!(text(typed("\r\n\t 记事本 𠮷 \r\n画图")), "记事本 𠮷");
+        assert_eq!(text(typed("  \r\n")), "");
+        // Ctrl+A and Ctrl+V themselves.
+        assert_eq!(text(typed("a\u{1}\t\u{16}b")), "ab");
+        assert_eq!(text(typed(&"中".repeat(100))).chars().count(), LIMIT);
     }
     #[test]
     fn unicode_search_decodes_pairs_without_collecting_control_characters() {

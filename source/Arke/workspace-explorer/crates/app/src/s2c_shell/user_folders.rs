@@ -3,6 +3,7 @@
 use std::path::Path;
 mod registry;
 pub(crate) use registry::after_registration;
+pub(super) use registry::owner_known;
 
 const IMAGE: &str = r"%SystemRoot%\explorer.exe";
 const SERVER: &str = r#""%SystemRoot%\explorer.exe" -Embedding"#;
@@ -18,6 +19,9 @@ pub(super) struct Deployment<'a> {
     pub image: &'a Path,
     pub desktop_owner: bool,
     pub elevated: bool,
+    /// The user of this token is the verified owner of the desktop. Elevation alone tells
+    /// nothing: with `EnableLUA=0` Windows has no other tokens.
+    pub owner_verified: bool,
     pub safe_mode: bool,
     pub appid: &'a str,
     pub run_as: &'a str,
@@ -29,32 +33,55 @@ pub(super) struct Deployment<'a> {
 }
 
 impl Deployment<'_> {
-    fn image_for_user(&self) -> Option<&'static str> {
-        let root = self.system.parent()?;
-        let exe = self.image.to_str()?;
-        if self.build != "29716"
-            || !self.desktop_owner
-            || self.elevated
-            || self.safe_mode
-            || !self.live_server
-            || !self.stock_folder_delegate
-            || !self.user_class_absent
-            || !self.system.is_absolute()
-            || !self.system.file_name()?.eq_ignore_ascii_case("System32")
-            || !root
-                .join("explorer.exe")
-                .as_os_str()
-                .eq_ignore_ascii_case(self.image.as_os_str())
-            || !self.appid.eq_ignore_ascii_case(HANDLER)
-            || !self.run_as.eq_ignore_ascii_case("Interactive User")
-            || !self.local_server.eq_ignore_ascii_case(SERVER)
-            || !["explorer.exe", exe, IMAGE, &format!("\"{exe}\"")]
-                .iter()
-                .any(|e| self.winlogon_shell.eq_ignore_ascii_case(e))
-        {
-            return None;
+    /// The program of the user's routes, or the first condition that is not met.
+    fn image_for_user(&self) -> Result<&'static str, &'static str> {
+        let exe = self.image.to_str().ok_or("image")?;
+        let root = self.system.parent().ok_or("system directory")?;
+        let conditions = [
+            ("Windows build", self.build == "29716"),
+            ("desktop", self.desktop_owner),
+            (
+                "owner of the desktop",
+                !self.elevated || self.owner_verified,
+            ),
+            ("normal mode", !self.safe_mode),
+            ("COM server", self.live_server),
+            ("standard folder handler", self.stock_folder_delegate),
+            ("empty user class", self.user_class_absent),
+            (
+                "system directory",
+                self.system.is_absolute()
+                    && self
+                        .system
+                        .file_name()
+                        .is_some_and(|name| name.eq_ignore_ascii_case("System32")),
+            ),
+            (
+                "image",
+                root.join("explorer.exe")
+                    .as_os_str()
+                    .eq_ignore_ascii_case(self.image.as_os_str()),
+            ),
+            ("AppID", self.appid.eq_ignore_ascii_case(HANDLER)),
+            (
+                "RunAs",
+                self.run_as.eq_ignore_ascii_case("Interactive User"),
+            ),
+            (
+                "LocalServer32",
+                self.local_server.eq_ignore_ascii_case(SERVER),
+            ),
+            (
+                "Winlogon shell",
+                ["explorer.exe", exe, IMAGE, &format!("\"{exe}\"")]
+                    .iter()
+                    .any(|e| self.winlogon_shell.eq_ignore_ascii_case(e)),
+            ),
+        ];
+        match conditions.into_iter().find(|&(_, met)| !met) {
+            Some((name, _)) => Err(name),
+            None => Ok(IMAGE),
         }
-        Some(IMAGE)
     }
 }
 
@@ -85,6 +112,17 @@ pub(super) struct Report {
     pub unavailable: usize,
 }
 
+impl Report {
+    /// A profile that needs nothing is the normal case and stays out of the log.
+    fn level(&self) -> log::Level {
+        match (self.unavailable, self.added) {
+            (0, 0) => log::Level::Debug,
+            (0, _) => log::Level::Info,
+            _ => log::Level::Warn,
+        }
+    }
+}
+
 pub(super) trait Profile {
     /// Reads default shell choice and shell class redirects.
     fn untouched_class(&self, class: &str) -> bool;
@@ -98,7 +136,7 @@ pub(super) trait Profile {
 pub(super) fn install_missing(
     profile: &mut impl Profile,
     installed: &Deployment<'_>,
-) -> Option<Report> {
+) -> Result<Report, &'static str> {
     install_classes(profile, installed, |_| true)
 }
 
@@ -124,7 +162,7 @@ fn install_views(
     native: &mut impl Profile,
     redirected: &mut impl Profile,
     installed: &Deployment<'_>,
-) -> Option<(Report, Report)> {
+) -> Result<(Report, Report), &'static str> {
     let exe = installed.image_for_user()?;
     let home = HOME_VERBS.map(|verb| route_for(HOME, verb, exe));
     let retained = || Report {
@@ -138,22 +176,22 @@ fn install_views(
     {
         let mut shared = install_classes(native, installed, |class| class != HOME)?;
         shared.preserved += home.len();
-        return Some((shared, retained()));
+        return Ok((shared, retained()));
     }
     let primary = install_missing(native, installed)?;
     if !native.untouched_class(HOME) || !home.iter().all(|r| native.inspect(r) == State::Installed)
     {
-        return Some((primary, retained()));
+        return Ok((primary, retained()));
     }
     let other = install_classes(redirected, installed, |class| class == HOME)?;
-    Some((primary, other))
+    Ok((primary, other))
 }
 
 fn install_classes(
     profile: &mut impl Profile,
     installed: &Deployment<'_>,
     selected: impl Fn(&str) -> bool,
-) -> Option<Report> {
+) -> Result<Report, &'static str> {
     let exe = installed.image_for_user()?;
     let mut report = Report::default();
     let verbs = [
@@ -209,7 +247,7 @@ fn install_classes(
             }
         }
     }
-    Some(report)
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -260,6 +298,7 @@ mod tests {
             image: Path::new(r"D:\Windows\explorer.exe"),
             desktop_owner: true,
             elevated: false,
+            owner_verified: true,
             safe_mode: false,
             appid: HANDLER,
             run_as: "Interactive User",
@@ -300,6 +339,7 @@ mod tests {
             },
             Deployment {
                 elevated: true,
+                owner_verified: false,
                 ..native()
             },
             Deployment {
@@ -339,10 +379,41 @@ mod tests {
                 ..native()
             },
         ] {
-            assert!(install_missing(&mut p, &item).is_none());
+            assert!(install_missing(&mut p, &item).is_err());
         }
         assert!(p.writes.is_empty());
     }
+
+    /// With `EnableLUA=0` every token is elevated, the one of the desktop's owner too.
+    #[test]
+    fn the_elevated_owner_of_the_desktop_gets_the_routes_and_a_stranger_does_not() {
+        let elevated = |owner_verified| Deployment {
+            elevated: true,
+            owner_verified,
+            ..native()
+        };
+        let mut p = Registry::empty();
+        assert_eq!(
+            install_missing(&mut p, &elevated(false)),
+            Err("owner of the desktop")
+        );
+        assert!(p.writes.is_empty());
+        assert_eq!(install_missing(&mut p, &elevated(true)).unwrap().added, 13);
+    }
+
+    #[test]
+    fn only_a_change_or_a_failure_is_worth_a_line_in_the_log() {
+        let mut p = Registry::empty();
+        let first = install_missing(&mut p, &native()).unwrap();
+        assert_eq!(first.level(), log::Level::Info);
+        let next = install_missing(&mut p, &native()).unwrap();
+        assert_eq!(next.level(), log::Level::Debug);
+        p.current
+            .insert(route_for("Drive", "open", IMAGE).key, State::Unknown);
+        let unreadable = install_missing(&mut p, &native()).unwrap();
+        assert_eq!(unreadable.level(), log::Level::Warn);
+    }
+
     #[test]
     fn redirected_home_fills_only_the_missing_per_user_clsid() {
         let mut primary = Registry::empty();
@@ -407,7 +478,10 @@ mod tests {
             live_server: false,
             ..native()
         };
-        assert!(install_views(&mut primary, &mut other, &bad).is_none());
+        assert_eq!(
+            install_views(&mut primary, &mut other, &bad),
+            Err("COM server")
+        );
         assert!(primary.writes.is_empty() && other.writes.is_empty());
     }
 

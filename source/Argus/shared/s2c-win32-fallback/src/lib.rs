@@ -216,6 +216,7 @@ struct PROCESS_MEMORY_COUNTERS {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetModuleHandleW(name: *const u16) -> HINSTANCE;
+    fn GetCurrentProcessId() -> u32;
     fn LoadLibraryExW(name: *const u16, hfile: HANDLE, flags: u32) -> HANDLE;
     fn GetProcAddress(hmod: HANDLE, name: *const i8) -> *const c_void;
     fn FreeLibrary(hmod: HANDLE) -> i32;
@@ -278,7 +279,9 @@ unsafe extern "system" {
     fn LoadIconW(inst: HINSTANCE, name: *const u16) -> HICON;
     fn GetSystemMetrics(idx: i32) -> i32;
     fn MessageBoxW(hwnd: HWND, text: *const u16, cap: *const u16, typ: u32) -> i32;
-    fn FindWindowW(cls: *const u16, title: *const u16) -> HWND;
+    fn FindWindowExW(parent: HWND, after: HWND, cls: *const u16, title: *const u16) -> HWND;
+    fn GetWindowThreadProcessId(hwnd: HWND, pid: *mut u32) -> u32;
+    fn IsWindowVisible(hwnd: HWND) -> i32;
     fn SetForegroundWindow(hwnd: HWND) -> i32;
 }
 
@@ -460,7 +463,8 @@ pub fn detect_fallback_reason(args: &[String]) -> Option<FallbackReason> {
 
     // Gate 4 preflight: verify DWM composition is active (required for DirectComposition/GPUI).
     let dwm_dll = wide("dwmapi.dll");
-    let h_dwm = unsafe { LoadLibraryExW(dwm_dll.as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
+    let h_dwm =
+        unsafe { LoadLibraryExW(dwm_dll.as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
     if !h_dwm.is_null() {
         type DwmIsCompositionEnabledFn = unsafe extern "system" fn(*mut i32) -> i32;
         let sym = b"DwmIsCompositionEnabled\0";
@@ -501,7 +505,8 @@ fn open_run_new_task_dialog(hwnd: HWND) {
         if !proc.is_null() {
             let run_dlg: RunFileDlgFn = unsafe { std::mem::transmute(proc) };
             let title = wide("新建任务");
-            let prompt = wide("请输入程序、文件夹、文档或 Internet 资源的名称，Windows 将为您打开它。");
+            let prompt =
+                wide("请输入程序、文件夹、文档或 Internet 资源的名称，Windows 将为您打开它。");
             unsafe {
                 run_dlg(hwnd, null_mut(), null(), title.as_ptr(), prompt.as_ptr(), 0);
                 FreeLibrary(hmod);
@@ -618,10 +623,20 @@ unsafe fn populate_processes(list: HWND, status: HWND) {
             let mut lvi: LVITEMW = std::mem::zeroed();
             lvi.state = LVIS_SELECTED | LVIS_FOCUSED;
             lvi.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
-            SendMessageW(list, LVM_SETITEMSTATE, sel as usize, (&lvi as *const LVITEMW) as isize);
+            SendMessageW(
+                list,
+                LVM_SETITEMSTATE,
+                sel as usize,
+                (&lvi as *const LVITEMW) as isize,
+            );
         }
         if prev_top > 0 && prev_top < row {
-            SendMessageW(list, LVM_ENSUREVISIBLE, (row - 1).min(prev_top + 12) as usize, 0);
+            SendMessageW(
+                list,
+                LVM_ENSUREVISIBLE,
+                (row - 1).min(prev_top + 12) as usize,
+                0,
+            );
             SendMessageW(list, LVM_ENSUREVISIBLE, prev_top as usize, 0);
         }
         SendMessageW(list, WM_SETREDRAW, 1, 0);
@@ -670,7 +685,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     0,
                     lv_cls.as_ptr(),
                     null(),
-                    WS_CHILD | WS_VISIBLE | WS_BORDER | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
+                    WS_CHILD
+                        | WS_VISIBLE
+                        | WS_BORDER
+                        | LVS_REPORT
+                        | LVS_SINGLESEL
+                        | LVS_SHOWSELALWAYS,
                     8,
                     8,
                     660,
@@ -706,7 +726,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     col.fmt = *fmt;
                     col.cx = *width;
                     col.pszText = wt.as_mut_ptr();
-                    SendMessageW(list, LVM_INSERTCOLUMNW, i, (&col as *const LVCOLUMNW) as isize);
+                    SendMessageW(
+                        list,
+                        LVM_INSERTCOLUMNW,
+                        i,
+                        (&col as *const LVCOLUMNW) as isize,
+                    );
                 }
 
                 let btn_cls = wide("BUTTON");
@@ -831,16 +856,41 @@ pub const fn fallback_window_ex_style() -> u32 {
     WS_EX_APPWINDOW
 }
 
+const WINDOW_CLASS: &str = "TaskManagerWindow";
+
+/// The emergency window of an earlier start, which comes forward instead of a
+/// second one. The full Task Manager keeps a hidden window of this class for
+/// programs that look for it, this process included: there is nothing in it
+/// to show, and closing it would end the Task Manager behind it.
+fn emergency_window_of_another_start() -> Option<HWND> {
+    let cls = wide(WINDOW_CLASS);
+    let mut after = null_mut();
+    // Bounded: windows that change places meanwhile can come up twice.
+    for _ in 0..64 {
+        let found = unsafe { FindWindowExW(null_mut(), after, cls.as_ptr(), null()) };
+        if found.is_null() {
+            break;
+        }
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(found, &mut pid) };
+        if unsafe { IsWindowVisible(found) } != 0 && pid != unsafe { GetCurrentProcessId() } {
+            return Some(found);
+        }
+        after = found;
+    }
+    None
+}
+
 /// Runs the emergency `< 3 MiB` pure Win32 Task Manager using classic class `TaskManagerWindow`.
+/// Returns 0 once its window is closed, 1 if there is none.
 pub fn run_win32_fallback_taskmgr(reason: FallbackReason) -> i32 {
     unsafe {
-        let cls = wide("TaskManagerWindow");
-        let existing = FindWindowW(cls.as_ptr(), null());
-        if !existing.is_null() {
+        if let Some(existing) = emergency_window_of_another_start() {
             ShowWindow(existing, 9);
             SetForegroundWindow(existing);
             return 0;
         }
+        let cls = wide(WINDOW_CLASS);
 
         let icc = INITCOMMONCONTROLSEX {
             dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
@@ -849,7 +899,7 @@ pub fn run_win32_fallback_taskmgr(reason: FallbackReason) -> i32 {
         InitCommonControlsEx(&icc);
 
         let hinst = GetModuleHandleW(null());
-        let app_icon = LoadIconW(hinst, 1usize as *const u16);
+        let app_icon = LoadIconW(hinst, std::ptr::without_provenance(1));
         let tok = ThemeTokens::for_mode(is_dark_theme(), false);
         let bg_brush = CreateSolidBrush(ThemeTokens::to_colorref(tok.ground));
         G_BG_BRUSH.store(bg_brush as isize, Ordering::Release);
@@ -868,7 +918,10 @@ pub fn run_win32_fallback_taskmgr(reason: FallbackReason) -> i32 {
             lpszClassName: cls.as_ptr(),
             hIconSm: app_icon,
         };
-        RegisterClassExW(&wc);
+        // A class of this name with another procedure would make another window.
+        if RegisterClassExW(&wc) == 0 {
+            return 1;
+        }
 
         let mode_label = match reason {
             FallbackReason::SafeMode => "安全模式",
@@ -911,6 +964,109 @@ pub fn run_win32_fallback_taskmgr(reason: FallbackReason) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::process::{Child, Command, Stdio};
+
+    /// A hidden window as the full Task Manager has it.
+    fn hidden_window() -> HWND {
+        unsafe extern "system" fn procedure(
+            hwnd: HWND,
+            msg: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+        unsafe {
+            let cls = wide(WINDOW_CLASS);
+            let hinst = GetModuleHandleW(null());
+            let mut wc: WNDCLASSEXW = std::mem::zeroed();
+            wc.cbSize = std::mem::size_of::<WNDCLASSEXW>() as u32;
+            wc.lpfnWndProc = Some(procedure);
+            wc.hInstance = hinst;
+            wc.lpszClassName = cls.as_ptr();
+            assert_ne!(RegisterClassExW(&wc), 0);
+            let none = null_mut();
+            let hwnd = CreateWindowExW(
+                0,
+                cls.as_ptr(),
+                null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                none,
+                none,
+                hinst,
+                none,
+            );
+            assert!(!hwnd.is_null());
+            hwnd
+        }
+    }
+
+    /// Ends the subprocess whatever becomes of the test.
+    struct Running(Child);
+
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[test]
+    #[ignore = "the Task Manager of the_hidden_window_of_a_running_task_manager_is_not_shown"]
+    fn running_task_manager() {
+        hidden_window();
+        println!("ready");
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
+
+    #[test]
+    fn the_hidden_window_of_a_running_task_manager_is_not_shown() {
+        // This process has one as well, as after a failed start of the graphics.
+        hidden_window();
+        let mut other = Running(
+            Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tests::running_task_manager",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let lines = BufReader::new(other.0.stdout.take().unwrap()).lines();
+        assert!(
+            lines
+                .map_while(Result::ok)
+                .any(|line| line.contains("ready"))
+        );
+        let pid_of = |window| {
+            let mut pid = 0;
+            unsafe { GetWindowThreadProcessId(window, &mut pid) };
+            pid
+        };
+        // Both windows are there to be found.
+        let cls = wide(WINDOW_CLASS);
+        let (mut found, mut after) = (Vec::new(), null_mut());
+        for _ in 0..64 {
+            after = unsafe { FindWindowExW(null_mut(), after, cls.as_ptr(), null()) };
+            if after.is_null() {
+                break;
+            }
+            found.push(pid_of(after));
+        }
+        let ours = [std::process::id(), other.0.id()];
+        assert!(ours.iter().all(|pid| found.contains(pid)));
+        // The desktop the tests run on may have an emergency window of its own.
+        let shown = emergency_window_of_another_start().map(pid_of);
+        assert!(shown.is_none_or(|pid| !ours.contains(&pid)));
+    }
 
     #[test]
     fn fallback_window_sets_ws_ex_appwindow_for_taskbar_visibility() {

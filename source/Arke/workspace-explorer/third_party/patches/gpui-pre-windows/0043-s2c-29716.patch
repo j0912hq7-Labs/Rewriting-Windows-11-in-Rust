@@ -1,0 +1,3044 @@
+S2C 29716: the changes of this copy that upstream Arke does not have (S2C_29716_MODIFICATIONS.md says what they are for).
+
+diff --git a/build.rs b/build.rs
+index 4b5c3d66d7603809a02f1b4723484678399c7f12..30481a5484152e688933d97d72bb2b03f9e3b245 100644
+--- a/build.rs
++++ b/build.rs
+@@ -1,232 +1,126 @@
+ #![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
+ 
+ fn main() {
+-    #[cfg(not(all(target_os = "windows", not(debug_assertions))))]
+     println!("cargo:rerun-if-changed=build.rs");
+-    #[cfg(target_os = "windows")]
+-    {
+-        // Compile HLSL shaders
+-        #[cfg(not(debug_assertions))]
+-        compile_shaders();
+-    }
++    #[cfg(all(target_os = "windows", not(debug_assertions)))]
++    compile_shaders();
+ }
+ 
+ #[cfg(all(target_os = "windows", not(debug_assertions)))]
+-mod shader_compilation {
+-    use std::{
+-        fs,
+-        io::Write,
+-        path::{Path, PathBuf},
+-        process::{self, Command},
++fn compile_shaders() {
++    use std::ffi::{CString, c_void};
++    use std::fmt::Write as _;
++    use std::path::PathBuf;
++
++    #[repr(C)]
++    struct ID3DBlobVtbl {
++        query_interface: usize,
++        add_ref: usize,
++        release: unsafe extern "system" fn(*mut c_void) -> u32,
++        get_buffer_pointer: unsafe extern "system" fn(*mut c_void) -> *const c_void,
++        get_buffer_size: unsafe extern "system" fn(*mut c_void) -> usize,
++    }
++    #[repr(C)]
++    struct ID3DBlob {
++        vtbl: *const ID3DBlobVtbl,
++    }
++    type D3DCompileFromFileFn = unsafe extern "system" fn(
++        *const u16,
++        *const c_void,
++        *const c_void,
++        *const i8,
++        *const i8,
++        u32,
++        u32,
++        *mut *mut ID3DBlob,
++        *mut *mut ID3DBlob,
++    ) -> i32;
++
++    #[link(name = "kernel32")]
++    unsafe extern "system" {
++        fn LoadLibraryExW(name: *const u16, hfile: *mut c_void, flags: u32) -> *mut c_void;
++        fn GetProcAddress(hmod: *mut c_void, name: *const i8) -> *const c_void;
++    }
++
++    let shader_path =
++        PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/shaders.hlsl");
++    let alpha_shader_path =
++        PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/alpha_correction.hlsl");
++    let out_dir = std::env::var("OUT_DIR").unwrap();
++    println!("cargo:rerun-if-changed={}", shader_path.display());
++    println!("cargo:rerun-if-changed={}", alpha_shader_path.display());
++
++    let dll: Vec<u16> = "d3dcompiler_47.dll\0".encode_utf16().collect();
++    let hmod = unsafe { LoadLibraryExW(dll.as_ptr(), std::ptr::null_mut(), 0x0800) };
++    assert!(!hmod.is_null(), "System32\\d3dcompiler_47.dll not found");
++    let proc = unsafe { GetProcAddress(hmod, c"D3DCompileFromFile".as_ptr()) };
++    assert!(!proc.is_null(), "D3DCompileFromFile missing");
++    let compile_fn: D3DCompileFromFileFn = unsafe { std::mem::transmute(proc) };
++
++    let wide_path: Vec<u16> = shader_path
++        .as_os_str()
++        .to_string_lossy()
++        .encode_utf16()
++        .chain(std::iter::once(0))
++        .collect();
++
++    let modules = [
++        "quad",
++        "opaque_quad",
++        "shadow",
++        "path_tile",
++        "underline",
++        "monochrome_sprite",
++        "subpixel_sprite",
++        "polychrome_sprite",
++    ];
++
++    let mut out = String::new();
++    let mut one = |entry: &str, target: &str, name: &str| {
++        let ce = CString::new(entry).unwrap();
++        let ct = CString::new(target).unwrap();
++        let mut code: *mut ID3DBlob = std::ptr::null_mut();
++        let mut errs: *mut ID3DBlob = std::ptr::null_mut();
++        let hr = unsafe {
++            compile_fn(
++                wide_path.as_ptr(),
++                std::ptr::null(),
++                1usize as *const c_void,
++                ce.as_ptr(),
++                ct.as_ptr(),
++                1 << 15,
++                0,
++                &mut code,
++                &mut errs,
++            )
++        };
++        if hr < 0 || code.is_null() {
++            panic!("d3dcompiler_47 failed for {entry} ({target}): 0x{:08X}", hr as u32);
++        }
++        let bytes = unsafe {
++            let ptr = ((*(*code).vtbl).get_buffer_pointer)(code.cast()) as *const u8;
++            let len = ((*(*code).vtbl).get_buffer_size)(code.cast());
++            let v = std::slice::from_raw_parts(ptr, len).to_vec();
++            ((*(*code).vtbl).release)(code.cast());
++            if !errs.is_null() {
++                ((*(*errs).vtbl).release)(errs.cast());
++            }
++            v
++        };
++        let _ = write!(out, "const {name}: &[u8] = &[");
++        for (i, b) in bytes.iter().enumerate() {
++            if i > 0 {
++                out.push(',');
++            }
++            let _ = write!(out, "{b}");
++        }
++        out.push_str("];\n");
+     };
+ 
+-    pub fn compile_shaders() {
+-        let shader_path =
+-            PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/shaders.hlsl");
+-        let out_dir = std::env::var("OUT_DIR").unwrap();
+-
+-        println!("cargo:rerun-if-changed={}", shader_path.display());
+-
+-        // Check if fxc.exe is available
+-        let fxc_path = find_fxc_compiler();
+-
+-        // Define all modules
+-        let modules = [
+-            "quad",
+-            "opaque_quad",
+-            "shadow",
+-            "path_tile",
+-            "underline",
+-            "monochrome_sprite",
+-            "subpixel_sprite",
+-            "polychrome_sprite",
+-        ];
+-
+-        let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
+-        if Path::new(&rust_binding_path).exists() {
+-            fs::remove_file(&rust_binding_path)
+-                .expect("Failed to remove existing Rust binding file");
+-        }
+-        for module in modules {
+-            compile_shader_for_module(
+-                module,
+-                &out_dir,
+-                &fxc_path,
+-                shader_path.to_str().unwrap(),
+-                &rust_binding_path,
+-            );
+-        }
+-    }
+-
+-    /// Locate `binary` in the newest installed Windows SDK.
+-    pub fn find_latest_windows_sdk_binary(
+-        binary: &str,
+-    ) -> Result<Option<PathBuf>, Box<dyn std::error::Error>> {
+-        let key = windows_registry::LOCAL_MACHINE
+-            .open("SOFTWARE\\WOW6432Node\\Microsoft\\Microsoft SDKs\\Windows\\v10.0")?;
+-
+-        let install_folder: String = key.get_string("InstallationFolder")?; // "C:\Program Files (x86)\Windows Kits\10\"
+-        let install_folder_bin = Path::new(&install_folder).join("bin");
+-
+-        let mut versions: Vec<_> = std::fs::read_dir(&install_folder_bin)?
+-            .flatten()
+-            .filter(|entry| entry.path().is_dir())
+-            .filter_map(|entry| entry.file_name().into_string().ok())
+-            .collect();
+-
+-        versions.sort_by_key(|s| {
+-            s.split('.')
+-                .filter_map(|p| p.parse().ok())
+-                .collect::<Vec<u32>>()
+-        });
+-
+-        let arch = match std::env::consts::ARCH {
+-            "x86_64" => "x64",
+-            "aarch64" => "arm64",
+-            _ => Err(format!(
+-                "Unsupported architecture: {}",
+-                std::env::consts::ARCH
+-            ))?,
+-        };
+-
+-        if let Some(highest_version) = versions.last() {
+-            return Ok(Some(
+-                install_folder_bin
+-                    .join(highest_version)
+-                    .join(arch)
+-                    .join(binary),
+-            ));
+-        }
+-
+-        Ok(None)
+-    }
+-
+-    /// You can set the `GPUI_FXC_PATH` environment variable to specify the path to the fxc.exe compiler.
+-    fn find_fxc_compiler() -> String {
+-        // Check environment variable
+-        if let Ok(path) = std::env::var("GPUI_FXC_PATH")
+-            && Path::new(&path).exists()
+-        {
+-            return path;
+-        }
+-
+-        // Try to find in PATH
+-        // NOTE: This has to be `where.exe` on Windows, not `where`, it must be ended with `.exe`
+-        if let Ok(output) = std::process::Command::new("where.exe")
+-            .arg("fxc.exe")
+-            .output()
+-            && output.status.success()
+-        {
+-            let path = String::from_utf8_lossy(&output.stdout);
+-            return path.trim().to_string();
+-        }
+-
+-        if let Ok(Some(path)) = find_latest_windows_sdk_binary("fxc.exe") {
+-            return path.to_string_lossy().into_owned();
+-        }
+-
+-        panic!("Failed to find fxc.exe");
+-    }
+-
+-    fn compile_shader_for_module(
+-        module: &str,
+-        out_dir: &str,
+-        fxc_path: &str,
+-        shader_path: &str,
+-        rust_binding_path: &str,
+-    ) {
+-        // Compile vertex shader
+-        let output_file = format!("{}/{}_vs.h", out_dir, module);
+-        let const_name = format!("{}_VERTEX_BYTES", module.to_uppercase());
+-        compile_shader_impl(
+-            fxc_path,
+-            &format!("{module}_vertex"),
+-            &output_file,
+-            &const_name,
+-            shader_path,
+-            "vs_4_1",
+-        );
+-        generate_rust_binding(&const_name, &output_file, rust_binding_path);
+-
+-        // Compile fragment shader
+-        let output_file = format!("{}/{}_ps.h", out_dir, module);
+-        let const_name = format!("{}_FRAGMENT_BYTES", module.to_uppercase());
+-        compile_shader_impl(
+-            fxc_path,
+-            &format!("{module}_fragment"),
+-            &output_file,
+-            &const_name,
+-            shader_path,
+-            "ps_4_1",
+-        );
+-        generate_rust_binding(&const_name, &output_file, rust_binding_path);
+-    }
+-
+-    fn compile_shader_impl(
+-        fxc_path: &str,
+-        entry_point: &str,
+-        output_path: &str,
+-        var_name: &str,
+-        shader_path: &str,
+-        target: &str,
+-    ) {
+-        let output = Command::new(fxc_path)
+-            .args([
+-                "/T",
+-                target,
+-                "/E",
+-                entry_point,
+-                "/Fh",
+-                output_path,
+-                "/Vn",
+-                var_name,
+-                "/O3",
+-                shader_path,
+-            ])
+-            .output();
+-
+-        match output {
+-            Ok(result) => {
+-                if result.status.success() {
+-                    return;
+-                }
+-                println!(
+-                    "cargo::error=Shader compilation failed for {}:\n{}",
+-                    entry_point,
+-                    String::from_utf8_lossy(&result.stderr)
+-                );
+-                process::exit(1);
+-            }
+-            Err(e) => {
+-                println!("cargo::error=Failed to run fxc for {}: {}", entry_point, e);
+-                process::exit(1);
+-            }
+-        }
+-    }
+-
+-    fn generate_rust_binding(const_name: &str, head_file: &str, output_path: &str) {
+-        let header_content = fs::read_to_string(head_file).expect("Failed to read header file");
+-        let const_definition = {
+-            let global_var_start = header_content.find("const BYTE").unwrap();
+-            let global_var = &header_content[global_var_start..];
+-            let equal = global_var.find('=').unwrap();
+-            global_var[equal + 1..].trim()
+-        };
+-        let rust_binding = format!(
+-            "const {}: &[u8] = &{}\n",
+-            const_name,
+-            const_definition.replace('{', "[").replace('}', "]")
+-        );
+-        let mut options = fs::OpenOptions::new()
+-            .create(true)
+-            .append(true)
+-            .open(output_path)
+-            .expect("Failed to open Rust binding file");
+-        options
+-            .write_all(rust_binding.as_bytes())
+-            .expect("Failed to write Rust binding file");
++    for m in modules {
++        let up = m.to_uppercase();
++        one(&format!("{m}_vertex"), "vs_4_1", &format!("{up}_VERTEX_BYTES"));
++        one(&format!("{m}_fragment"), "ps_4_1", &format!("{up}_FRAGMENT_BYTES"));
+     }
++    std::fs::write(format!("{out_dir}/shaders_bytes.rs"), out).unwrap();
+ }
+-
+-#[cfg(all(target_os = "windows", not(debug_assertions)))]
+-use shader_compilation::compile_shaders;
+diff --git a/src/activation.rs b/src/activation.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..678d0f90e8f1347d74fd4be66728c4db447ee849
+--- /dev/null
++++ b/src/activation.rs
+@@ -0,0 +1,115 @@
++//! S2C change: rely on normal USER32 foreground eligibility. Do not create
++//! keyboard events, join another thread's input queue, or keep retrying.
++mod intent;
++
++use intent::{Snapshot, WindowId};
++use std::time::Instant;
++use windows::Win32::{
++    Foundation::HWND,
++    System::Threading::GetCurrentThreadId,
++    UI::{
++        Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
++        WindowsAndMessaging::{
++            GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
++            SetForegroundWindow, ShowWindowAsync,
++        },
++    },
++};
++
++fn identity(hwnd: HWND) -> Option<WindowId> {
++    let mut pid = 0;
++    // SAFETY: the out pointer is valid and a closed handle yields a zero thread.
++    let tid = unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
++    (tid != 0 && pid != 0).then_some(WindowId {
++        hwnd: hwnd.0 as isize,
++        pid,
++        tid,
++    })
++}
++
++fn observe(hwnd: HWND) -> Option<Snapshot> {
++    let mut last = LASTINPUTINFO {
++        cbSize: u32::try_from(size_of::<LASTINPUTINFO>()).ok()?,
++        dwTime: 0,
++    };
++    // SAFETY: the local buffer has the size requested. No input content is read.
++    if !unsafe { GetLastInputInfo(&raw mut last) }.as_bool() {
++        return None;
++    }
++    // SAFETY: no arguments. A null foreground is a valid transient state.
++    let front = unsafe { GetForegroundWindow() };
++    let foreground = if front.0.is_null() {
++        None
++    } else {
++        Some(identity(front)?)
++    };
++    Some(Snapshot {
++        target: identity(hwnd)?,
++        foreground,
++        input: last.dwTime,
++    })
++}
++
++/// One request, captured on the owning window thread before an asynchronous
++/// dispatch. The request is consumed even when Windows refuses it.
++pub struct OwnedActivation {
++    desired: Snapshot,
++    started: Instant,
++}
++
++impl OwnedActivation {
++    /// Only the owner may apply an initial non-activating placement after
++    /// the corresponding request has expired or been superseded.
++    pub(crate) fn owns_local_window(hwnd: HWND) -> bool {
++        // SAFETY: returns the calling thread's ID.
++        let tid = unsafe { GetCurrentThreadId() };
++        identity(hwnd).is_some_and(|id| id.pid == std::process::id() && id.tid == tid)
++    }
++
++    /// Never use a thread identifier supplied by a shell or IPC caller.
++    pub fn capture(hwnd: HWND) -> Option<Self> {
++        let started = Instant::now();
++        let desired = observe(hwnd)?;
++        // SAFETY: returns the calling thread's ID.
++        let tid = unsafe { GetCurrentThreadId() };
++        (desired.target.pid == std::process::id() && desired.target.tid == tid)
++            .then_some(Self { desired, started })
++    }
++
++    fn hwnd(&self) -> HWND {
++        HWND(self.desired.target.hwnd as *mut _)
++    }
++
++    fn valid(&self) -> Option<Snapshot> {
++        let now = observe(self.hwnd())?;
++        self.desired
++            .current(now, std::process::id(), self.started.elapsed())
++            .then_some(now)
++    }
++
++    pub(crate) fn still_current(&self) -> bool {
++        Self::owns_local_window(self.hwnd()) && self.valid().is_some()
++    }
++
++    /// One restore *or* one foreground request. A successful asynchronous
++    /// restore is not proof of focus, so report only an observed foreground.
++    pub fn request(self) -> bool {
++        let hwnd = self.hwnd();
++        let Some(now) = self.valid() else {
++            return false;
++        };
++        // SAFETY: checked the HWND/PID/TID and input timestamp immediately above.
++        if unsafe { IsIconic(hwnd) }.as_bool() {
++            // SAFETY: ask this application's own window to restore. No retries.
++            let _ = unsafe { ShowWindowAsync(hwnd, SW_RESTORE) };
++        } else if now.foreground != Some(now.target)
++            // SAFETY: the validated local HWND is queried without transferring ownership.
++            && unsafe { IsWindowVisible(hwnd) }.as_bool()
++        {
++            // SAFETY: USER32 checks whether we may activate this verified local window.
++            let _ = unsafe { SetForegroundWindow(hwnd) };
++        }
++        self.valid()
++            .is_some_and(|seen| seen.foreground == Some(seen.target))
++    }
++}
+diff --git a/src/activation/intent.rs b/src/activation/intent.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e3084322eb1aa2bb84619fa2cbec6e011ba2bcf5
+--- /dev/null
++++ b/src/activation/intent.rs
+@@ -0,0 +1,114 @@
++//! S2C change: cancel an outstanding activation on a new input or a changed
++//! foreground window. Only the current process can own the destination.
++use std::time::Duration;
++
++pub(crate) const MAX_DELAY: Duration = Duration::from_millis(400);
++
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub(crate) struct WindowId {
++    pub(crate) hwnd: isize,
++    pub(crate) pid: u32,
++    pub(crate) tid: u32,
++}
++
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub(crate) struct Snapshot {
++    pub(crate) target: WindowId,
++    pub(crate) foreground: Option<WindowId>,
++    pub(crate) input: u32,
++}
++
++impl Snapshot {
++    pub(crate) fn current(self, now: Self, pid: u32, waited: Duration) -> bool {
++        // GetLastInputInfo is session-local and its timestamp need not be monotonic.
++        // Treat any change (including backwards movement) as a cancellation.
++        waited < MAX_DELAY
++            && pid != 0
++            && self.target.pid == pid
++            && self.target.hwnd != 0
++            && self.target.tid != 0
++            && now.target == self.target
++            && now.input == self.input
++            && (now.foreground == self.foreground || now.foreground == Some(self.target))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const OURS: WindowId = WindowId {
++        hwnd: 91,
++        pid: 5,
++        tid: 12,
++    };
++    const OTHER: WindowId = WindowId {
++        hwnd: 82,
++        pid: 7,
++        tid: 13,
++    };
++    const ASK: Snapshot = Snapshot {
++        target: OURS,
++        foreground: Some(OTHER),
++        input: 300,
++    };
++
++    #[test]
++    fn unchanged_or_already_activated_is_permitted() {
++        for front in [Some(OTHER), Some(OURS)] {
++            let now = Snapshot {
++                foreground: front,
++                ..ASK
++            };
++            assert!(ASK.current(now, OURS.pid, Duration::from_millis(1)));
++        }
++        let idle = Snapshot {
++            foreground: None,
++            ..ASK
++        };
++        assert!(idle.current(idle, OURS.pid, Duration::ZERO));
++    }
++
++    #[test]
++    fn other_window_even_in_same_host_cancels_request() {
++        for foreground in [
++            None,
++            Some(WindowId { hwnd: 123, ..OTHER }),
++            Some(WindowId { pid: 21, ..OTHER }),
++            Some(WindowId { tid: 52, ..OTHER }),
++            Some(WindowId { hwnd: 77, ..OURS }),
++        ] {
++            assert!(!ASK.current(Snapshot { foreground, ..ASK }, OURS.pid, Duration::ZERO));
++        }
++    }
++
++    #[test]
++    fn reused_or_unowned_handle_never_activated() {
++        for target in [
++            WindowId { hwnd: 77, ..OURS },
++            WindowId { pid: 21, ..OURS },
++            WindowId { tid: 52, ..OURS },
++            OTHER,
++        ] {
++            assert!(!ASK.current(Snapshot { target, ..ASK }, OURS.pid, Duration::ZERO));
++        }
++        for target in [
++            WindowId { hwnd: 0, ..OURS },
++            WindowId { tid: 0, ..OURS },
++            OTHER,
++        ] {
++            let bad = Snapshot { target, ..ASK };
++            assert!(!bad.current(bad, OURS.pid, Duration::ZERO));
++        }
++        assert!(!ASK.current(ASK, OTHER.pid, Duration::ZERO));
++    }
++
++    #[test]
++    fn a_changed_input_tick_or_expiry_cancels_the_request() {
++        for input in [0, 299, 301, u32::MAX] {
++            assert!(!ASK.current(Snapshot { input, ..ASK }, OURS.pid, Duration::ZERO));
++        }
++        assert!(!ASK.current(ASK, OURS.pid, MAX_DELAY));
++        assert!(!ASK.current(ASK, OURS.pid, Duration::from_secs(2)));
++    }
++}
+diff --git a/src/directx_devices.rs b/src/directx_devices.rs
+index a18a05e9a390161ca31df2b539e559fb06f5b515..3f0e07704bd549b0ffa680fa2d9bd9c8befa64b5 100644
+--- a/src/directx_devices.rs
++++ b/src/directx_devices.rs
+@@ -1,12 +1,12 @@
+-use anyhow::{Context, Result};
++use anyhow::{Context, Result, anyhow};
+ use gpui_util::ResultExt;
+-use itertools::Itertools;
++use parking_lot::Mutex;
+ use windows::Win32::{
+-    Foundation::HMODULE,
++    Foundation::{HMODULE, LUID},
+     Graphics::{
+         Direct3D::{
+-            D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_10_1,
+-            D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
++            D3D_DRIVER_TYPE_UNKNOWN, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL,
++            D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
+         },
+         Direct3D11::{
+             D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_DEBUG,
+@@ -16,7 +16,7 @@ use windows::Win32::{
+         // Arke: `IDXGIDevice3` for `release_idle_memory`.
+         Dxgi::{
+             CreateDXGIFactory2, DXGI_CREATE_FACTORY_DEBUG, DXGI_CREATE_FACTORY_FLAGS,
+-            IDXGIAdapter1, IDXGIDevice3, IDXGIFactory6,
++            IDXGIAdapter1, IDXGIDevice, IDXGIDevice3, IDXGIFactory6,
+         },
+     },
+ };
+@@ -24,24 +24,170 @@ use windows::core::Interface;
+ 
+ // Arke: for `PendingDevices` and the per-device `ShaderCache`.
+ use std::{
+-    sync::{Arc, mpsc},
+-    time::Instant,
++    sync::{
++        Arc,
++        atomic::{AtomicBool, Ordering},
++        mpsc,
++    },
++    time::{Duration, Instant},
+ };
+ 
+ use crate::ShaderCache;
+ 
+-pub(crate) fn try_to_recover_from_device_lost<T>(mut f: impl FnMut() -> Result<T>) -> Result<T> {
+-    (0..5)
+-        .map(|i| {
+-            if i > 0 {
+-                // Add a small delay before retrying
+-                std::thread::sleep(std::time::Duration::from_millis(100 + i * 10));
+-            }
+-            f()
+-        })
+-        .find_or_last(Result::is_ok)
+-        .unwrap()
+-        .context("DirectXRenderer failed to recover from lost device after multiple attempts")
++/// Progressive backoff (~12s total including driver settle) for surviving live bare-metal GPU
++/// driver installations and TDR resets without crashing `explorer.exe`.
++pub(crate) const DEVICE_RECOVERY_BACKOFF_MS: &[u64] = &[
++    0, 150, 250, 400, 600, 800, 1000, 1200, 1500, 2000, 2500,
++];
++
++/// Tracks whether a usable Direct3D 11 / WARP device is currently available for GPUI windows.
++/// Starts `true` until GPU/WARP attachment or device-lost recovery fails, and returns to `true`
++/// whenever attachment or recovery succeeds.
++static GPU_AVAILABLE: AtomicBool = AtomicBool::new(true);
++
++/// Returns `true` when GPUI currently has (or expects to attach) a working Direct3D 11 / WARP
++/// device, or `false` when DirectX initialization or device-lost recovery has failed.
++pub fn is_gpu_available() -> bool {
++    GPU_AVAILABLE.load(Ordering::Acquire)
++}
++
++pub(crate) fn set_gpu_available(available: bool) {
++    GPU_AVAILABLE.store(available, Ordering::Release);
++}
++
++/// Process-wide override forcing `DirectXDevices` to initialize directly on `D3D_DRIVER_TYPE_WARP`
++/// without probing or loading hardware GPU drivers.
++static FORCE_WARP: AtomicBool = AtomicBool::new(false);
++
++/// Process-wide fault-injection flag simulating DirectX device initialization failure so the
++/// S2C two-tier supervisor / probe exercises `Hardware -> Warp -> Win32` automatic downgrade.
++static SIMULATE_DX_FAIL: AtomicBool = AtomicBool::new(false);
++
++fn env_force_render_backend_matches(expected: &str) -> bool {
++    std::env::var("S2C_FORCE_RENDER_BACKEND")
++        .ok()
++        .is_some_and(|v| v.trim().eq_ignore_ascii_case(expected))
++}
++
++/// Forces all subsequent Direct3D 11 device creations in this process to use `D3D_DRIVER_TYPE_WARP`.
++pub fn set_force_warp(force: bool) {
++    FORCE_WARP.store(force, Ordering::Release);
++}
++
++/// Returns `true` when `D3D_DRIVER_TYPE_WARP` is forced via [`set_force_warp`] or
++/// `S2C_FORCE_RENDER_BACKEND=warp`.
++pub fn is_warp_forced() -> bool {
++    FORCE_WARP.load(Ordering::Acquire) || env_force_render_backend_matches("warp")
++}
++
++/// Enables or clears process-wide simulated DirectX failure (`--s2c-simulate-dx-fail`).
++pub fn set_simulate_dx_fail(simulate: bool) {
++    SIMULATE_DX_FAIL.store(simulate, Ordering::Release);
++}
++
++/// Returns `true` when DirectX device initialization failure is simulated via
++/// [`set_simulate_dx_fail`] or `S2C_FORCE_RENDER_BACKEND=fail_dx`.
++pub fn is_dx_fail_simulated() -> bool {
++    SIMULATE_DX_FAIL.load(Ordering::Acquire) || env_force_render_backend_matches("fail_dx")
++}
++
++/// Session-wide list of broken hardware adapter LUIDs (e.g. render-only discrete GPUs on hybrid
++/// Optimus / AMD+NVIDIA laptops that fail swapchain creation or lose their device). Software /
++/// WARP adapters are never excluded.
++pub(crate) static EXCLUDED_ADAPTERS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
++
++#[inline]
++pub(crate) fn adapter_luid_key(luid: LUID) -> u64 {
++    (u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart)
++}
++
++pub(crate) fn excluded_adapters() -> Vec<u64> {
++    EXCLUDED_ADAPTERS.lock().clone()
++}
++
++pub(crate) fn try_exclude_adapter_desc(
++    excluded: &mut Vec<u64>,
++    luid: u64,
++    vendor_id: u32,
++    device_id: u32,
++    flags: u32,
++) -> bool {
++    if luid == 0 || crate::is_software_adapter_desc(vendor_id, device_id, flags) {
++        return false;
++    }
++    if excluded.contains(&luid) {
++        return false;
++    }
++    excluded.push(luid);
++    true
++}
++
++/// Excludes a non-software adapter's LUID for the remainder of the session so subsequent device
++/// creation and recovery step down to iGPU -> WARP. Returns `false` if the adapter is software
++/// (WARP / Microsoft Basic Render Driver), already excluded, or unreadable.
++pub(crate) fn exclude_adapter(adapter: &IDXGIAdapter1) -> bool {
++    let Ok(desc) = (unsafe { adapter.GetDesc1() }) else {
++        return false;
++    };
++    let luid = adapter_luid_key(desc.AdapterLuid);
++    let added = {
++        let mut excluded = EXCLUDED_ADAPTERS.lock();
++        try_exclude_adapter_desc(
++            &mut excluded,
++            luid,
++            desc.VendorId,
++            desc.DeviceId,
++            desc.Flags,
++        )
++    };
++    if added {
++        log::warn!(
++            "Excluded broken DirectX hardware adapter for session (vendor=0x{:04X}, device=0x{:04X}, luid=0x{luid:016X})",
++            desc.VendorId,
++            desc.DeviceId,
++        );
++    }
++    added
++}
++
++/// Sleeps for `duration` in short slices, returning `false` promptly when `stop` is signaled.
++pub(crate) fn sleep_interruptible(duration: Duration, stop: &AtomicBool) -> bool {
++    let deadline = Instant::now() + duration;
++    loop {
++        if stop.load(Ordering::Acquire) {
++            return false;
++        }
++        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
++            return true;
++        };
++        std::thread::sleep(remaining.min(Duration::from_millis(50)));
++    }
++}
++
++pub(crate) fn try_to_recover_from_device_lost_until<T>(
++    stop: &AtomicBool,
++    mut f: impl FnMut() -> Result<T>,
++) -> Result<T> {
++    let mut last_err = None;
++    for &delay_ms in DEVICE_RECOVERY_BACKOFF_MS {
++        if delay_ms > 0 && !sleep_interruptible(Duration::from_millis(delay_ms), stop) {
++            return Err(anyhow!("DirectX device recovery interrupted by shutdown"));
++        }
++        if stop.load(Ordering::Acquire) {
++            return Err(anyhow!("DirectX device recovery interrupted by shutdown"));
++        }
++        match f() {
++            Ok(value) => return Ok(value),
++            Err(err) => last_err = Some(err),
++        }
++    }
++    Err(last_err.unwrap_or_else(|| anyhow!("DirectX device recovery made zero attempts")))
++        .context("DirectXRenderer failed to recover from lost device after progressive backoff")
++}
++
++pub(crate) fn try_to_recover_from_device_lost<T>(f: impl FnMut() -> Result<T>) -> Result<T> {
++    static NEVER_STOP: AtomicBool = AtomicBool::new(false);
++    try_to_recover_from_device_lost_until(&NEVER_STOP, f)
+ }
+ 
+ /// Arke: the LUID of the adapter the devices were last made on (0 until then), high part over
+@@ -66,30 +212,78 @@ pub(crate) struct DirectXDevices {
+     pub(crate) shaders: Arc<ShaderCache>,
+ }
+ 
++#[cfg(test)]
++thread_local! {
++    static TEST_FORCE_DEVICE_INIT_FAIL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
++#[cfg(test)]
++pub(crate) struct TestForceDeviceInitFailGuard(bool);
++
++#[cfg(test)]
++impl TestForceDeviceInitFailGuard {
++    pub(crate) fn enable() -> Self {
++        let prev = TEST_FORCE_DEVICE_INIT_FAIL.with(|f| f.replace(true));
++        Self(prev)
++    }
++}
++
++#[cfg(test)]
++impl Drop for TestForceDeviceInitFailGuard {
++    fn drop(&mut self) {
++        TEST_FORCE_DEVICE_INIT_FAIL.with(|f| f.set(self.0));
++    }
++}
++
+ impl DirectXDevices {
+     pub(crate) fn new() -> Result<Self> {
++        Self::new_avoiding(&excluded_adapters())
++    }
++
++    pub(crate) fn new_avoiding(excluded: &[u64]) -> Result<Self> {
++        #[cfg(test)]
++        if TEST_FORCE_DEVICE_INIT_FAIL.with(std::cell::Cell::get) {
++            return Err(anyhow!("simulated zero-D3D / Safe Mode DirectX failure"));
++        }
++        if is_dx_fail_simulated() {
++            set_gpu_available(false);
++            return Err(anyhow!(
++                "S2C simulated DirectX failure (S2C_FORCE_RENDER_BACKEND=fail_dx / --s2c-simulate-dx-fail)"
++            ));
++        }
++        if !is_warp_forced() && env_force_render_backend_matches("fail_hw") {
++            set_gpu_available(false);
++            return Err(anyhow!(
++                "S2C simulated Hardware DirectX failure (S2C_FORCE_RENDER_BACKEND=fail_hw)"
++            ));
++        }
+         let debug_layer_available = check_debug_layer_available();
+         let dxgi_factory =
+             get_dxgi_factory(debug_layer_available).context("Creating DXGI factory")?;
+         let (adapter, device, device_context, feature_level) =
+-            get_adapter(&dxgi_factory, debug_layer_available).context("Getting DXGI adapter")?;
++            get_adapter(&dxgi_factory, debug_layer_available, excluded)
++                .context("Getting DXGI adapter")?;
+         match feature_level {
+             D3D_FEATURE_LEVEL_11_1 => {
+-                log::info!("Created device with Direct3D 11.1 feature level.")
++                log::info!("Created device with Direct3D 11.1 feature level.");
+             }
+             D3D_FEATURE_LEVEL_11_0 => {
+-                log::info!("Created device with Direct3D 11.0 feature level.")
++                log::info!("Created device with Direct3D 11.0 feature level.");
+             }
+             D3D_FEATURE_LEVEL_10_1 => {
+-                log::info!("Created device with Direct3D 10.1 feature level.")
++                log::info!("Created device with Direct3D 10.1 feature level.");
++            }
++            other => {
++                log::info!(
++                    "Created device with Direct3D feature level 0x{:X}.",
++                    other.0
++                );
+             }
+-            _ => unreachable!(),
+         }
+         // Arke: which adapter renders, for processes that share textures with this one.
+         if let Ok(desc) = unsafe { adapter.GetDesc1() } {
+-            let luid = desc.AdapterLuid;
+             ADAPTER_LUID.store(
+-                (u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart),
++                adapter_luid_key(desc.AdapterLuid),
+                 std::sync::atomic::Ordering::Relaxed,
+             );
+         }
+@@ -231,11 +425,46 @@ fn get_dxgi_factory(debug_layer_available: bool) -> Result<IDXGIFactory6> {
+         );
+         DXGI_CREATE_FACTORY_FLAGS::default()
+     };
+-    unsafe { Ok(CreateDXGIFactory2(factory_flag)?) }
++    match unsafe { CreateDXGIFactory2(factory_flag) } {
++        Ok(factory) => Ok(factory),
++        Err(_) if debug_layer_available => {
++            unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS::default()) }
++                .map_err(Into::into)
++        }
++        Err(err) => Err(err.into()),
++    }
+ }
+ 
+ #[inline]
+-fn get_adapter(
++fn try_create_device_on_adapter(
++    adapter: &IDXGIAdapter1,
++    debug_layer_available: bool,
++) -> Result<(ID3D11Device, ID3D11DeviceContext, D3D_FEATURE_LEVEL)> {
++    let mut context: Option<ID3D11DeviceContext> = None;
++    let mut feature_level = D3D_FEATURE_LEVEL::default();
++    match get_device(
++        adapter,
++        Some(&mut context),
++        Some(&mut feature_level),
++        debug_layer_available,
++    ) {
++        Ok(device) => {
++            let context = context.context("D3D11CreateDevice returned no immediate context")?;
++            Ok((device, context, feature_level))
++        }
++        Err(_) if debug_layer_available => {
++            context = None;
++            feature_level = D3D_FEATURE_LEVEL::default();
++            let device = get_device(adapter, Some(&mut context), Some(&mut feature_level), false)?;
++            let context = context.context("D3D11CreateDevice returned no immediate context")?;
++            Ok((device, context, feature_level))
++        }
++        Err(err) => Err(err),
++    }
++}
++
++#[inline]
++fn try_create_warp_driver_device(
+     dxgi_factory: &IDXGIFactory6,
+     debug_layer_available: bool,
+ ) -> Result<(
+@@ -244,31 +473,148 @@ fn get_adapter(
+     ID3D11DeviceContext,
+     D3D_FEATURE_LEVEL,
+ )> {
++    let create_once = |with_debug: bool| -> Result<(
++        ID3D11Device,
++        ID3D11DeviceContext,
++        D3D_FEATURE_LEVEL,
++    )> {
++        let mut device: Option<ID3D11Device> = None;
++        let mut context: Option<ID3D11DeviceContext> = None;
++        let mut feature_level = D3D_FEATURE_LEVEL::default();
++        let device_flags = if with_debug {
++            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_DEBUG
++        } else {
++            D3D11_CREATE_DEVICE_BGRA_SUPPORT
++        };
++        unsafe {
++            D3D11CreateDevice(
++                None,
++                D3D_DRIVER_TYPE_WARP,
++                HMODULE::default(),
++                device_flags,
++                Some(&[
++                    D3D_FEATURE_LEVEL_11_1,
++                    D3D_FEATURE_LEVEL_11_0,
++                    D3D_FEATURE_LEVEL_10_1,
++                ]),
++                D3D11_SDK_VERSION,
++                Some(&mut device),
++                Some(&mut feature_level),
++                Some(&mut context),
++            )?;
++        }
++        let device = device.context("D3D11CreateDevice(D3D_DRIVER_TYPE_WARP) returned no device")?;
++        let context =
++            context.context("D3D11CreateDevice(D3D_DRIVER_TYPE_WARP) returned no context")?;
++        let mut data = D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS::default();
++        unsafe {
++            device
++                .CheckFeatureSupport(
++                    D3D11_FEATURE_D3D10_X_HARDWARE_OPTIONS,
++                    &mut data as *mut _ as _,
++                    std::mem::size_of::<D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS>() as u32,
++                )
++                .context("Checking WARP StructuredBuffer feature support")?;
++        }
++        if !data
++            .ComputeShaders_Plus_RawAndStructuredBuffers_Via_Shader_4_x
++            .as_bool()
++        {
++            return Err(anyhow!(
++                "WARP device does not report StructuredBuffer support"
++            ));
++        }
++        Ok((device, context, feature_level))
++    };
++
++    let (device, context, feature_level) = match create_once(debug_layer_available) {
++        Ok(triple) => triple,
++        Err(_) if debug_layer_available => create_once(false)?,
++        Err(err) => return Err(err),
++    };
++    let adapter = match device
++        .cast::<IDXGIDevice>()
++        .and_then(|dxgi_dev| unsafe { dxgi_dev.GetAdapter() })
++        .and_then(|a| a.cast::<IDXGIAdapter1>())
++    {
++        Ok(adapter) => adapter,
++        Err(_) => unsafe { dxgi_factory.EnumWarpAdapter::<IDXGIAdapter1>() }
++            .context("Querying IDXGIAdapter1 for D3D_DRIVER_TYPE_WARP device")?,
++    };
++    Ok((adapter, device, context, feature_level))
++}
++
++#[inline]
++fn get_adapter(
++    dxgi_factory: &IDXGIFactory6,
++    debug_layer_available: bool,
++    excluded: &[u64],
++) -> Result<(
++    IDXGIAdapter1,
++    ID3D11Device,
++    ID3D11DeviceContext,
++    D3D_FEATURE_LEVEL,
++)> {
++    if is_warp_forced() {
++        let triple = try_create_warp_driver_device(dxgi_factory, debug_layer_available)
++            .context("Creating forced D3D_DRIVER_TYPE_WARP device")?;
++        log::info!("S2C forced WARP active: created D3D11 device via D3D_DRIVER_TYPE_WARP.");
++        return Ok(triple);
++    }
+     for adapter_index in 0.. {
+-        let adapter: IDXGIAdapter1 = unsafe { dxgi_factory.EnumAdapters(adapter_index)?.cast()? };
++        let Ok(adapter) = (unsafe { dxgi_factory.EnumAdapters1(adapter_index) }) else {
++            break;
++        };
+         if let Ok(desc) = unsafe { adapter.GetDesc1() } {
++            let luid = adapter_luid_key(desc.AdapterLuid);
++            let is_software =
++                crate::is_software_adapter_desc(desc.VendorId, desc.DeviceId, desc.Flags);
++            if !is_software && excluded.contains(&luid) {
++                log::warn!(
++                    "Skipping excluded DXGI adapter {adapter_index} (vendor=0x{:04X}, device=0x{:04X}, luid=0x{luid:016X})",
++                    desc.VendorId,
++                    desc.DeviceId,
++                );
++                continue;
++            }
+             let gpu_name = String::from_utf16_lossy(&desc.Description)
+                 .trim_matches(char::from(0))
+                 .to_string();
+-            log::info!("Using GPU: {}", gpu_name);
++            log::info!(
++                "Trying GPU adapter {adapter_index}: {} (vendor=0x{:04X}, device=0x{:04X}, software={is_software})",
++                gpu_name,
++                desc.VendorId,
++                desc.DeviceId,
++            );
+         }
+-        // Check to see whether the adapter supports Direct3D 11 and create
+-        // the device if it does.
+-        let mut context: Option<ID3D11DeviceContext> = None;
+-        let mut feature_level = D3D_FEATURE_LEVEL::default();
+-        if let Some(device) = get_device(
+-            &adapter,
+-            Some(&mut context),
+-            Some(&mut feature_level),
+-            debug_layer_available,
+-        )
+-        .log_err()
++        if let Some((device, context, feature_level)) =
++            try_create_device_on_adapter(&adapter, debug_layer_available).log_err()
+         {
+-            return Ok((adapter, device, context.unwrap(), feature_level));
++            return Ok((adapter, device, context, feature_level));
+         }
+     }
+ 
+-    unreachable!()
++    // Explicit WARP fallback when no hardware adapter is present, all enumerated adapters failed,
++    // or broken discrete adapters were excluded.
++    match unsafe { dxgi_factory.EnumWarpAdapter::<IDXGIAdapter1>() } {
++        Ok(warp_adapter) => match try_create_device_on_adapter(&warp_adapter, debug_layer_available)
++        {
++            Ok((device, context, feature_level)) => {
++                log::warn!("Falling back to DXGI EnumWarpAdapter software rasterizer.");
++                return Ok((warp_adapter, device, context, feature_level));
++            }
++            Err(err) => {
++                log::error!("DXGI EnumWarpAdapter D3D11 device creation failed: {err:#}");
++            }
++        },
++        Err(err) => {
++            log::error!("DXGI EnumWarpAdapter failed: {err:#}");
++        }
++    }
++
++    Err(anyhow!(
++        "no compatible Direct3D 11 or WARP adapter found"
++    ))
+ }
+ 
+ #[inline]
+@@ -302,7 +648,7 @@ fn get_device(
+             context,
+         )?;
+     }
+-    let device = device.unwrap();
++    let device = device.context("D3D11CreateDevice returned no device")?;
+     let mut data = D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS::default();
+     unsafe {
+         device
+@@ -319,7 +665,7 @@ fn get_device(
+     {
+         Ok(device)
+     } else {
+-        Err(anyhow::anyhow!(
++        Err(anyhow!(
+             "Required feature StructuredBuffer is not supported by GPU/driver"
+         ))
+     }
+@@ -328,6 +674,7 @@ fn get_device(
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_FLAG_SOFTWARE;
+ 
+     #[test]
+     fn devices_made_ahead_bring_their_shaders() -> Result<()> {
+@@ -379,4 +726,120 @@ mod tests {
+             .context("no tile after the release")?;
+         Ok(())
+     }
++
++    #[test]
++    fn exclude_adapter_skips_hardware_and_ignores_software() {
++        let mut excluded = Vec::new();
++        // Zero LUID is ignored.
++        assert!(!try_exclude_adapter_desc(
++            &mut excluded,
++            0,
++            0x10DE,
++            0x2504,
++            0
++        ));
++        // Software flag set -> never excluded.
++        assert!(!try_exclude_adapter_desc(
++            &mut excluded,
++            0x1001,
++            0x10DE,
++            0x2504,
++            DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32,
++        ));
++        // Microsoft Basic Render Driver (0x1414:0x008C) promoted to Adapter 0 with Flags == 0 -> never excluded.
++        assert!(!try_exclude_adapter_desc(
++            &mut excluded,
++            0x1002,
++            0x1414,
++            0x008C,
++            0,
++        ));
++        assert!(excluded.is_empty());
++
++        // Hardware dGPU is excluded once, duplicates return false.
++        assert!(try_exclude_adapter_desc(
++            &mut excluded,
++            0xABCD_0001,
++            0x10DE,
++            0x2504,
++            0,
++        ));
++        assert!(!try_exclude_adapter_desc(
++            &mut excluded,
++            0xABCD_0001,
++            0x10DE,
++            0x2504,
++            0,
++        ));
++        assert_eq!(excluded, vec![0xABCD_0001]);
++    }
++
++    #[test]
++    fn excluding_primary_hardware_adapter_steps_down_to_next_or_warp() -> Result<()> {
++        let primary = DirectXDevices::new_avoiding(&[])?;
++        let desc = unsafe { primary.adapter.GetDesc1() }?;
++        let primary_luid = adapter_luid_key(desc.AdapterLuid);
++        let primary_is_software =
++            crate::is_software_adapter_desc(desc.VendorId, desc.DeviceId, desc.Flags);
++
++        if primary_is_software {
++            // `exclude_adapter` must refuse to exclude a software / WARP adapter.
++            assert!(!exclude_adapter(&primary.adapter));
++        }
++
++        // Even when the primary LUID is passed to `new_avoiding`, we must still obtain a working
++        // device (either next hardware adapter or WARP software adapter).
++        let fallback = DirectXDevices::new_avoiding(&[primary_luid])?;
++        let fallback_desc = unsafe { fallback.adapter.GetDesc1() }?;
++        if !primary_is_software {
++            assert_ne!(adapter_luid_key(fallback_desc.AdapterLuid), primary_luid);
++        }
++
++        // Also verify `EnumWarpAdapter` explicitly produces a software D3D11 device.
++        let warp_adapter = unsafe { primary.dxgi_factory.EnumWarpAdapter::<IDXGIAdapter1>() }?;
++        assert!(!exclude_adapter(&warp_adapter));
++        let (warp_device, _ctx, _fl) = try_create_device_on_adapter(&warp_adapter, false)?;
++        unsafe { warp_device.GetDeviceRemovedReason() }?;
++
++        // Verify direct `D3D_DRIVER_TYPE_WARP` device creation (`S2C_FORCE_RENDER_BACKEND=warp`).
++        let (_drv_warp_adapter, drv_warp_device, _drv_ctx, _drv_fl) =
++            try_create_warp_driver_device(&primary.dxgi_factory, false)?;
++        unsafe { drv_warp_device.GetDeviceRemovedReason() }?;
++        Ok(())
++    }
++
++    #[test]
++    fn progressive_recovery_backoff_schedule_and_interruptible_stop() {
++        let total_ms: u64 = DEVICE_RECOVERY_BACKOFF_MS.iter().sum();
++        assert_eq!(
++            DEVICE_RECOVERY_BACKOFF_MS,
++            &[0, 150, 250, 400, 600, 800, 1000, 1200, 1500, 2000, 2500]
++        );
++        assert_eq!(total_ms, 10_400);
++
++        // Succeeds immediately on attempt 2 without panicking.
++        let stop = AtomicBool::new(false);
++        let mut attempts = 0usize;
++        let recovered = try_to_recover_from_device_lost_until(&stop, || {
++            attempts += 1;
++            if attempts < 2 {
++                Err(anyhow!("transient TDR"))
++            } else {
++                Ok(42)
++            }
++        })
++        .unwrap();
++        assert_eq!(recovered, 42);
++        assert_eq!(attempts, 2);
++
++        // Interrupts promptly without waiting 10.4s when `stop` is signaled.
++        stop.store(true, Ordering::Release);
++        let started = Instant::now();
++        let err = try_to_recover_from_device_lost_until(&stop, || -> Result<()> {
++            Err(anyhow!("still lost"))
++        })
++        .unwrap_err();
++        assert!(started.elapsed() < Duration::from_millis(200));
++        assert!(format!("{err:#}").contains("interrupted by shutdown"));
++    }
+ }
+diff --git a/src/directx_renderer.rs b/src/directx_renderer.rs
+index 9ea1a7d1840e7abf1c1065ac02893fe392f47a88..8989f08762f6dd2ce3558416e2c3ceedcfac244a 100644
+--- a/src/directx_renderer.rs
++++ b/src/directx_renderer.rs
+@@ -61,6 +61,7 @@ pub(crate) struct DirectXRenderer {
+     /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
+     /// meaning we lost all the allocated gpu textures and scene resources.
+     skip_draws: bool,
++    disable_direct_composition: bool,
+     /// Arke: the window was destroyed and its swap chains and composition let go
+     /// (`release_window_resources`); nothing draws again.
+     released: bool,
+@@ -76,6 +77,7 @@ pub(crate) struct DirectXRendererDevices {
+     device_context1: Option<ID3D11DeviceContext1>,
+     dxgi_device: Option<IDXGIDevice>,
+     annotation: Option<ID3DUserDefinedAnnotation>,
++    pub(crate) software_device: bool,
+ }
+ 
+ struct DirectXResources {
+@@ -190,6 +192,15 @@ impl TopBorderVisual {
+     }
+ }
+ 
++/// Returns `true` when a DXGI adapter description identifies the WARP / Microsoft Basic Render
++/// Driver software rasterizer. On pre-driver / Basic Display systems, Windows promotes
++/// `Microsoft Basic Render Driver` (`0x1414:0x008C`) to Adapter 0 with
++/// `DXGI_ADAPTER_FLAG_SOFTWARE` cleared (`Flags == 0`), so checking `Flags` alone misses WARP.
++pub(crate) fn is_software_adapter_desc(vendor_id: u32, device_id: u32, flags: u32) -> bool {
++    (flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32) != 0
++        || (vendor_id == 0x1414 && device_id == 0x008C)
++}
++
+ impl DirectXRendererDevices {
+     pub(crate) fn new(
+         directx_devices: &DirectXDevices,
+@@ -209,6 +220,10 @@ impl DirectXRendererDevices {
+         };
+         let annotation = device_context.cast().ok();
+         let device_context1 = device_context.cast().ok();
++        let software_device = crate::is_warp_forced()
++            || unsafe { adapter.GetDesc1() }.is_ok_and(|desc| {
++                is_software_adapter_desc(desc.VendorId, desc.DeviceId, desc.Flags)
++            });
+ 
+         Ok(Self {
+             adapter: adapter.clone(),
+@@ -218,6 +233,7 @@ impl DirectXRendererDevices {
+             device_context1,
+             dxgi_device,
+             annotation,
++            software_device,
+         })
+     }
+ }
+@@ -227,6 +243,27 @@ impl DirectXRenderer {
+         hwnd: HWND,
+         directx_devices: &DirectXDevices,
+         disable_direct_composition: bool,
++    ) -> Result<Self> {
++        match Self::try_new(hwnd, directx_devices, disable_direct_composition) {
++            Ok(renderer) => Ok(renderer),
++            Err(first_err) if !disable_direct_composition && !hwnd.is_invalid() => {
++                log::warn!(
++                    "DirectXRenderer init with DirectComposition failed ({first_err:#}); retrying with HWND swap chain"
++                );
++                Self::try_new(hwnd, directx_devices, true).with_context(|| {
++                    format!(
++                        "DirectXRenderer HWND swap chain fallback failed after DirectComposition error ({first_err:#})"
++                    )
++                })
++            }
++            Err(err) => Err(err),
++        }
++    }
++
++    fn try_new(
++        hwnd: HWND,
++        directx_devices: &DirectXDevices,
++        disable_direct_composition: bool,
+     ) -> Result<Self> {
+         if disable_direct_composition {
+             log::info!("Direct Composition is disabled.");
+@@ -254,9 +291,12 @@ impl DirectXRenderer {
+             None
+         } else {
+             // zed#63821: the devices make the top border visual; the swap chain is 1 px wide.
+-            let composition =
+-                DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), hwnd, &devices)
+-                    .context("Creating DirectComposition")?;
++            let dxgi_device = devices
++                .dxgi_device
++                .as_ref()
++                .context("DXGI device missing for DirectComposition")?;
++            let composition = DirectComposition::new(dxgi_device, hwnd, &devices)
++                .context("Creating DirectComposition")?;
+             composition
+                 .set_swap_chain(&resources.swap_chain, 1)
+                 .context("Setting swap chain for DirectComposition")?;
+@@ -281,6 +321,7 @@ impl DirectXRenderer {
+             height: 1,
+             pending_size: None,
+             skip_draws: false,
++            disable_direct_composition,
+             released: false,
+         })
+     }
+@@ -318,15 +359,20 @@ impl DirectXRenderer {
+     }
+ 
+     fn pre_draw(&self, clear_color: &[f32; 4], depth_scale: f32) -> Result<()> {
+-        let resources = self.resources.as_ref().expect("resources missing");
++        let resources = self.resources.as_ref().context("resources missing")?;
+         let device_context = &self
+             .devices
+             .as_ref()
+-            .expect("devices missing")
++            .context("devices missing")?
+             .device_context;
++        let global_params_buffer = self
++            .globals
++            .global_params_buffer
++            .as_ref()
++            .context("global params buffer missing")?;
+         update_buffer(
+             device_context,
+-            self.globals.global_params_buffer.as_ref().unwrap(),
++            global_params_buffer,
+             &[GlobalParams {
+                 gamma_ratios: self.font_info.gamma_ratios,
+                 viewport_size: [resources.viewport.Width, resources.viewport.Height],
+@@ -378,18 +424,23 @@ impl DirectXRenderer {
+ 
+     #[inline]
+     fn present(&mut self) -> Result<()> {
+-        let result = unsafe {
+-            self.resources
+-                .as_ref()
+-                .expect("resources missing")
+-                .swap_chain
+-                .Present(0, DXGI_PRESENT(0))
+-        };
++        let resources = self.resources.as_ref().context("resources missing")?;
++        let result = unsafe { resources.swap_chain.Present(0, DXGI_PRESENT(0)) };
+         result.ok().context("Presenting swap chain failed")
+     }
+ 
+     pub(crate) fn handle_device_lost(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
++        if let Err(err) = unsafe { directx_devices.device.GetDeviceRemovedReason() } {
++            return Err(err).context("Replacement DirectX device is already removed");
++        }
++        let mut attempts = 0usize;
+         try_to_recover_from_device_lost(|| {
++            attempts += 1;
++            if attempts > 1
++                && let Err(err) = unsafe { directx_devices.device.GetDeviceRemovedReason() }
++            {
++                return Err(err).context("Replacement DirectX device was removed during recovery");
++            }
+             self.handle_device_lost_impl(directx_devices)
+                 .context("DirectXRenderer handling device lost")
+         })
+@@ -400,8 +451,6 @@ impl DirectXRenderer {
+         if self.released {
+             return Ok(());
+         }
+-        let disable_direct_composition = self.direct_composition.is_none();
+-
+         unsafe {
+             #[cfg(debug_assertions)]
+             if let Some(devices) = &self.devices {
+@@ -424,6 +473,33 @@ impl DirectXRenderer {
+             self.devices.take();
+         }
+ 
++        let preferred_disable_dcomp = self.disable_direct_composition;
++        match self.recreate_after_device_lost(directx_devices, preferred_disable_dcomp) {
++            Ok(()) => Ok(()),
++            Err(first_err)
++                if !preferred_disable_dcomp
++                    && !self.hwnd.is_invalid()
++                    && unsafe { directx_devices.device.GetDeviceRemovedReason() }.is_ok() =>
++            {
++                log::warn!(
++                    "DirectXRenderer recovery with DirectComposition failed ({first_err:#}); falling back to HWND swap chain"
++                );
++                self.recreate_after_device_lost(directx_devices, true)
++                    .with_context(|| {
++                        format!(
++                            "DirectXRenderer HWND swap chain recovery failed after DirectComposition error ({first_err:#})"
++                        )
++                    })
++            }
++            Err(err) => Err(err),
++        }
++    }
++
++    fn recreate_after_device_lost(
++        &mut self,
++        directx_devices: &DirectXDevices,
++        disable_direct_composition: bool,
++    ) -> Result<()> {
+         let devices = DirectXRendererDevices::new(directx_devices, disable_direct_composition)
+             .context("Recreating DirectX devices")?;
+         let resources = DirectXResources::new(
+@@ -448,8 +524,11 @@ impl DirectXRenderer {
+             None
+         } else {
+             // zed#63821: the devices make the top border visual, stretched to the width.
+-            let composition =
+-                DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), self.hwnd, &devices)?;
++            let dxgi_device = devices
++                .dxgi_device
++                .as_ref()
++                .context("DXGI device missing for DirectComposition")?;
++            let composition = DirectComposition::new(dxgi_device, self.hwnd, &devices)?;
+             composition.set_swap_chain(&resources.swap_chain, self.width)?;
+             Some(composition)
+         };
+@@ -468,6 +547,7 @@ impl DirectXRenderer {
+         self.globals = globals;
+         self.pipelines = pipelines;
+         self.direct_composition = direct_composition;
++        self.disable_direct_composition = disable_direct_composition;
+         self.skip_draws = true;
+         Ok(())
+     }
+@@ -558,9 +638,18 @@ impl DirectXRenderer {
+     ) -> Result<()> {
+         // Arke: the depth buffer only matters when the opaque pass writes it, so a frame without
+         // opaque rectangles goes without it (see `DirectXResources::depth_stencil_texture`).
++        // Windows 11 Build 29716 `d3d10warp.dll` hits an AVX2 JIT crash (`+0x3B04D`) on the
++        // D32_FLOAT early-Z `OpaqueQuadPipeline` pass; skip early-Z on WARP / software adapters
++        // and draw all quads cleanly in exact painter's order (`depth_scale = 0.0`).
+         let has_opaque_rectangles = scene.quads.iter().any(is_opaque_rectangle);
+-        self.ensure_depth_buffer(has_opaque_rectangles)?;
+-        let depth_scale = quad_depth_scale(scene.quads.len());
++        let software_device = self.devices.as_ref().is_some_and(|d| d.software_device);
++        let use_opaque_depth_pass = has_opaque_rectangles && !software_device;
++        self.ensure_depth_buffer(use_opaque_depth_pass)?;
++        let depth_scale = if use_opaque_depth_pass {
++            quad_depth_scale(scene.quads.len())
++        } else {
++            0.0
++        };
+         self.pre_draw(
+             &match background_appearance {
+                 WindowBackgroundAppearance::Opaque => [1.0f32; 4],
+@@ -576,8 +665,9 @@ impl DirectXRenderer {
+             .and_then(|devices| devices.annotation.clone())
+             .filter(|annotation| unsafe { annotation.GetStatus().as_bool() });
+ 
+-        // Arke: upstream runs this pass for any quad; it draws nothing without opaque rectangles.
+-        if has_opaque_rectangles {
++        // Arke: upstream runs this pass for any quad; it draws nothing without opaque rectangles,
++        // and must not run on software/WARP adapters (`use_opaque_depth_pass`).
++        if use_opaque_depth_pass {
+             let _annotation = annotation.as_ref().map(|annotation| {
+                 Annotation::new(
+                     annotation,
+@@ -1169,7 +1259,8 @@ impl DirectXRenderer {
+     pub(crate) fn gpu_specs(&self) -> Result<GpuSpecs> {
+         let devices = self.devices.as_ref().context("devices missing")?;
+         let desc = unsafe { devices.adapter.GetDesc1() }?;
+-        let is_software_emulated = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32) != 0;
++        let is_software_emulated =
++            is_software_adapter_desc(desc.VendorId, desc.DeviceId, desc.Flags);
+         let device_name = String::from_utf16_lossy(&desc.Description)
+             .trim_matches(char::from(0))
+             .to_string();
+@@ -1199,14 +1290,25 @@ impl DirectXRenderer {
+     pub(crate) fn get_font_info() -> &'static FontInfo {
+         static CACHED_FONT_INFO: OnceLock<FontInfo> = OnceLock::new();
+         CACHED_FONT_INFO.get_or_init(|| unsafe {
+-            let factory: IDWriteFactory5 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).unwrap();
+-            let render_params: IDWriteRenderingParams1 =
+-                factory.CreateRenderingParams().unwrap().cast().unwrap();
+-            FontInfo {
+-                gamma_ratios: gpui::get_gamma_correction_ratios(render_params.GetGamma()),
+-                grayscale_enhanced_contrast: render_params.GetGrayscaleEnhancedContrast(),
+-                subpixel_enhanced_contrast: render_params.GetEnhancedContrast(),
+-                is_bgr: render_params.GetPixelGeometry() == DWRITE_PIXEL_GEOMETRY_BGR,
++            let result = DWriteCreateFactory::<IDWriteFactory5>(DWRITE_FACTORY_TYPE_SHARED)
++                .and_then(|factory| factory.CreateRenderingParams())
++                .and_then(|params| params.cast::<IDWriteRenderingParams1>());
++            match result {
++                Ok(render_params) => FontInfo {
++                    gamma_ratios: gpui::get_gamma_correction_ratios(render_params.GetGamma()),
++                    grayscale_enhanced_contrast: render_params.GetGrayscaleEnhancedContrast(),
++                    subpixel_enhanced_contrast: render_params.GetEnhancedContrast(),
++                    is_bgr: render_params.GetPixelGeometry() == DWRITE_PIXEL_GEOMETRY_BGR,
++                },
++                Err(err) => {
++                    log::warn!("Falling back to default DirectWrite font rendering params: {err}");
++                    FontInfo {
++                        gamma_ratios: gpui::get_gamma_correction_ratios(1.8),
++                        grayscale_enhanced_contrast: 1.0,
++                        subpixel_enhanced_contrast: 0.5,
++                        is_bgr: false,
++                    }
++                }
+             }
+         })
+     }
+@@ -2064,7 +2166,7 @@ fn create_depth_stencil_texture_and_view(
+             MiscFlags: 0,
+         };
+         device.CreateTexture2D(&desc, None, Some(&mut output))?;
+-        output.unwrap()
++        output.context("CreateTexture2D returned no depth texture")?
+     };
+     let mut view = None;
+     unsafe { device.CreateDepthStencilView(&texture, None, Some(&mut view))? };
+@@ -2111,7 +2213,7 @@ fn set_rasterizer_state(device: &ID3D11Device, device_context: &ID3D11DeviceCont
+     let rasterizer_state = unsafe {
+         let mut state = None;
+         device.CreateRasterizerState(&desc, Some(&mut state))?;
+-        state.unwrap()
++        state.context("CreateRasterizerState returned no state")?
+     };
+     unsafe { device_context.RSSetState(&rasterizer_state) };
+     Ok(())
+@@ -2132,7 +2234,7 @@ fn create_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
+     unsafe {
+         let mut state = None;
+         device.CreateBlendState(&desc, Some(&mut state))?;
+-        Ok(state.unwrap())
++        state.context("CreateBlendState returned no state")
+     }
+ }
+ 
+@@ -2150,7 +2252,7 @@ fn create_opaque_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState>
+     unsafe {
+         let mut state = None;
+         device.CreateBlendState(&desc, Some(&mut state))?;
+-        Ok(state.unwrap())
++        state.context("CreateBlendState returned no opaque blend state")
+     }
+ }
+ 
+@@ -2178,7 +2280,7 @@ fn create_depth_stencil_state(
+     unsafe {
+         let mut state = None;
+         device.CreateDepthStencilState(&desc, Some(&mut state))?;
+-        Ok(state.unwrap())
++        state.context("CreateDepthStencilState returned no state")
+     }
+ }
+ 
+@@ -2199,7 +2301,7 @@ fn create_blend_state_for_subpixel_rendering(device: &ID3D11Device) -> Result<ID
+     unsafe {
+         let mut state = None;
+         device.CreateBlendState(&desc, Some(&mut state))?;
+-        Ok(state.unwrap())
++        state.context("CreateBlendState returned no subpixel blend state")
+     }
+ }
+ 
+@@ -2208,7 +2310,7 @@ fn create_vertex_shader(device: &ID3D11Device, bytes: &[u8]) -> Result<ID3D11Ver
+     unsafe {
+         let mut shader = None;
+         device.CreateVertexShader(bytes, None, Some(&mut shader))?;
+-        Ok(shader.unwrap())
++        shader.context("CreateVertexShader returned no shader")
+     }
+ }
+ 
+@@ -2217,7 +2319,7 @@ fn create_fragment_shader(device: &ID3D11Device, bytes: &[u8]) -> Result<ID3D11P
+     unsafe {
+         let mut shader = None;
+         device.CreatePixelShader(bytes, None, Some(&mut shader))?;
+-        Ok(shader.unwrap())
++        shader.context("CreatePixelShader returned no shader")
+     }
+ }
+ 
+@@ -2258,7 +2360,7 @@ fn create_buffer(
+     };
+     let mut buffer = None;
+     unsafe { device.CreateBuffer(&desc, None, Some(&mut buffer)) }?;
+-    Ok(buffer.unwrap())
++    buffer.context("CreateBuffer returned no buffer")
+ }
+ 
+ #[inline]
+@@ -2469,7 +2571,7 @@ pub(crate) mod shader_resources {
+             );
+ 
+             let ret = D3DCompileFromFile(
+-                &HSTRING::from(shader_path.to_str().unwrap()),
++                &HSTRING::from(shader_path.as_os_str()),
+                 None,
+                 include_handler,
+                 entry_point,
+@@ -2490,7 +2592,8 @@ pub(crate) mod shader_resources {
+                 log::error!("Shader compile error: {}", error_string);
+                 return Err(anyhow::anyhow!("Compile error: {}", error_string));
+             }
+-            Ok(compile_blob.unwrap())
++            use anyhow::Context as _;
++            compile_blob.context("D3DCompileFromFile returned no shader blob")
+         }
+     }
+ 
+@@ -2871,4 +2974,254 @@ mod tests {
+         assert_eq!(shaders.quad.vertex, made_elsewhere);
+         Ok(())
+     }
++
++    #[test]
++    fn software_adapter_desc_detects_flag_and_microsoft_basic_render_driver() {
++        // Explicit DXGI_ADAPTER_FLAG_SOFTWARE bit.
++        assert!(is_software_adapter_desc(
++            0x10DE,
++            0x1234,
++            DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32
++        ));
++        // Microsoft Basic Render Driver promoted to Adapter 0 before GPU drivers install (`Flags == 0`).
++        assert!(is_software_adapter_desc(0x1414, 0x008C, 0));
++        // Other Microsoft virtual device IDs or hardware GPUs with `Flags == 0` are NOT software adapters.
++        assert!(!is_software_adapter_desc(0x1414, 0x008D, 0));
++        assert!(!is_software_adapter_desc(0x8086, 0x46A6, 0));
++        assert!(!is_software_adapter_desc(0x10DE, 0x2504, 0));
++        assert!(!is_software_adapter_desc(0x1002, 0x73BF, 0));
++    }
++
++    #[test]
++    fn shaders_hlsl_compiles_all_entries_with_release_optimization_level3() -> Result<()> {
++        use windows::{
++            Win32::Graphics::{
++                Direct3D::{
++                    Fxc::{D3DCOMPILE_OPTIMIZATION_LEVEL3, D3DCompileFromFile},
++                    ID3DInclude,
++                },
++                Hlsl::D3D_COMPILE_STANDARD_FILE_INCLUDE,
++            },
++            core::PCSTR,
++        };
++
++        let shader_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
++            .join("src/shaders.hlsl")
++            .canonicalize()?;
++        let shader_hstring = HSTRING::from(shader_path.as_os_str());
++        let modules = [
++            "quad",
++            "opaque_quad",
++            "shadow",
++            "path_tile",
++            "underline",
++            "monochrome_sprite",
++            "subpixel_sprite",
++            "polychrome_sprite",
++        ];
++
++        for module in modules {
++            for (suffix, profile) in [("vertex", "vs_4_1\0"), ("fragment", "ps_4_1\0")] {
++                let entry = format!("{module}_{suffix}\0");
++                let mut code = None;
++                let mut errors = None;
++                let hr = unsafe {
++                    let include_handler = &std::mem::transmute::<usize, ID3DInclude>(
++                        D3D_COMPILE_STANDARD_FILE_INCLUDE as usize,
++                    );
++                    D3DCompileFromFile(
++                        &shader_hstring,
++                        None,
++                        include_handler,
++                        PCSTR::from_raw(entry.as_ptr()),
++                        PCSTR::from_raw(profile.as_ptr()),
++                        D3DCOMPILE_OPTIMIZATION_LEVEL3,
++                        0,
++                        &mut code,
++                        Some(&mut errors),
++                    )
++                };
++                if let Err(err) = hr {
++                    let detail = errors
++                        .map(|blob| unsafe {
++                            std::ffi::CStr::from_ptr(blob.GetBufferPointer() as *const i8)
++                                .to_string_lossy()
++                                .into_owned()
++                        })
++                        .unwrap_or_else(|| err.to_string());
++                    anyhow::bail!("Release HLSL compile failed for {module}_{suffix}: {detail}");
++                }
++                let blob = code.context("missing compiled blob")?;
++                assert!(unsafe { blob.GetBufferSize() } > 0);
++            }
++        }
++        Ok(())
++    }
++
++    #[test]
++    fn warp_software_renderer_skips_early_z_and_draws_opaque_quads_in_painters_order() -> Result<()>
++    {
++        let dxgi_factory: IDXGIFactory6 =
++            unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS::default()) }?;
++        let warp_adapter = unsafe { dxgi_factory.EnumWarpAdapter::<IDXGIAdapter1>() }?;
++
++        let mut device = None;
++        let mut device_context = None;
++        unsafe {
++            D3D11CreateDevice(
++                &warp_adapter,
++                D3D_DRIVER_TYPE_UNKNOWN,
++                HMODULE::default(),
++                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
++                Some(&[
++                    D3D_FEATURE_LEVEL_11_1,
++                    D3D_FEATURE_LEVEL_11_0,
++                    D3D_FEATURE_LEVEL_10_1,
++                ]),
++                D3D11_SDK_VERSION,
++                Some(&mut device),
++                None,
++                Some(&mut device_context),
++            )?;
++        }
++        let device = device.context("missing WARP device")?;
++        let device_context = device_context.context("missing WARP context")?;
++        let shaders = Arc::new(ShaderCache::default());
++        let directx_devices = DirectXDevices {
++            adapter: warp_adapter,
++            dxgi_factory,
++            device: device.clone(),
++            device_context: device_context.clone(),
++            shaders: shaders.clone(),
++        };
++
++        let renderer_devices = DirectXRendererDevices::new(&directx_devices, true)?;
++        assert!(
++            renderer_devices.software_device,
++            "WARP adapter must be detected as software_device"
++        );
++
++        // Build an offscreen 8x8 BGRA render target + fake swap chain via hidden popup HWND so
++        // `DirectXRenderer::render` executes the exact production render path on WARP!
++        let hwnd = unsafe {
++            windows::Win32::UI::WindowsAndMessaging::CreateWindowExW(
++                windows::Win32::UI::WindowsAndMessaging::WINDOW_EX_STYLE::default(),
++                windows::core::w!("STATIC"),
++                windows::core::w!("gpui_warp_test"),
++                windows::Win32::UI::WindowsAndMessaging::WS_POPUP,
++                0,
++                0,
++                16,
++                16,
++                None,
++                None,
++                None,
++                None,
++            )?
++        };
++
++        struct DestroyGuard(HWND);
++        impl Drop for DestroyGuard {
++            fn drop(&mut self) {
++                unsafe {
++                    let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.0);
++                }
++            }
++        }
++        let _guard = DestroyGuard(hwnd);
++
++        let mut renderer = DirectXRenderer::new(hwnd, &directx_devices, true)?;
++        renderer.resize(size(DevicePixels(16), DevicePixels(16)));
++        renderer.apply_pending_resize()?;
++
++        // Build a scene with two overlapping opaque rectangles: red background covered by green.
++        let mut scene = Scene::default();
++        scene.quads.push(Quad {
++            order: 1,
++            bounds: Bounds {
++                origin: point(ScaledPixels(0.0), ScaledPixels(0.0)),
++                size: size(ScaledPixels(16.0), ScaledPixels(16.0)),
++            },
++            content_mask: ContentMask {
++                bounds: Bounds {
++                    origin: point(ScaledPixels(0.0), ScaledPixels(0.0)),
++                    size: size(ScaledPixels(16.0), ScaledPixels(16.0)),
++                },
++            },
++            background: solid_background(hsla(0.0, 1.0, 0.5, 1.0)),
++            ..Default::default()
++        });
++        scene.quads.push(Quad {
++            order: 2,
++            bounds: Bounds {
++                origin: point(ScaledPixels(0.0), ScaledPixels(0.0)),
++                size: size(ScaledPixels(16.0), ScaledPixels(16.0)),
++            },
++            content_mask: ContentMask {
++                bounds: Bounds {
++                    origin: point(ScaledPixels(0.0), ScaledPixels(0.0)),
++                    size: size(ScaledPixels(16.0), ScaledPixels(16.0)),
++                },
++            },
++            background: solid_background(hsla(1.0 / 3.0, 1.0, 0.5, 1.0)),
++            ..Default::default()
++        });
++        assert!(scene.quads.iter().all(is_opaque_rectangle));
++
++        // Render on WARP: must NOT allocate a D32_FLOAT depth buffer, must NOT crash in
++        // `d3d10warp.dll`, and must draw the second (green) opaque quad in painter's order!
++        renderer.render(&scene, WindowBackgroundAppearance::Opaque)?;
++        assert!(
++            renderer
++                .resources
++                .as_ref()
++                .unwrap()
++                .depth_stencil_texture
++                .is_none(),
++            "WARP renderer must never allocate depth_stencil_texture for early-Z"
++        );
++
++        // Read back pixel (8, 8) from the render target to verify green was painted (not culled!).
++        let render_target = renderer
++            .resources
++            .as_ref()
++            .unwrap()
++            .render_target
++            .as_ref()
++            .unwrap();
++        let mut desc = D3D11_TEXTURE2D_DESC::default();
++        unsafe { render_target.GetDesc(&mut desc) };
++        let staging_desc = D3D11_TEXTURE2D_DESC {
++            Usage: D3D11_USAGE_STAGING,
++            BindFlags: 0,
++            CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
++            MiscFlags: 0,
++            ..desc
++        };
++        let mut staging = None;
++        unsafe { device.CreateTexture2D(&staging_desc, None, Some(&mut staging))? };
++        let staging = staging.unwrap();
++        unsafe { device_context.CopyResource(&staging, render_target) };
++        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
++        unsafe { device_context.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))? };
++        let bgra = unsafe {
++            let ptr = (mapped.pData as *const u8)
++                .add(8 * mapped.RowPitch as usize + 8 * 4);
++            [*ptr, *ptr.add(1), *ptr.add(2), *ptr.add(3)]
++        };
++        unsafe { device_context.Unmap(&staging, 0) };
++        // BGRA for pure green (0, ~255, 0, 255).
++        assert!(
++            bgra[1] > 240 && bgra[0] < 15 && bgra[2] < 15 && bgra[3] == 255,
++            "expected opaque green quad painted on WARP, got BGRA={bgra:?}"
++        );
++
++        // Also verify missing resources/devices return Err cleanly without panicking.
++        renderer.resources = None;
++        assert!(renderer.present().is_err());
++        assert!(renderer.pre_draw(&[0.0; 4], 0.0).is_err());
++        renderer.devices = None;
++        assert!(renderer.pre_draw(&[0.0; 4], 0.0).is_err());
++        Ok(())
++    }
+ }
+diff --git a/src/events.rs b/src/events.rs
+index 5fbb44ab8756d008a56964d131c430735af85a0e..2e28985c987a0dbce786e2c6a3b4214f0ecf9398 100644
+--- a/src/events.rs
++++ b/src/events.rs
+@@ -34,8 +34,13 @@ pub(crate) const WM_GPUI_FORCE_UPDATE_WINDOW: u32 = WM_USER + 5;
+ pub(crate) const WM_GPUI_KEYBOARD_LAYOUT_CHANGED: u32 = WM_USER + 6;
+ pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_USER + 7;
+ pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_USER + 10;
++pub(crate) const DEVICE_LOST_BUSY: isize = 2;
+ 
+ const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
++/// S2C: looks at Esc while a press that left its window behind is held (`handle_escape_timer`), this
++/// often in milliseconds. A tap on a key lasts longer.
++const ESCAPE_TIMER_ID: usize = 2;
++const ESCAPE_EVERY_MS: u32 = 30;
+ 
+ /// Arke: `WM_APPCOMMAND` and the parts of its `lparam` (`GET_DEVICE_LPARAM`, `GET_APPCOMMAND_LPARAM`).
+ const WM_APPCOMMAND_MSG: u32 = 0x0319;
+@@ -356,6 +361,9 @@ impl WindowsWindowInner {
+     }
+ 
+     fn handle_timer_msg(&self, handle: HWND, wparam: WPARAM) -> Option<isize> {
++        if wparam.0 == ESCAPE_TIMER_ID {
++            return Some(self.handle_escape_timer(handle));
++        }
+         if wparam.0 == SIZE_MOVE_LOOP_TIMER_ID {
+             let mut runnables = self.main_receiver.clone().try_iter();
+             while let Some(Ok(runnable)) = runnables.next() {
+@@ -678,6 +686,44 @@ impl WindowsWindowInner {
+         answer as isize
+     }
+ 
++    /// S2C: Esc for a press that left its window behind (`mouse_activate_answer`). No window is in
++    /// front while that button is held, so the key that cancels a drag comes to none as a message:
++    /// it is looked at every [`ESCAPE_EVERY_MS`], and given to GPUI once, as the key it is.
++    fn handle_escape_timer(&self, handle: HWND) -> isize {
++        let held = self.state.activate_on_release.get()
++            && self.state.pressed_buttons.get() & button_bit(MouseButton::Left) != 0;
++        // SAFETY: plain queries.
++        let (captured, down) = unsafe {
++            (
++                GetCapture() == handle,
++                GetAsyncKeyState(VK_ESCAPE.0.into()) < 0,
++            )
++        };
++        let (escape, again) = escape_watch(held, captured, down);
++        if escape {
++            let Some(mut func) = self.state.callbacks.input.take() else {
++                // In the middle of another event: the next look gives it.
++                return 0;
++            };
++            log::info!("Esc while the button is held in a window behind others");
++            func(PlatformInput::KeyDown(KeyDownEvent {
++                keystroke: Keystroke {
++                    modifiers: Modifiers::default(),
++                    key: "escape".to_owned(),
++                    key_char: None,
++                },
++                is_held: false,
++                prefer_character_input: false,
++            }));
++            self.state.callbacks.input.set(Some(func));
++        }
++        if !again {
++            // SAFETY: the timer of this window, set in `handle_mouse_down_msg`.
++            unsafe { KillTimer(Some(handle), ESCAPE_TIMER_ID) }.log_err();
++        }
++        0
++    }
++
+     fn handle_mouse_down_msg(
+         &self,
+         handle: HWND,
+@@ -687,6 +733,10 @@ impl WindowsWindowInner {
+         unsafe { SetCapture(handle) };
+         let pressed = &self.state.pressed_buttons;
+         pressed.set(pressed.get() | button_bit(button));
++        if button == MouseButton::Left && self.state.activate_on_release.get() {
++            // SAFETY: a timer of this window, which `handle_escape_timer` ends.
++            unsafe { SetTimer(Some(handle), ESCAPE_TIMER_ID, ESCAPE_EVERY_MS, None) };
++        }
+ 
+         let Some(mut func) = self.state.callbacks.input.take() else {
+             return Some(1);
+@@ -2018,7 +2068,7 @@ impl WindowsWindowInner {
+             WM_GPUI_CURSOR_STYLE_CHANGED => self.handle_cursor_changed(lparam),
+             WM_GPUI_FORCE_UPDATE_WINDOW => self.draw_window(handle, true),
+             WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
+-            _ => unreachable!(),
++            _ => None,
+         }
+     }
+ 
+@@ -2028,13 +2078,13 @@ impl WindowsWindowInner {
+         }
+         let devices = lparam.0 as *const DirectXDevices;
+         let devices = unsafe { &*devices };
+-        if let Err(err) = self
+-            .state
+-            .renderer
+-            .borrow_mut()
+-            .handle_device_lost(&devices)
+-        {
+-            panic!("Device lost: {err}");
++        let Ok(mut renderer) = self.state.renderer.try_borrow_mut() else {
++            log::warn!("Deferring window DirectX device-lost recovery while renderer is borrowed");
++            return Some(DEVICE_LOST_BUSY);
++        };
++        if let Err(err) = renderer.handle_device_lost(devices) {
++            log::error!("Window DirectX device-lost recovery failed: {err:#}");
++            return Some(1);
+         }
+         // Make sure the first `draw_window` after recovery (whether it comes
+         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
+@@ -2818,6 +2868,15 @@ pub(crate) fn mouse_activate_answer(hit_test: u32, mouse_message: u32) -> u32 {
+     }
+ }
+ 
++/// S2C: what a look at Esc does (see `handle_escape_timer`): whether the key goes to GPUI, and
++/// whether to look again. `held`: the press is still down and its window still behind; `captured`:
++/// this window has the mouse, which it hasn't while Windows' own drag loop runs, and that one looks
++/// at the key itself; `down`: Esc is.
++pub(crate) const fn escape_watch(held: bool, captured: bool, down: bool) -> (bool, bool) {
++    let escape = held && captured && down;
++    (escape, held && !escape)
++}
++
+ /// Arke: whether a visible window of this thread other than `popup` (the window the popup belongs
+ /// to, the menu a submenu was opened from) is under screen point `at`. Windows passes a press a
+ /// popup lets through (`HTTRANSPARENT`) only to those.
+@@ -2908,8 +2967,8 @@ fn notify_frame_changed(handle: HWND) {
+ #[cfg(test)]
+ mod tests {
+     use super::{
+-        FrameInsets, frame_answer, frame_resizes_side, ime_caret_point, ime_physical_rect,
+-        in_client_area, is_resize_border, mouse_activate_answer, paste_keystroke,
++        FrameInsets, escape_watch, frame_answer, frame_resizes_side, ime_caret_point,
++        ime_physical_rect, in_client_area, is_resize_border, mouse_activate_answer, paste_keystroke,
+         resize_band_width, resize_border_at, screen_lparam,
+     };
+     use crate::HiLoWord;
+@@ -3212,6 +3271,29 @@ mod tests {
+         );
+     }
+ 
++    /// S2C: Esc is given to GPUI once per press, by the window that has the mouse, and only while
++    /// the press is held in a window that is still behind.
++    #[test]
++    fn escape_is_looked_at_while_a_press_behind_is_held() {
++        // (held, captured, down) -> (escape, look again)
++        for ((held, captured, down), answer) in [
++            ((true, true, false), (false, true)),
++            ((true, true, true), (true, false)),
++            // Windows' own drag loop has the mouse: it looks at the key itself.
++            ((true, false, true), (false, true)),
++            ((true, false, false), (false, true)),
++            // Released, or brought to the front: the key comes as a message again.
++            ((false, true, true), (false, false)),
++            ((false, true, false), (false, false)),
++        ] {
++            assert_eq!(
++                escape_watch(held, captured, down),
++                answer,
++                "{held} {captured} {down}"
++            );
++        }
++    }
++
+     #[test]
+     fn other_presses_activate_at_once() {
+         for (hit, message) in [
+diff --git a/src/gpui_windows.rs b/src/gpui_windows.rs
+index 775541f3d05349f4e271517408e8fd4bb4d09dc3..45b17ba64e9e6785c1c594e3dcab7801661f3952 100644
+--- a/src/gpui_windows.rs
++++ b/src/gpui_windows.rs
+@@ -1,5 +1,7 @@
++// Modified for S2C on 2026-12-19. Share the local window activation adapter.
+ #![cfg(target_os = "windows")]
+ 
++mod activation;
+ mod clipboard;
+ mod close_steps;
+ mod destination_list;
+@@ -48,9 +50,14 @@ pub(crate) use vsync::*;
+ pub(crate) use window::*;
+ pub(crate) use wrapper::*;
+ 
++pub use activation::OwnedActivation;
+ pub use platform::WindowsPlatform;
+-// Arke: the adapter windows render with, for textures other processes share (`gpui::SharedTexture`).
+-pub use directx_devices::adapter_luid;
++// Arke: the adapter windows render with, for textures other processes share (`gpui::SharedTexture`),
++// plus live Direct3D / WARP availability for single-process shell fallback isolation.
++pub use directx_devices::{
++    adapter_luid, is_dx_fail_simulated, is_gpu_available, is_warp_forced, set_force_warp,
++    set_simulate_dx_fail,
++};
+ // Arke: the keys and the effect of drags from other programs (see `drop_effect.rs`).
+ pub use drop_effect::{DropEffect, drop_allows, dragged_with_right_button, set_drop_effect};
+ // Arke: drops of virtual files (see `virtual_drop.rs`).
+diff --git a/src/platform.rs b/src/platform.rs
+index 6bacf2f786e05308b8d12c48b4d422ab49fc21fd..a1474931e8d737124ae30fca3a05054e7f3765b2 100644
+--- a/src/platform.rs
++++ b/src/platform.rs
+@@ -64,6 +64,10 @@ pub struct WindowsPlatform {
+     /// Arke: `run` connected windowed but left the devices to `finish_attach`, which the first
+     /// window, or the end of `on_finish_launching`, calls.
+     attach_pending: Cell<bool>,
++    /// True once windowed mode was entered on an interactive window station, even if DirectX
++    /// attachment temporarily failed (so `open_window` can retry `attach_gpu` cleanly once GPU
++    /// drivers finish installing rather than treating the platform as headless).
++    windowed_requested: Cell<bool>,
+     /// Set to stop the current `VSyncProvider` thread, which runs while windowed.
+     vsync_stop: RefCell<Option<Arc<AtomicBool>>>,
+     /// Arke: wakes the `VSyncProvider` thread when it sleeps because no window needs frames.
+@@ -295,6 +299,7 @@ impl WindowsPlatform {
+             initial_windowing: RefCell::new(None),
+             pending_devices: RefCell::new(pending_devices),
+             attach_pending: Cell::new(false),
++            windowed_requested: Cell::new(false),
+             vsync_stop: RefCell::new(None),
+             vsync_wake: VSyncWake::new()?,
+             headless,
+@@ -327,22 +332,33 @@ impl WindowsPlatform {
+             });
+     }
+ 
+-    fn generate_creation_info(&self) -> WindowCreationInfo {
+-        WindowCreationInfo {
++    fn generate_creation_info(&self) -> Result<WindowCreationInfo> {
++        let drop_target_helper = self
++            .drop_target_helper
++            .clone()
++            .context("drop target helper unavailable")?;
++        let directx_devices = self
++            .inner
++            .state
++            .directx_devices
++            .borrow()
++            .clone()
++            .context("DirectX devices unavailable")?;
++        Ok(WindowCreationInfo {
+             icon: self.icon,
+             executor: self.foreground_executor.clone(),
+             current_cursor: self.inner.state.current_cursor.get(),
+             cursor_visible: self.inner.state.cursor_visible.clone(),
+-            drop_target_helper: self.drop_target_helper.clone().unwrap(),
++            drop_target_helper,
+             validation_number: self.inner.validation_number,
+             main_receiver: self.inner.main_receiver.clone(),
+             platform_window_handle: self.handle,
+             disable_direct_composition: self.disable_direct_composition,
+-            directx_devices: self.inner.state.directx_devices.borrow().clone().unwrap(),
++            directx_devices,
+             invalidate_devices: self.invalidate_devices.clone(),
+             draw_coordinator: self.inner.state.draw_coordinator.clone(),
+             vsync_wake: self.vsync_wake.clone(),
+-        }
++        })
+     }
+ 
+     fn set_dock_menus(&self, menus: Vec<MenuItem>) {
+@@ -407,16 +423,17 @@ impl WindowsPlatform {
+     }
+ 
+     fn is_windowed(&self) -> bool {
+-        // Arke: also while the devices are still being made (see `finish_attach`).
+-        self.attach_pending.get() || self.inner.state.directx_devices.borrow().is_some()
++        // Arke: also while the devices are still being made (see `finish_attach`), or when
++        // windowed mode is active while DirectX attachment is temporarily unavailable.
++        self.windowed_requested.get()
++            || self.attach_pending.get()
++            || self.inner.state.directx_devices.borrow().is_some()
+     }
+ 
+     /// Connects in the initial windowing mode, before the app finishes launching.
+     ///
+-    /// # Panics
+-    ///
+-    /// Panics if DirectX can't be initialized, since the app can't start. Starts headless if this
+-    /// process can't show windows, for example when started over SSH.
++    /// Never panics if DirectX can't be initialized: inside single-process `explorer.exe`, the
++    /// Win32 platform message loop must keep running cleanly even on zero-D3D / Safe Mode boots.
+     fn connect_initially(&self) {
+         let request = self
+             .initial_windowing
+@@ -425,38 +442,69 @@ impl WindowsPlatform {
+             .unwrap_or_else(|| WindowingRequest::Windowed(GraphicalEnvironment::detect()));
+         let WindowingRequest::Windowed(environment) = request else {
+             // Arke: made ahead for nothing.
++            self.windowed_requested.set(false);
+             self.pending_devices.borrow_mut().take();
+             return;
+         };
+         if let Err(error) = check_can_show_windows(&environment) {
+             log::info!("starting headless: {error:#}");
++            self.windowed_requested.set(false);
+             self.pending_devices.borrow_mut().take();
+             return;
+         }
++        self.windowed_requested.set(true);
+         // Arke: devices still being made are waited for only once something needs them, so
+         // `on_finish_launching` runs meanwhile.
+         if self.pending_devices.borrow().is_some() {
+             self.attach_pending.set(true);
+             return;
+         }
+-        self.attach_gpu()
+-            .unwrap_or_else(|error| panic!("failed to initialize DirectX: {error:#}"));
++        if let Err(error) = self.attach_gpu() {
++            set_gpu_available(false);
++            log::error!(
++                "failed to initialize DirectX in connect_initially (continuing Win32 loop without GPU): {error:#}"
++            );
++        }
+     }
+ 
+     /// Arke: completes the windowed start `connect_initially` left to the devices being made on
+     /// another thread. Called before the first window is made, and once `on_finish_launching`
+     /// returns, so vsync and device-lost handling start as they did before even if no window opens.
+     ///
+-    /// # Panics
+-    ///
+-    /// Panics if DirectX can't be initialized, as `connect_initially` did.
++    /// Never panics: logs the error and marks GPU unavailable if DirectX cannot initialize.
+     fn finish_attach(&self) {
+-        if self.attach_pending.replace(false) {
+-            self.attach_gpu()
+-                .unwrap_or_else(|error| panic!("failed to initialize DirectX: {error:#}"));
++        if self.attach_pending.replace(false)
++            && let Err(error) = self.attach_gpu()
++        {
++            set_gpu_available(false);
++            log::error!(
++                "failed to initialize DirectX in finish_attach (continuing Win32 loop without GPU): {error:#}"
++            );
+         }
+     }
+ 
++    fn ensure_gpu_for_open_window(&self) -> Result<()> {
++        if self.headless || !self.is_windowed() {
++            return Err(anyhow!("cannot open windows while headless"));
++        }
++        let attach_was_pending = self.attach_pending.get();
++        // Arke: the first window waits for the devices made on another thread.
++        self.finish_attach();
++        if self.inner.state.directx_devices.borrow().is_none() {
++            if !attach_was_pending {
++                // Retry `attach_gpu()` once in case GPU drivers finished installing after startup.
++                if let Err(error) = self.attach_gpu() {
++                    set_gpu_available(false);
++                    log::error!("DirectX retry in open_window failed: {error:#}");
++                    return Err(error.context("DirectX GPU/WARP device is unavailable"));
++                }
++            } else {
++                return Err(anyhow!("DirectX GPU/WARP device is unavailable"));
++            }
++        }
++        Ok(())
++    }
++
+     /// Creates the DirectX devices that windows draw with, and starts vsync.
+     fn attach_gpu(&self) -> Result<()> {
+         // Arke: the devices made ahead on another thread, when there are any.
+@@ -465,7 +513,9 @@ impl WindowsPlatform {
+             Some(pending) => pending.wait(),
+             None => DirectXDevices::new(),
+         }
++        .inspect_err(|_| set_gpu_available(false))
+         .context("Creating DirectX devices")?;
++        set_gpu_available(true);
+         *self.inner.state.directx_devices.borrow_mut() = Some(devices);
+         self.begin_vsync_thread();
+         Ok(())
+@@ -473,6 +523,7 @@ impl WindowsPlatform {
+ 
+     /// Stops vsync and releases the DirectX devices. No window may be open.
+     fn detach_gpu(&self) {
++        self.windowed_requested.set(false);
+         // Arke: devices still being made are dropped when they arrive.
+         self.attach_pending.set(false);
+         self.pending_devices.borrow_mut().take();
+@@ -491,7 +542,10 @@ impl WindowsPlatform {
+             return;
+         };
+         let stop = Arc::new(AtomicBool::new(false));
+-        *self.vsync_stop.borrow_mut() = Some(stop.clone());
++        if let Some(previous_stop) = self.vsync_stop.borrow_mut().replace(stop.clone()) {
++            previous_stop.store(true, Ordering::Release);
++            self.vsync_wake.notify();
++        }
+         let mut directx_device = directx_devices;
+         let platform_window: SafeHwnd = self.handle.into();
+         let validation_number = self.inner.validation_number;
+@@ -499,11 +553,12 @@ impl WindowsPlatform {
+         let invalidate_devices = self.invalidate_devices.clone();
+         let vsync_wake = self.vsync_wake.clone();
+ 
+-        std::thread::Builder::new()
++        let spawned = std::thread::Builder::new()
+             .name("VSyncProvider".to_owned())
+             .spawn(move || {
+                 let vsync_provider = VSyncProvider::new();
+                 let mut device_removed = DeviceRemovedEvent::register(&directx_device.device);
++                let mut recovery_failures: u32 = 0;
+                 loop {
+                     // Arke: sleep while no visible window needs frames, instead of waking the UI
+                     // thread on every vblank (see `frame_gate.rs`).
+@@ -537,15 +592,54 @@ impl WindowsPlatform {
+                     if check_device_lost(&directx_device.device)
+                         || invalidate_devices.fetch_and(false, Ordering::Acquire)
+                     {
+-                        if let Err(err) = handle_gpu_device_lost(
++                        match handle_gpu_device_lost(
+                             &mut directx_device,
+                             platform_window.as_raw(),
+                             validation_number,
+                             &all_windows,
++                            &stop,
+                         ) {
+-                            panic!("Device lost: {err}");
++                            RecoveryOutcome::Recovered => {
++                                recovery_failures = 0;
++                                set_gpu_available(true);
++                                device_removed =
++                                    DeviceRemovedEvent::register(&directx_device.device);
++                            }
++                            RecoveryOutcome::Busy => {
++                                if stop.load(Ordering::Acquire) {
++                                    break;
++                                }
++                                invalidate_devices.store(true, Ordering::Release);
++                                if !sleep_interruptible(
++                                    std::time::Duration::from_millis(100),
++                                    &stop,
++                                ) {
++                                    break;
++                                }
++                                continue;
++                            }
++                            RecoveryOutcome::Failed(err) => {
++                                if stop.load(Ordering::Acquire) {
++                                    break;
++                                }
++                                set_gpu_available(false);
++                                const RETRY_DELAYS_MS: &[u64] = &[1000, 2000, 5000];
++                                let delay_ms = RETRY_DELAYS_MS[(recovery_failures as usize)
++                                    .min(RETRY_DELAYS_MS.len() - 1)];
++                                recovery_failures = recovery_failures.saturating_add(1);
++                                log::error!(
++                                    "DirectX device-lost recovery failed (attempt #{recovery_failures}, GPU marked temporarily unavailable, retrying in {delay_ms} ms): {err:#}"
++                                );
++                                invalidate_devices.store(true, Ordering::Release);
++                                if !sleep_interruptible(
++                                    std::time::Duration::from_millis(delay_ms),
++                                    &stop,
++                                ) {
++                                    break;
++                                }
++                                continue;
++                            }
+                         }
+-                        device_removed = DeviceRemovedEvent::register(&directx_device.device);
+                     }
+                     let Some(all_windows) = all_windows.upgrade() else {
+                         break;
+@@ -571,8 +665,10 @@ impl WindowsPlatform {
+                         }
+                     }
+                 }
+-            })
+-            .unwrap();
++            });
++        if let Err(err) = spawned {
++            log::error!("failed to spawn VSyncProvider thread: {err}");
++        }
+     }
+ }
+ 
+@@ -713,7 +809,10 @@ impl Platform for WindowsPlatform {
+             }
+             WindowingRequest::Windowed(_) if windowed => Err(anyhow!("already windowed")),
+             WindowingRequest::Windowed(environment) => {
+-                check_can_show_windows(&environment).and_then(|()| self.attach_gpu())
++                check_can_show_windows(&environment).and_then(|()| {
++                    self.windowed_requested.set(true);
++                    self.attach_gpu()
++                })
+             }
+         })
+     }
+@@ -836,11 +935,7 @@ impl Platform for WindowsPlatform {
+         handle: AnyWindowHandle,
+         options: WindowParams,
+     ) -> Result<Box<dyn PlatformWindow>> {
+-        if !self.is_windowed() {
+-            return Err(anyhow!("cannot open windows while headless"));
+-        }
+-        // Arke: the first window waits for the devices made on another thread.
+-        self.finish_attach();
++        self.ensure_gpu_for_open_window()?;
+         // Arke: a window is coming, so the GPU memory the last one left stays (see
+         // `release_idle_gpu`). Before the window is made: a timer message pumped meanwhile must
+         // not unbind what its renderer sets up.
+@@ -860,8 +955,15 @@ impl Platform for WindowsPlatform {
+                 }),
+             _ => None,
+         };
+-        let window =
+-            WindowsWindow::new(handle, options, self.generate_creation_info(), popup_owner)?;
++        let creation_info = self.generate_creation_info()?;
++        let (window, replacement_devices) =
++            WindowsWindow::new(handle, options, creation_info, popup_owner)?;
++        if let Some(replacement_devices) = replacement_devices {
++            set_gpu_available(true);
++            *self.inner.state.directx_devices.borrow_mut() = Some(replacement_devices);
++            self.invalidate_devices.store(true, Ordering::Release);
++            self.vsync_wake.notify();
++        }
+         let handle = window.get_raw_handle();
+         self.raw_window_handles.write().push(TrackedWindow {
+             handle: handle.into(),
+@@ -1393,7 +1495,7 @@ impl WindowsPlatformInner {
+             WM_GPUI_KEYBOARD_LAYOUT_CHANGED => self.handle_keyboard_layout_change(),
+             WM_GPUI_DISPLAYS_CHANGED => self.handle_displays_changed(),
+             WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
+-            _ => unreachable!(),
++            _ => None,
+         }
+     }
+ 
+@@ -1492,11 +1594,12 @@ impl WindowsPlatformInner {
+             return false;
+         };
+         let mut lock = all_windows.write();
+-        let index = lock
++        if let Some(index) = lock
+             .iter()
+             .position(|handle| handle.as_raw() == target_window)
+-            .unwrap();
+-        lock.remove(index);
++        {
++            lock.remove(index);
++        }
+ 
+         lock.is_empty()
+     }
+@@ -1619,12 +1722,16 @@ impl WindowsPlatformInner {
+     }
+ 
+     fn handle_device_lost(&self, lparam: LPARAM) -> Option<isize> {
++        if lparam.0 == 0 {
++            return None;
++        }
+         let directx_devices = lparam.0 as *const DirectXDevices;
+         let directx_devices = unsafe { &*directx_devices };
+         let mut current = self.state.directx_devices.borrow_mut();
+         // The platform may have switched to headless while the device was being recovered.
+         if current.is_some() {
+             *current = Some(directx_devices.clone());
++            set_gpu_available(true);
+         }
+ 
+         Some(0)
+@@ -1964,55 +2071,142 @@ fn is_window_station_visible() -> bool {
+     result.is_ok() && flags.dwFlags & WSF_VISIBLE as u32 != 0
+ }
+ 
++const MAX_RUNTIME_ADAPTER_STEPDOWNS: usize = 4;
++
++enum RecoveryOutcome {
++    Recovered,
++    Busy,
++    Failed(anyhow::Error),
++}
++
++fn snapshot_window_hwnds(
++    all_windows: &std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
++) -> SmallVec<[HWND; 4]> {
++    all_windows
++        .upgrade()
++        .map(|windows| windows.read().iter().map(TrackedWindow::as_raw).collect())
++        .unwrap_or_default()
++}
++
+ fn handle_gpu_device_lost(
+     directx_devices: &mut DirectXDevices,
+     platform_window: HWND,
+     validation_number: usize,
+     all_windows: &std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
+-) -> Result<()> {
+-    // Here we wait a bit to ensure the system has time to recover from the device lost state.
+-    // If we don't wait, the final drawing result will be blank.
+-    std::thread::sleep(std::time::Duration::from_millis(350));
+-
+-    *directx_devices = try_to_recover_from_device_lost(|| {
+-        DirectXDevices::new().context("Failed to recreate new DirectX devices after device lost")
+-    })?;
+-    log::info!("DirectX devices successfully recreated.");
+-
+-    let lparam = LPARAM(directx_devices as *const _ as _);
+-    unsafe {
+-        SendMessageW(
+-            platform_window,
+-            WM_GPUI_GPU_DEVICE_LOST,
+-            Some(WPARAM(validation_number)),
+-            Some(lparam),
+-        );
++    stop: &AtomicBool,
++) -> RecoveryOutcome {
++    // Wait briefly so the display driver / TDR reset can settle before recreating resources.
++    if !sleep_interruptible(std::time::Duration::from_millis(350), stop) {
++        return RecoveryOutcome::Failed(anyhow!("DirectX device recovery interrupted by shutdown"));
+     }
+ 
+-    if let Some(all_windows) = all_windows.upgrade() {
+-        for window in all_windows.read().iter() {
+-            unsafe {
++    let mut last_error: Option<anyhow::Error> = None;
++    for _attempt in 0..MAX_RUNTIME_ADAPTER_STEPDOWNS {
++        if stop.load(Ordering::Acquire) {
++            return RecoveryOutcome::Failed(anyhow!(
++                "DirectX device recovery interrupted by shutdown"
++            ));
++        }
++
++        let replacement = match try_to_recover_from_device_lost_until(stop, || {
++            DirectXDevices::new()
++                .context("Failed to recreate new DirectX devices after device lost")
++        }) {
++            Ok(devices) => devices,
++            Err(err) => {
++                last_error = Some(err);
++                break;
++            }
++        };
++
++        if check_device_lost(&replacement.device) {
++            last_error = Some(anyhow!(
++                "Replacement DirectX device immediately reported device removed"
++            ));
++            if exclude_adapter(&replacement.adapter) {
++                continue;
++            }
++            break;
++        }
++
++        log::info!("DirectX replacement devices created; recovering open windows.");
++
++        let candidate_lparam = LPARAM(&replacement as *const _ as _);
++        let mut any_window_busy = false;
++        let mut any_window_failed = false;
++        for hwnd in snapshot_window_hwnds(all_windows) {
++            if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
++                continue;
++            }
++            let res = unsafe {
+                 SendMessageW(
+-                    window.as_raw(),
++                    hwnd,
+                     WM_GPUI_GPU_DEVICE_LOST,
+                     Some(WPARAM(validation_number)),
+-                    Some(lparam),
+-                );
++                    Some(candidate_lparam),
++                )
++            };
++            if res.0 == DEVICE_LOST_BUSY {
++                any_window_busy = true;
++                break;
++            }
++            if res.0 != 0 {
++                any_window_failed = true;
++                break;
+             }
+         }
+-        std::thread::sleep(std::time::Duration::from_millis(200));
+-        for window in all_windows.read().iter() {
++
++        if any_window_busy {
++            return RecoveryOutcome::Busy;
++        }
++        if any_window_failed {
++            last_error = Some(anyhow!(
++                "Window renderer recovery failed on replacement DirectX device"
++            ));
++            if exclude_adapter(&replacement.adapter) {
++                continue;
++            }
++            break;
++        }
++
++        *directx_devices = replacement;
++        set_gpu_available(true);
++        let committed_lparam = LPARAM(directx_devices as *const _ as _);
++        unsafe {
++            SendMessageW(
++                platform_window,
++                WM_GPUI_GPU_DEVICE_LOST,
++                Some(WPARAM(validation_number)),
++                Some(committed_lparam),
++            );
++        }
++
++        if !sleep_interruptible(std::time::Duration::from_millis(200), stop) {
++            return RecoveryOutcome::Failed(anyhow!(
++                "DirectX device recovery interrupted by shutdown"
++            ));
++        }
++
++        for hwnd in snapshot_window_hwnds(all_windows) {
++            if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
++                continue;
++            }
+             unsafe {
+                 SendMessageW(
+-                    window.as_raw(),
++                    hwnd,
+                     WM_GPUI_FORCE_UPDATE_WINDOW,
+                     Some(WPARAM(validation_number)),
+                     None,
+                 );
+             }
+         }
++        log::info!("DirectX devices and windows recovered cleanly.");
++        return RecoveryOutcome::Recovered;
+     }
+-    Ok(())
++
++    RecoveryOutcome::Failed(
++        last_error.unwrap_or_else(|| anyhow!("DirectX device recovery exhausted all adapters")),
++    )
+ }
+ 
+ /// Arke: the platform window's timer for `WindowsPlatformInner::release_idle_gpu` (its only one).
+@@ -2265,4 +2459,57 @@ mod tests {
+             )),
+         );
+     }
++
++    #[test]
++    fn non_panicking_directx_failure_and_open_window_retry_recovery() {
++        struct RestoreGpuAvailableGuard;
++        impl Drop for RestoreGpuAvailableGuard {
++            fn drop(&mut self) {
++                crate::set_gpu_available(true);
++            }
++        }
++        let _restore = RestoreGpuAvailableGuard;
++
++        // Headless platform works without GPU and rejects window opening cleanly without panicking.
++        let headless = super::WindowsPlatform::new(true).expect("headless platform");
++        assert!(headless.ensure_gpu_for_open_window().is_err());
++
++        // Interactive platform when DirectX init fails: must NOT panic in `connect_initially`,
++        // `finish_attach`, `generate_creation_info`, or `ensure_gpu_for_open_window`.
++        let platform = super::WindowsPlatform::new(false).expect("windowed platform");
++        // Drop background PendingDevices so attach runs synchronously under our failure guard.
++        platform.pending_devices.borrow_mut().take();
++
++        {
++            let _fail = crate::TestForceDeviceInitFailGuard::enable();
++            platform.connect_initially();
++            if !super::is_window_station_visible() {
++                // Non-interactive CI station starts headless cleanly.
++                return;
++            }
++            assert!(
++                !crate::is_gpu_available(),
++                "is_gpu_available() must report false when attach_gpu fails"
++            );
++            assert!(
++                platform.is_windowed(),
++                "platform must remain in windowed mode so late GPU driver installs can recover"
++            );
++            assert!(platform.generate_creation_info().is_err());
++            assert!(platform.ensure_gpu_for_open_window().is_err());
++
++            // Also verify `finish_attach` path does not panic when pending attach fails.
++            platform.attach_pending.set(true);
++            platform.finish_attach();
++            assert!(!crate::is_gpu_available());
++        }
++
++        // Once GPU / WARP drivers become available, `open_window`'s single retry attaches DirectX
++        // cleanly and flips `is_gpu_available()` back to `true`.
++        platform
++            .ensure_gpu_for_open_window()
++            .expect("open_window retry attaches GPU once available");
++        assert!(crate::is_gpu_available());
++        assert!(platform.generate_creation_info().is_ok());
++    }
+ }
+diff --git a/src/shaders.hlsl b/src/shaders.hlsl
+index bf37e1ade3762b4047b02c4a403938e36fc2d12e..edf675ae2236614ae8490918aa3334468c10a0ac 100644
+--- a/src/shaders.hlsl
++++ b/src/shaders.hlsl
+@@ -534,7 +534,7 @@ QuadFragmentInput quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_
+     uint quad_id = batch_start_index + instance_id;
+     Quad quad = quads[quad_id];
+ 
+-    if (is_opaque_rectangle(quad)) {
++    if (depth_scale > 0.0 && is_opaque_rectangle(quad)) {
+         QuadFragmentInput culled = (QuadFragmentInput)0;
+         culled.position = CULLED_POSITION;
+         return culled;
+diff --git a/src/window.rs b/src/window.rs
+index e798ca71d99fb2ad735a4fa074baa0cec8056e98..a79980b3b89ba63c292940a4c94ed4b5259c6048 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1,3 +1,4 @@
++// Modified for S2C on 2026-12-19. Limit activation to a current local request.
+ #![deny(unsafe_op_in_unsafe_fn)]
+ 
+ use std::{
+@@ -173,6 +174,7 @@ impl WindowsWindowState {
+         invalidate_devices: Arc<AtomicBool>,
+         draw_coordinator: Rc<DrawCoordinator>,
+         vsync_wake: Arc<VSyncWake>,
++        renderer_failed: &mut bool,
+     ) -> Result<Self> {
+         let scale_factor = {
+             let monitor_dpi = unsafe { GetDpiForWindow(hwnd) } as f32;
+@@ -192,8 +194,14 @@ impl WindowsWindowState {
+         };
+         let border_offset = WindowBorderOffset::default();
+         let restore_from_minimized = None;
+-        let renderer = DirectXRenderer::new(hwnd, directx_devices, disable_direct_composition)
+-            .context("Creating DirectX renderer")?;
++        let renderer = match DirectXRenderer::new(hwnd, directx_devices, disable_direct_composition)
++        {
++            Ok(renderer) => renderer,
++            Err(err) => {
++                *renderer_failed = true;
++                return Err(err).context("Creating DirectX renderer");
++            }
++        };
+         let callbacks = Callbacks::default();
+         let input_handler = None;
+         let pending_surrogate = None;
+@@ -346,6 +354,7 @@ impl WindowsWindowInner {
+             context.invalidate_devices.clone(),
+             context.draw_coordinator.clone(),
+             context.vsync_wake.clone(),
++            &mut context.renderer_failed,
+         )?;
+ 
+         Ok(Rc::new(Self {
+@@ -610,6 +619,7 @@ struct WindowCreateContext {
+     vsync_wake: Arc<VSyncWake>,
+     parent_hwnd: Option<HWND>,
+     popup: bool,
++    renderer_failed: bool,
+     own_system_menu: bool,
+ }
+ 
+@@ -623,12 +633,14 @@ impl WindowsWindow {
+     }
+ 
+     /// `popup_owner`: for a `WindowKind::AnchoredPopup`, the window of `PopupOptions::parent`.
++    /// Returns the created window along with `Some(replacement_devices)` if renderer creation had
++    /// to exclude a broken discrete GPU and step down to a replacement adapter / WARP.
+     pub(crate) fn new(
+         handle: AnyWindowHandle,
+         params: WindowParams,
+         creation_info: WindowCreationInfo,
+         popup_owner: Option<HWND>,
+-    ) -> Result<Self> {
++    ) -> Result<(Self, Option<DirectXDevices>)> {
+         // Arke: a popup is an owned, non-activating `WS_POPUP` placed at its anchor (see
+         // `popup_rect`). Upstream rejects popups on Windows.
+         let popup = match (&params.kind, popup_owner) {
+@@ -685,7 +697,7 @@ impl WindowsWindow {
+                 .unwrap_or(""),
+         );
+ 
+-        let (mut dwexstyle, dwstyle) = if popup.is_some() {
++        let (base_dwexstyle, dwstyle) = if popup.is_some() {
+             // Owned by its parent, so it stays above it without being topmost over other
+             // programs; no taskbar button or Alt+Tab entry; never activated.
+             (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_POPUP)
+@@ -707,9 +719,6 @@ impl WindowsWindow {
+ 
+             (dwexstyle, dwstyle)
+         };
+-        if !disable_direct_composition {
+-            dwexstyle |= WS_EX_NOREDIRECTIONBITMAP;
+-        }
+ 
+         let hinstance = get_module_handle();
+         let popup_display = popup.map(|(_, rect)| {
+@@ -726,7 +735,14 @@ impl WindowsWindow {
+             None
+         }
+         .or_else(WindowsDisplay::primary_monitor)
+-        .context("failed to find any monitor")?;
++        .context("failed to find any monitor")
++        .inspect_err(|_| {
++            if let Some(parent) = parent_hwnd {
++                unsafe {
++                    let _ = EnableWindow(parent, true);
++                }
++            }
++        })?;
+         let appearance = system_appearance().unwrap_or_default();
+         let mut context = WindowCreateContext {
+             inner: None,
+@@ -752,6 +768,7 @@ impl WindowsWindow {
+             vsync_wake,
+             parent_hwnd,
+             popup: popup.is_some(),
++            renderer_failed: false,
+             // Every window made the ordinary way (not a popup or a menu) that goes without
+             // `WS_SYSMENU`.
+             own_system_menu: popup.is_none()
+@@ -790,28 +807,101 @@ impl WindowsWindow {
+         };
+         let owner = popup.map(|(owner, _)| owner).or(parent_hwnd);
+         let class_name = window_class_for(&params.kind);
+-        let creation_result = unsafe {
+-            CreateWindowExW(
+-                dwexstyle,
+-                class_name,
+-                &window_name,
+-                dwstyle,
+-                x,
+-                y,
+-                width,
+-                height,
+-                owner,
+-                None,
+-                Some(hinstance.into()),
+-                Some(&context as *const _ as *const _),
+-            )
++
++        const MAX_WINDOW_RENDERER_ATTEMPTS: usize = 12;
++        let mut replacement_devices: Option<DirectXDevices> = None;
++        let mut retried_fresh_device = false;
++        let mut attempts = 0usize;
++        let creation_result = loop {
++            attempts += 1;
++            context.inner = None;
++            context.renderer_failed = false;
++            let dwexstyle = if context.disable_direct_composition {
++                base_dwexstyle
++            } else {
++                base_dwexstyle | WS_EX_NOREDIRECTIONBITMAP
++            };
++            let result = unsafe {
++                CreateWindowExW(
++                    dwexstyle,
++                    class_name,
++                    &window_name,
++                    dwstyle,
++                    x,
++                    y,
++                    width,
++                    height,
++                    owner,
++                    None,
++                    Some(hinstance.into()),
++                    Some(&context as *const _ as *const _),
++                )
++            };
++            if context.renderer_failed && attempts < MAX_WINDOW_RENDERER_ATTEMPTS {
++                // 1. If the window had `WS_EX_NOREDIRECTIONBITMAP` (`!disable_direct_composition`)
++                // and the D3D11 device itself is still healthy, retry once with a plain redirected
++                // HWND (`disable_direct_composition = true`, `CreateSwapChainForHwnd`).
++                if !context.disable_direct_composition
++                    && unsafe { context.directx_devices.device.GetDeviceRemovedReason() }.is_ok()
++                {
++                    if let Some(Err(ref err)) = context.inner {
++                        log::warn!(
++                            "Window renderer failed with WS_EX_NOREDIRECTIONBITMAP ({err:#}); retrying CreateWindowExW with HWND swap chain"
++                        );
++                    }
++                    context.disable_direct_composition = true;
++                    continue;
++                }
++
++                // 2. Still failing (or device removed, e.g. broken discrete GPU on hybrid laptop):
++                // exclude non-software adapter LUID and recreate `DirectXDevices` on iGPU / WARP.
++                if crate::exclude_adapter(&context.directx_devices.adapter) {
++                    match DirectXDevices::new() {
++                        Ok(next_devices) => {
++                            replacement_devices = Some(next_devices.clone());
++                            context.directx_devices = next_devices;
++                            context.disable_direct_composition = disable_direct_composition;
++                            continue;
++                        }
++                        Err(err) => {
++                            log::error!(
++                                "No replacement DirectXDevices available after excluding broken adapter: {err:#}"
++                            );
++                        }
++                    }
++                } else if !retried_fresh_device {
++                    // Transient TDR on the only / software adapter: retry recreating once.
++                    retried_fresh_device = true;
++                    std::thread::sleep(Duration::from_millis(200));
++                    if let Ok(next_devices) = DirectXDevices::new() {
++                        replacement_devices = Some(next_devices.clone());
++                        context.directx_devices = next_devices;
++                        continue;
++                    }
++                }
++            }
++            break result;
++        };
++
++        let cleanup_parent_on_err = || {
++            if let Some(parent) = parent_hwnd {
++                unsafe {
++                    let _ = EnableWindow(parent, true);
++                }
++            }
+         };
+ 
+         // Failure to create a `WindowsWindowState` can cause window creation to fail,
+         // so check the inner result first.
+-        let this = context.inner.take().transpose()?;
+-        let hwnd = creation_result?;
+-        let this = this.unwrap();
++        let this = context
++            .inner
++            .take()
++            .transpose()
++            .inspect_err(|_| cleanup_parent_on_err())?;
++        let hwnd = creation_result.inspect_err(|_| cleanup_parent_on_err())?;
++        let this = this
++            .context("window creation completed without inner state")
++            .inspect_err(|_| cleanup_parent_on_err())?;
+ 
+         if popup.is_some() {
+             set_non_rude_hwnd(hwnd, true);
+@@ -822,7 +912,7 @@ impl WindowsWindow {
+                 // Returns whether it was visible before, not an error.
+                 let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
+             }
+-            return Ok(Self(this));
++            return Ok((Self(this), replacement_devices));
+         }
+ 
+         register_drag_drop(&this)?;
+@@ -854,7 +944,7 @@ impl WindowsWindow {
+             }));
+         }
+ 
+-        Ok(Self(this))
++        Ok((Self(this), replacement_devices))
+     }
+ }
+ 
+@@ -1112,54 +1202,33 @@ impl PlatformWindow for WindowsWindow {
+             unsafe { ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE).ok().log_err() };
+             return;
+         }
++        let request = OwnedActivation::capture(hwnd);
+         let this = self.0.clone();
+         self.0
+             .executor
+             .spawn(async move {
++                let Some(request) = request.filter(OwnedActivation::still_current) else {
++                    // A newer user action supersedes activation. A newly opened
++                    // hidden window must still appear, without changing focus.
++                    if OwnedActivation::owns_local_window(hwnd)
++                        && let Some(status) = this.state.initial_placement.take()
++                    {
++                        let mut placement = status.placement;
++                        placement.showCmd = SW_SHOWNOACTIVATE.0 as u32;
++                        // SAFETY: this owns the window, and placement is local.
++                        unsafe { SetWindowPlacement(hwnd, &placement).log_err() };
++                    }
++                    return;
++                };
+                 this.set_window_placement().log_err();
+-
+-                unsafe {
+-                    // If the window is minimized, restore it.
+-                    if IsIconic(hwnd).as_bool() {
+-                        ShowWindowAsync(hwnd, SW_RESTORE).ok().log_err();
++                // S2C: never change focus without observing our window in front.
++                if request.request() {
++                    // SAFETY: capture verified the owning UI thread and live HWND.
++                    unsafe {
++                        SetActiveWindow(hwnd).ok();
++                        SetFocus(Some(hwnd)).ok();
+                     }
+-
+-                    SetActiveWindow(hwnd).ok();
+-                    SetFocus(Some(hwnd)).ok();
+                 }
+-
+-                // premium ragebait by windows, this is needed because the window
+-                // must have received an input event to be able to set itself to foreground
+-                // so let's just simulate user input as that seems to be the most reliable way
+-                // some more info: https://gist.github.com/Aetopia/1581b40f00cc0cadc93a0e8ccb65dc8c
+-                // bonus: this bug also doesn't manifest if you have vs attached to the process
+-                let inputs = [
+-                    INPUT {
+-                        r#type: INPUT_KEYBOARD,
+-                        Anonymous: INPUT_0 {
+-                            ki: KEYBDINPUT {
+-                                wVk: VK_MENU,
+-                                dwFlags: KEYBD_EVENT_FLAGS(0),
+-                                ..Default::default()
+-                            },
+-                        },
+-                    },
+-                    INPUT {
+-                        r#type: INPUT_KEYBOARD,
+-                        Anonymous: INPUT_0 {
+-                            ki: KEYBDINPUT {
+-                                wVk: VK_MENU,
+-                                dwFlags: KEYEVENTF_KEYUP,
+-                                ..Default::default()
+-                            },
+-                        },
+-                    },
+-                ];
+-                unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+-
+-                // todo(windows)
+-                // crate `windows 0.56` reports true as Err
+-                unsafe { SetForegroundWindow(hwnd).as_bool() };
+             })
+             .detach();
+     }

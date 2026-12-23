@@ -1,5 +1,5 @@
-//! What the window does when asked: renaming, the attribute check boxes, the quick actions,
-//! the checksum and closing.
+//! What the window does when asked: the attribute check boxes, the quick actions, the checksum
+//! and closing. Renaming is in `rename.rs`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -10,56 +10,11 @@ use arke_core::takeover::Target;
 use gpui::{App, Context, Window};
 
 use super::hash::hash_file;
-use super::{CloseProperties, Counting, HashState, Msg, Properties, Tri, is_drive_root};
+use super::{CloseProperties, Counting, HashState, Msg, Properties, Tri};
 use crate::explorer::{Explorer, spawn_thread};
 use crate::settings::SettingsStore;
-use crate::shell::{FileOp, OpOutcome};
 
 impl Properties {
-    // ───────────────────────────── Name ─────────────────────────────
-
-    pub(super) fn revert_name(&mut self, cx: &mut Context<Self>) {
-        let name = self.name.clone();
-        self.name_input
-            .update(cx, |input, cx| input.set_text(name, cx));
-        self.name_error = None;
-        cx.notify();
-    }
-
-    /// Renames to what is typed, if that is a change.
-    pub(super) fn commit_name(&mut self, cx: &mut Context<Self>) {
-        let Some(row) = self.single().filter(|r| !is_drive_root(&r.path)) else {
-            return;
-        };
-        let typed = self.name_input.read(cx).text().trim().to_owned();
-        if typed.is_empty() || typed == self.name {
-            return;
-        }
-        if let Some(problem) = crate::explorer::commit_problem(&typed) {
-            self.name_error = Some(problem.to_string());
-            cx.notify();
-            return;
-        }
-        let from = row.path.clone();
-        let to = from.with_file_name(&typed);
-        let op = FileOp::Rename {
-            path: from,
-            new_name: typed,
-        };
-        let shell = Arc::clone(&self.services.shell);
-        let tx = self.tx.clone();
-        spawn_thread("properties-rename", move || {
-            let (result, undo) = shell.file_op_undoable(&op, None);
-            let result = match result {
-                Ok(OpOutcome::Done) => Ok(undo),
-                // Cancelled in Windows' own dialog (a name that is taken, say): nothing changed.
-                Ok(OpOutcome::Cancelled) => return,
-                Err(err) => Err(err.to_string()),
-            };
-            let _ = tx.send(Msg::Renamed { op, to, result });
-        });
-    }
-
     // ───────────────────────────── Attributes ─────────────────────────────
 
     pub(crate) fn attribute(&self, bit: u32) -> Tri {
@@ -182,13 +137,10 @@ impl Properties {
 
     /// Shows `path` in Arke: its folder in the window used last, with the item selected.
     pub(crate) fn reveal(path: &Path, cx: &mut Context<Self>) {
-        let (folder, select) = match (path.parent(), path.file_name()) {
-            (Some(parent), Some(name)) => (
-                parent.to_path_buf(),
-                vec![Arc::<str>::from(name.to_string_lossy().as_ref())],
-            ),
-            _ => (path.to_path_buf(), Vec::new()),
-        };
+        let (folder, select) = arke_core::path::folder_and_name(path).map_or_else(
+            || (path.to_path_buf(), Vec::new()),
+            |(folder, name)| (folder, vec![Arc::from(name)]),
+        );
         cx.defer(move |cx| show_in_arke(folder, select, false, cx));
     }
 
@@ -223,7 +175,7 @@ impl Properties {
         let text = self
             .targets
             .iter()
-            .map(|(p, _)| format!("\"{}\"", p.display()))
+            .map(|(p, _)| format!("\"{}\"", arke_core::path::shown_text(p)))
             .collect::<Vec<_>>()
             .join("\r\n");
         self.copy_text(text);
@@ -352,7 +304,12 @@ impl Properties {
 
     #[cfg(windows)]
     pub(super) fn ntfs_set_owner_admins(&mut self, cx: &mut Context<Self>) {
-        self.ntfs.owner_override = Some("S-1-5-32-544".to_owned());
+        const ADMINISTRATORS: &str = "S-1-5-32-544";
+        let owned = |s: &crate::s2c_shell::security_cli::ntfs_acl::NtfsSecuritySnapshot| {
+            s.owner_sid == ADMINISTRATORS
+        };
+        self.ntfs.owner_override =
+            (!self.ntfs.saved.as_ref().is_some_and(owned)).then(|| ADMINISTRATORS.to_owned());
         self.ntfs.status = None;
         cx.notify();
     }
@@ -367,6 +324,13 @@ impl Properties {
         if let Some(snap) = self.ntfs.snapshot.as_mut() {
             snap.inheritance_mode = mode;
             snap.dacl_protected = !matches!(mode, InheritanceMode::Enable);
+            let snap = &*snap;
+            let shown = |ix: usize| snap.principals.get(ix).is_some_and(|row| snap.keeps(row));
+            if !shown(self.ntfs.selected) {
+                self.ntfs.selected = (0..snap.principals.len())
+                    .find(|ix| shown(*ix))
+                    .unwrap_or(0);
+            }
             self.ntfs.status = None;
             cx.notify();
         }
@@ -395,19 +359,12 @@ impl Properties {
 
     #[cfg(windows)]
     pub(super) fn ntfs_remove_selected(&mut self, cx: &mut Context<Self>) {
-        use crate::s2c_shell::security_cli::ntfs_acl::InheritanceMode;
         let Some(snap) = self.ntfs.snapshot.as_mut() else {
             return;
         };
         if self.ntfs.selected < snap.principals.len() {
-            let removed = snap.principals.remove(self.ntfs.selected);
-            if removed.is_inherited && matches!(snap.inheritance_mode, InheritanceMode::Enable) {
-                snap.inheritance_mode = InheritanceMode::DisableKeep;
-                snap.dacl_protected = true;
-                for row in &mut snap.principals {
-                    row.is_inherited = false;
-                }
-            }
+            snap.own_entry(self.ntfs.selected);
+            snap.principals.remove(self.ntfs.selected);
             if self.ntfs.selected >= snap.principals.len() && !snap.principals.is_empty() {
                 self.ntfs.selected = snap.principals.len() - 1;
             }
@@ -418,25 +375,13 @@ impl Properties {
 
     #[cfg(windows)]
     pub(super) fn ntfs_toggle_deny(&mut self, want_deny: bool, cx: &mut Context<Self>) {
-        use crate::s2c_shell::security_cli::ntfs_acl::{AccessKind, InheritanceMode};
-        let Some(snap) = self.ntfs.snapshot.as_mut() else {
-            return;
-        };
-        if let Some(row) = snap.principals.get_mut(self.ntfs.selected) {
-            if row.is_inherited && matches!(snap.inheritance_mode, InheritanceMode::Enable) {
-                snap.inheritance_mode = InheritanceMode::DisableKeep;
-                snap.dacl_protected = true;
-                for item in &mut snap.principals {
-                    item.is_inherited = false;
-                }
-            }
-            if let Some(row) = snap.principals.get_mut(self.ntfs.selected) {
-                row.access_kind = if want_deny {
-                    AccessKind::Deny
-                } else {
-                    AccessKind::Allow
-                };
-            }
+        use crate::s2c_shell::security_cli::ntfs_acl::AccessKind;
+        if let Some(row) = self.ntfs.editable_row() {
+            row.access_kind = if want_deny {
+                AccessKind::Deny
+            } else {
+                AccessKind::Allow
+            };
             self.ntfs.status = None;
             cx.notify();
         }
@@ -449,23 +394,8 @@ impl Properties {
         enable: bool,
         cx: &mut Context<Self>,
     ) {
-        use crate::s2c_shell::security_cli::ntfs_acl::{InheritanceMode, toggle_std_perm_mask};
-        let Some(snap) = self.ntfs.snapshot.as_mut() else {
-            return;
-        };
-        if self.ntfs.selected >= snap.principals.len() {
-            return;
-        }
-        if snap.principals[self.ntfs.selected].is_inherited
-            && matches!(snap.inheritance_mode, InheritanceMode::Enable)
-        {
-            snap.inheritance_mode = InheritanceMode::DisableKeep;
-            snap.dacl_protected = true;
-            for item in &mut snap.principals {
-                item.is_inherited = false;
-            }
-        }
-        if let Some(row) = snap.principals.get_mut(self.ntfs.selected) {
+        use crate::s2c_shell::security_cli::ntfs_acl::toggle_std_perm_mask;
+        if let Some(row) = self.ntfs.editable_row() {
             row.mask = toggle_std_perm_mask(row.mask, perm, enable);
             self.ntfs.status = None;
             cx.notify();
@@ -478,16 +408,22 @@ impl Properties {
         use crate::s2c_shell::security_cli::ntfs_acl::{
             apply_acl_request_elevated_if_needed, read_ntfs_security,
         };
-        let Some(snap) = self.ntfs.snapshot.as_ref() else {
+        let (Some(snap), Some(saved)) = (self.ntfs.snapshot.as_ref(), self.ntfs.saved.as_ref())
+        else {
             return;
         };
-        let req = snap.to_apply_request(self.ntfs.owner_override.clone(), self.ntfs.recursive);
+        if !self.ntfs.has_changes() {
+            return;
+        }
+        let owner = self.ntfs.owner_override.clone();
+        let req = snap.to_apply_request(saved, owner, self.ntfs.recursive);
         let path = snap.path.clone();
         let tx = self.tx.clone();
         let ok_text = tr_ui("sec.applied_ok").to_owned();
         self.ntfs.status = None;
-        spawn_thread("properties-ntfs-apply", move || {
-            match apply_acl_request_elevated_if_needed(&req) {
+        spawn_thread(
+            "properties-ntfs-apply",
+            move || match apply_acl_request_elevated_if_needed(&req) {
                 Ok(_) => {
                     let refreshed = read_ntfs_security(&path).ok();
                     let _ = tx.send(Msg::NtfsLoaded(refreshed, Some((true, ok_text))));
@@ -495,8 +431,8 @@ impl Properties {
                 Err(err) => {
                     let _ = tx.send(Msg::NtfsLoaded(None, Some((false, err))));
                 }
-            }
-        });
+            },
+        );
         cx.notify();
     }
 
@@ -514,15 +450,13 @@ impl Properties {
         let ok_text = tr_ui("sec.applied_ok").to_owned();
         self.ntfs.status = None;
         spawn_thread("properties-ntfs-takeown", move || {
-            match execute_take_ownership_cli(&path, false) {
-                Ok(_) => {
-                    let refreshed = read_ntfs_security(&path).ok();
-                    let _ = tx.send(Msg::NtfsLoaded(refreshed, Some((true, ok_text))));
-                }
-                Err(err) => {
-                    let _ = tx.send(Msg::NtfsLoaded(None, Some((false, err))));
-                }
-            }
+            let status = match execute_take_ownership_cli(&path, false) {
+                Ok(_) => (true, ok_text),
+                Err(err) => (false, err),
+            };
+            // Read again after a failure too: the folder itself may have changed, with something in it that did not.
+            let refreshed = read_ntfs_security(&path).ok();
+            let _ = tx.send(Msg::NtfsLoaded(refreshed, Some(status)));
         });
         cx.notify();
     }

@@ -22,7 +22,7 @@ pub(in crate::s2c_shell) struct Choice {
 impl Choice {
     pub(in crate::s2c_shell) fn lazy(self) -> Option<u32> {
         match self.action {
-            MenuAction::Invoke(_) => None,
+            MenuAction::Invoke(_) | MenuAction::OpenWith(_) => None,
             MenuAction::Expand(index) => Some(index),
         }
     }
@@ -31,7 +31,7 @@ impl Choice {
     pub(in crate::s2c_shell) fn dispatch(self, owner: HWND, at: POINT) {
         let mut screen = POINT::default();
         let position = match self.action {
-            MenuAction::Invoke(_) => {
+            MenuAction::Invoke(_) | MenuAction::OpenWith(_) => {
                 // SAFETY: read the owner's client origin into a live local buffer.
                 unsafe {
                     let _ = ffi::ClientToScreen(owner, &raw mut screen);
@@ -67,6 +67,15 @@ const ROOT: Branch = Branch {
     enabled: true,
 };
 
+/// How item `id` with this verb is run. Pure.
+fn run(id: u32, verb: Option<&str>) -> MenuAction {
+    if verb.is_some_and(|verb| verb.eq_ignore_ascii_case("openas")) {
+        MenuAction::OpenWith(id)
+    } else {
+        MenuAction::Invoke(id)
+    }
+}
+
 impl Routes {
     fn assign(&mut self, choice: Choice) -> Option<usize> {
         if self.0.len() >= MAX {
@@ -99,6 +108,7 @@ impl Routes {
             ShellMenuEntry::Separator => (ffi::MF_SEPARATOR, 0, None, None),
             ShellMenuEntry::Item {
                 id,
+                verb,
                 label,
                 access,
                 enabled,
@@ -107,7 +117,7 @@ impl Routes {
             } => {
                 let Some(command) = self.assign(Choice {
                     session,
-                    action: MenuAction::Invoke(*id),
+                    action: run(*id, verb.as_deref()),
                     enabled: *enabled && parent.enabled,
                 }) else {
                     return false;
@@ -269,6 +279,14 @@ mod tests {
         assert_eq!(paths.selected(FIRST + 1).map(|c| c.session), Some(55));
         assert_eq!(paths.selected(FIRST + 1).and_then(Choice::lazy), None);
         assert_eq!(paths.selected(FIRST + 2).and_then(Choice::lazy), Some(5));
+    }
+    /// The menu host isn't in front, so the window would only flash on the taskbar.
+    #[test]
+    fn choose_another_app_is_asked_from_the_window_not_the_host() {
+        assert_eq!(run(7, Some("openas")), MenuAction::OpenWith(7));
+        assert_eq!(run(7, Some("OpenAs")), MenuAction::OpenWith(7));
+        assert_eq!(run(7, Some("open")), MenuAction::Invoke(7));
+        assert_eq!(run(7, None), MenuAction::Invoke(7));
     }
     #[test]
     fn too_many_actions_cannot_wrap_onto_a_native_command() {

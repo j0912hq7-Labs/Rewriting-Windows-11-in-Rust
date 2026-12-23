@@ -9,6 +9,7 @@
 #![allow(non_snake_case, non_camel_case_types)]
 
 use std::ffi::c_void;
+use std::ops::Range;
 use std::ptr::null_mut;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -334,7 +335,8 @@ fn find_pe64_iat_slot_rva(image: &[u8], target_func: &[u8]) -> Option<usize> {
                     let tail = image.get(name_start..)?;
                     let nul = tail.iter().position(|&b| b == 0)?;
                     if &tail[..nul] == target_func {
-                        return Some(first_thunk + idx * 8);
+                        let slot = first_thunk + idx * 8;
+                        return image.get(slot..slot + 8).map(|_| slot);
                     }
                 }
                 idx += 1;
@@ -345,35 +347,60 @@ fn find_pe64_iat_slot_rva(image: &[u8], target_func: &[u8]) -> Option<usize> {
     None
 }
 
-/// Applies our in-process `LoadStringW` IAT filter to the loaded `appwiz.cpl` module inside
-/// this `/factory,{5BD95610-...}` Control Panel host process (zero disk patching, zero global hooks).
-unsafe fn patch_appwiz_load_string_iat(module_base: *mut c_void) {
+/// The whole image of a loaded module, or `None` when `module_base` isn't one.
+///
+/// # Safety
+/// `module_base` is null or the start of a module that the loader has mapped and that stays
+/// loaded while the slice is in use.
+unsafe fn mapped_image<'a>(module_base: *mut c_void) -> Option<&'a [u8]> {
     if module_base.is_null() {
-        return;
+        return None;
     }
     let base = module_base as *const u8;
+    // SAFETY: here and below: a mapped module starts with its headers, which hold these fields,
+    // and the loader has mapped `SizeOfImage` bytes.
     let dos_magic = unsafe { u16::from_le_bytes([*base, *base.add(1)]) };
     if dos_magic != 0x5A4D {
-        return;
+        return None;
     }
     let pe_off = unsafe { *(base.add(0x3C).cast::<u32>()) } as usize;
     if pe_off == 0 || pe_off > 0x1000 {
-        return;
+        return None;
     }
     let size_of_image = unsafe { *(base.add(pe_off + 24 + 56).cast::<u32>()) } as usize;
-    if size_of_image < 0x1000 || size_of_image > 64 * 1024 * 1024 {
-        return;
+    if !(0x1000..=64 * 1024 * 1024).contains(&size_of_image) {
+        return None;
     }
-    let img = unsafe { std::slice::from_raw_parts(base, size_of_image) };
-    let Some(slot_rva) = find_pe64_iat_slot_rva(img, b"LoadStringW") else {
-        return;
+    Some(unsafe { std::slice::from_raw_parts(base, size_of_image) })
+}
+
+/// Points a loaded module's import `import` at `hook`, in this process only (zero disk patching,
+/// zero global hooks). The address it held goes into `original` before the slot changes, because
+/// another thread may call the import at any moment. The import table is read-only memory: its
+/// page is writable for the write alone. The modules this is used on call the import through the
+/// slot (`call [slot]`), where Control Flow Guard checks nothing. Allocates nothing, so it can run
+/// under the loader lock. `false` when the module doesn't import it or the page stays read-only.
+///
+/// # Safety
+/// `module_base` is null or a loaded module that stays loaded, and `hook` is a function with the
+/// signature of that import which stays valid for as long.
+unsafe fn redirect_import(
+    module_base: *mut c_void,
+    import: &[u8],
+    hook: usize,
+    original: &AtomicUsize,
+) -> bool {
+    let Some(slot_rva) =
+        (unsafe { mapped_image(module_base) }).and_then(|img| find_pe64_iat_slot_rva(img, import))
+    else {
+        return false;
     };
+    // SAFETY: the slot lies inside the image, as `find_pe64_iat_slot_rva` checked, and import
+    // tables are aligned. Its page is writable while it is written, and gets its protection back.
     let slot_ptr = unsafe { module_base.cast::<u8>().add(slot_rva).cast::<usize>() };
     let cur = unsafe { *slot_ptr };
-    let hook = appwiz_load_string_w_filter as *const () as usize;
     if cur == 0 || cur == hook {
-        APPWIZ_HMODULE.store(module_base as usize, Ordering::Release);
-        return;
+        return cur == hook;
     }
     const PAGE_READWRITE: u32 = 0x04;
     let mut old_prot = 0u32;
@@ -384,21 +411,132 @@ unsafe fn patch_appwiz_load_string_iat(module_base: *mut c_void) {
             PAGE_READWRITE,
             &mut old_prot,
         )
-    } != 0
+    } == 0
     {
-        ORIG_LOAD_STRING_W.store(cur, Ordering::Release);
-        APPWIZ_HMODULE.store(module_base as usize, Ordering::Release);
-        unsafe {
-            std::ptr::write_volatile(slot_ptr, hook);
-            let mut dummy = 0u32;
-            let _ = super::ffi::VirtualProtect(
-                slot_ptr.cast(),
-                std::mem::size_of::<usize>(),
-                old_prot,
-                &mut dummy,
-            );
-        }
+        return false;
     }
+    original.store(cur, Ordering::Release);
+    unsafe {
+        std::ptr::write_volatile(slot_ptr, hook);
+        let mut dummy = 0u32;
+        let _ = super::ffi::VirtualProtect(
+            slot_ptr.cast(),
+            std::mem::size_of::<usize>(),
+            old_prot,
+            &mut dummy,
+        );
+    }
+    true
+}
+
+/// Applies our in-process `LoadStringW` IAT filter to the loaded `appwiz.cpl` module inside
+/// this `/factory,{5BD95610-...}` Control Panel host process (zero disk patching, zero global hooks).
+unsafe fn patch_appwiz_load_string_iat(module_base: *mut c_void) {
+    if module_base.is_null() {
+        return;
+    }
+    APPWIZ_HMODULE.store(module_base as usize, Ordering::Release);
+    let hook = appwiz_load_string_w_filter as *const () as usize;
+    let _ = unsafe { redirect_import(module_base, b"LoadStringW", hook, &ORIG_LOAD_STRING_W) };
+}
+
+/// The classic System page ("View basic information about your computer"), as `ExplorerFrame.dll`
+/// writes its name for the comparison below.
+const SYSTEM_PAGE: &[u8] = b"::{BB06C0E4-D293-4F75-8A90-CB05B6477EEE}";
+
+/// Where `ExplorerFrame.dll` is loaded, its size, and the `CompareStringOrdinal` it imports.
+static EXPLORER_FRAME: AtomicUsize = AtomicUsize::new(0);
+static EXPLORER_FRAME_SIZE: AtomicUsize = AtomicUsize::new(0);
+static ORIG_COMPARE_STRING_ORDINAL: AtomicUsize = AtomicUsize::new(0);
+
+type CompareStringOrdinalFn =
+    unsafe extern "system" fn(*const u16, i32, *const u16, i32, i32) -> i32;
+
+/// Whether `text` is the System page's name where `ExplorerFrame.dll` itself (mapped at `frame`)
+/// holds it. Only its own redirects compare with that one: a name from an address bar, a shortcut
+/// or another program is never inside the module.
+///
+/// # Safety
+/// `text` is readable for `len` characters, or up to its NUL when `len` is -1.
+unsafe fn is_frames_system_page(text: *const u16, len: i32, frame: &Range<usize>) -> bool {
+    if !frame.contains(&(text as usize))
+        || (len != -1 && usize::try_from(len) != Ok(SYSTEM_PAGE.len()))
+    {
+        return false;
+    }
+    // Stops at the first difference, which a NUL is too: nothing past the string is read.
+    let same = SYSTEM_PAGE.iter().enumerate().all(|(ix, wanted)| {
+        u8::try_from(unsafe { *text.add(ix) }).is_ok_and(|unit| unit.eq_ignore_ascii_case(wanted))
+    });
+    same && (len != -1 || unsafe { *text.add(SYSTEM_PAGE.len()) } == 0)
+}
+
+/// `CompareStringOrdinal` as `ExplorerFrame.dll` sees it: the system's answer, except that no
+/// folder equals the module's own name of the System page.
+///
+/// # Safety
+/// As for `CompareStringOrdinal`, which gets the same arguments.
+unsafe extern "system" fn explorer_frame_compare_filter(
+    left: *const u16,
+    left_len: i32,
+    right: *const u16,
+    right_len: i32,
+    ignore_case: i32,
+) -> i32 {
+    const CSTR_EQUAL: i32 = 2;
+    const CSTR_GREATER_THAN: i32 = 3;
+    let orig = ORIG_COMPARE_STRING_ORDINAL.load(Ordering::Acquire);
+    if orig == 0 {
+        return 0;
+    }
+    // SAFETY: what the import table held is the address of this very function.
+    let compare: CompareStringOrdinalFn = unsafe { std::mem::transmute(orig) };
+    let result = unsafe { compare(left, left_len, right, right_len, ignore_case) };
+    let base = EXPLORER_FRAME.load(Ordering::Acquire);
+    let frame = base..base + EXPLORER_FRAME_SIZE.load(Ordering::Acquire);
+    // "Equal" means the system has read both strings, as far as their lengths go.
+    if result == CSTR_EQUAL && unsafe { is_frames_system_page(right, right_len, &frame) } {
+        CSTR_GREATER_THAN
+    } else {
+        result
+    }
+}
+
+/// Lets the classic System page open in this Control Panel host. `ExplorerFrame.dll` compares the
+/// folder of every navigation with a short list of names and sends those to the Settings app; the
+/// System page (`::{BB06C0E4-...}`) goes to `ms-settings:about` that way, although the page itself
+/// (`systemcpl.dll`) is complete. Its two comparisons (29716: `0x18010f770` in the open window,
+/// `0x1801ba1ba` for a new one) are the only uses of the name, so with those answered "different"
+/// the navigation goes on as for any other page. The other names on the list and Settings' own
+/// About page are untouched.
+///
+/// Called before the host creator exists. It loads `ExplorerFrame.dll` itself and never frees it,
+/// so it doesn't matter when COM would load the module, and nothing has navigated yet.
+fn keep_system_page_in_control_panel() -> Result<(), &'static str> {
+    const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x0800;
+    let name = super::ffi::wide("ExplorerFrame.dll");
+    // SAFETY: a NUL-terminated name. The module is never freed, so its image and the import
+    // redirected below stay valid; the filter has the signature of that import.
+    let module = unsafe {
+        super::ffi::LoadLibraryExW(name.as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32)
+    };
+    let size = unsafe { mapped_image(module) }
+        .ok_or("ExplorerFrame.dll could not be loaded")?
+        .len();
+    EXPLORER_FRAME_SIZE.store(size, Ordering::Release);
+    EXPLORER_FRAME.store(module as usize, Ordering::Release);
+    let hook = explorer_frame_compare_filter as *const () as usize;
+    let redirected = unsafe {
+        redirect_import(
+            module,
+            b"CompareStringOrdinal",
+            hook,
+            &ORIG_COMPARE_STRING_ORDINAL,
+        )
+    };
+    redirected
+        .then_some(())
+        .ok_or("ExplorerFrame.dll doesn't import CompareStringOrdinal as expected")
 }
 
 #[repr(C)]
@@ -488,6 +626,15 @@ pub fn run_factory_host(clsid: &GUID) -> std::process::ExitCode {
     // Guard every /factory ExplorerHost (Control Panel or secondary host) against appwiz.cpl
     // showing the "View installed updates" link when NoInstalledUpdates=1.
     install_control_panel_appwiz_update_hider();
+    // The product without Windows' own Control Panel pages keeps Windows' redirect.
+    if !super::uses_rust_management()
+        && let Err(why) = keep_system_page_in_control_panel()
+    {
+        // This host writes no log otherwise.
+        crate::crashlog::init();
+        log::warn!("s2c-shell: the classic System page opens in Settings: {why}");
+        crate::crashlog::flush(Duration::from_millis(200));
+    }
     let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
     let mut raw: *mut c_void = null_mut();
     let hr = unsafe {
@@ -626,5 +773,145 @@ mod tests {
         assert!(utf16_eq_ascii_ignore_case(&mixed, b"appwiz.cpl"));
         assert!(!utf16_eq_ascii_ignore_case(&other, b"appwiz.cpl"));
         assert!(!utf16_eq_ascii_ignore_case(&non_ascii, b"appwiz.cpl"));
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CompareStringOrdinal(
+            left: *const u16,
+            left_len: i32,
+            right: *const u16,
+            right_len: i32,
+            ignore_case: i32,
+        ) -> i32;
+    }
+
+    const FONTS_PAGE: &str = "::{BD84B380-8CA2-1069-AB1D-08000948F534}";
+
+    #[test]
+    fn a_navigation_to_the_system_page_matches_no_redirect() {
+        const LESS: i32 = 1;
+        const EQUAL: i32 = 2;
+        let wide = super::super::ffi::wide;
+        let system = std::str::from_utf8(SYSTEM_PAGE).expect("ASCII");
+        // Stands in for the module: its own names of the System page and the Fonts page.
+        let mut frame = wide(system);
+        let fonts_at = frame.len();
+        frame.extend(wide(FONTS_PAGE));
+        // Only this test uses the filter's own state.
+        EXPLORER_FRAME.store(frame.as_ptr() as usize, Ordering::Release);
+        EXPLORER_FRAME_SIZE.store(size_of_val(frame.as_slice()), Ordering::Release);
+        ORIG_COMPARE_STRING_ORDINAL.store(
+            CompareStringOrdinal as *const () as usize,
+            Ordering::Release,
+        );
+        let compare = |left: &str, right: *const u16, right_len: i32| {
+            let left = wide(left);
+            unsafe { explorer_frame_compare_filter(left.as_ptr(), -1, right, right_len, 1) }
+        };
+        let own_system = frame.as_ptr();
+        let own_fonts = frame[fonts_at..].as_ptr();
+
+        let different = compare(system, own_system, -1);
+        assert!(
+            different != EQUAL && different != 0,
+            "a success, and not equal"
+        );
+        assert_ne!(compare(&system.to_lowercase(), own_system, -1), EQUAL);
+        let len = i32::try_from(SYSTEM_PAGE.len()).expect("short");
+        assert_ne!(compare(system, own_system, len), EQUAL);
+
+        // Everything else is the system's own answer.
+        assert_eq!(
+            compare(FONTS_PAGE, own_fonts, -1),
+            EQUAL,
+            "Fonts still goes to Settings"
+        );
+        assert_eq!(compare("::{00000000}", own_system, -1), LESS);
+        assert_eq!(
+            compare("::{BB", own_system, 5),
+            EQUAL,
+            "only the start of the name"
+        );
+        let elsewhere = wide(system);
+        assert_eq!(
+            compare(system, elsewhere.as_ptr(), -1),
+            EQUAL,
+            "two names from outside the module"
+        );
+        assert_eq!(
+            compare(system, std::ptr::null(), -1),
+            0,
+            "an error stays one"
+        );
+    }
+
+    /// The file whose redirect the filter is for: this Windows' own, or another build's named in
+    /// `S2C_QA_EXPLORER_FRAME`. A copy, because this process may use the system's.
+    #[test]
+    fn explorer_frame_reaches_the_comparison_through_its_import_table() {
+        use windows::Win32::System::Memory::{MEMORY_BASIC_INFORMATION, VirtualQuery};
+        let source = std::env::var_os("S2C_QA_EXPLORER_FRAME").map_or_else(
+            || {
+                let system = super::super::session::system_directory().expect("System32");
+                std::path::Path::new(&system).join("ExplorerFrame.dll")
+            },
+            std::path::PathBuf::from,
+        );
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let copy = dir.path().join("frame-copy.dll");
+        std::fs::copy(&source, &copy).expect("a copy of ExplorerFrame.dll");
+        let path = super::super::ffi::wide(&copy.to_string_lossy());
+        // DONT_RESOLVE_DLL_REFERENCES (0x01): mapped as it would run, but nothing in it does.
+        let module = unsafe { super::super::ffi::LoadLibraryExW(path.as_ptr(), null_mut(), 1) };
+        let before = unsafe { mapped_image(module) }.expect("a module").to_vec();
+
+        let name: Vec<u8> =
+            super::super::ffi::wide(std::str::from_utf8(SYSTEM_PAGE).expect("ASCII"))
+                .into_iter()
+                .flat_map(u16::to_le_bytes)
+                .collect();
+        let named = before
+            .windows(name.len())
+            .filter(|part| *part == name)
+            .count();
+        assert_eq!(named, 1, "one string, which both redirects compare with");
+
+        let slot = find_pe64_iat_slot_rva(&before, b"CompareStringOrdinal").expect("an import");
+        let protection = || {
+            let mut info = MEMORY_BASIC_INFORMATION::default();
+            let at = unsafe { module.cast::<u8>().add(slot) };
+            let read = unsafe {
+                VirtualQuery(
+                    Some(at.cast()),
+                    &raw mut info,
+                    size_of::<MEMORY_BASIC_INFORMATION>(),
+                )
+            };
+            assert_ne!(read, 0);
+            info.Protect
+        };
+        let protected = protection();
+        let original = AtomicUsize::new(0);
+        let hook = explorer_frame_compare_filter as *const () as usize;
+        let redirect =
+            || unsafe { redirect_import(module, b"CompareStringOrdinal", hook, &original) };
+        assert!(redirect());
+        let held = usize::from_le_bytes(before[slot..slot + 8].try_into().expect("8 bytes"));
+        assert_eq!(original.load(Ordering::Acquire), held);
+        assert!(redirect(), "already done");
+        assert_eq!(
+            original.load(Ordering::Acquire),
+            held,
+            "and not taken for the original"
+        );
+        assert_eq!(protection(), protected, "read-only again");
+        assert!(!unsafe { redirect_import(module, b"NoSuchImport", hook, &original) });
+
+        let mut expected = before;
+        expected[slot..slot + 8].copy_from_slice(&hook.to_le_bytes());
+        let after = unsafe { mapped_image(module) }.expect("a module").to_vec();
+        unsafe { super::super::ffi::FreeLibrary(module) };
+        assert!(after == expected, "nothing but that one slot changed");
     }
 }

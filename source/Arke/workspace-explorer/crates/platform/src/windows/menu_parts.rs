@@ -176,16 +176,15 @@ fn extensions(keys: &[String], kind: &str) -> Vec<MenuHandler> {
 /// class). Left out: ones Windows decides on by itself (`AppliesTo`, `CommandStateHandler`),
 /// Windows' own cascades (`SubCommands`), hidden ones (`LegacyDisable`,
 /// `ProgrammaticAccessOnly`), and, for several items, ones run by command line (Windows runs
-/// those once per item, by rules of their own).
+/// those once per item, by rules of their own). So is `printto`, which runs when a document is
+/// dropped on a printer.
 fn verbs(target: &Target, items: usize) -> Vec<MenuHandler> {
     let mut out: Vec<MenuHandler> = Vec::new();
     for key in class_keys(target) {
         let shell = format!(r"{key}\shell");
         for verb in reg::subkeys(&shell) {
-            if out
-                .iter()
-                .any(|h| h.parent.is_none() && h.name.eq_ignore_ascii_case(&verb))
-            {
+            let listed = |h: &MenuHandler| h.parent.is_none() && h.name.eq_ignore_ascii_case(&verb);
+            if verb.eq_ignore_ascii_case("printto") || out.iter().any(listed) {
                 continue;
             }
             let at = format!(r"{shell}\{verb}");

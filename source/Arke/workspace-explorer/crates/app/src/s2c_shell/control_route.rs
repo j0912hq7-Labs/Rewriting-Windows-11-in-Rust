@@ -6,6 +6,7 @@ use std::path::Path;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Page {
     Home,
+    System,
     Power,
     Fonts,
     Network,
@@ -116,6 +117,7 @@ fn page(raw: &str) -> Option<Page> {
         normalized
     };
     Some(match leaf {
+        "::{bb06c0e4-d293-4f75-8a90-cb05b6477eee}" | "microsoft.system" => Page::System,
         "::{025a5937-a6be-4686-a844-36fe4bec8b6d}" | "microsoft.poweroptions" | "poweroptions" => {
             Page::Power
         }
@@ -153,6 +155,14 @@ fn destination(page: Page, rust: bool, system: &Path) -> VirtualAction {
             },
             "",
         ),
+        // The classic System page in a Control Panel window; `factory.rs` keeps ExplorerFrame.dll
+        // from sending it to the Settings app. The Rust management product has no Windows Control
+        // Panel, so it shows sysdm.cpl, or its own About page without that (bug 7).
+        Page::System if rust && system.join("sysdm.cpl").is_file() => {
+            system_app("rundll32.exe", "shell32.dll,Control_RunDLL sysdm.cpl")
+        }
+        Page::System if rust => destination(Page::Settings(Setting::About), rust, system),
+        Page::System => system_app("control.exe", "/name Microsoft.System"),
         Page::Power => destination(Page::Settings(Setting::Power), rust, system),
         Page::Settings(page) if rust => system_app("s2c-settings.exe", page.uri()),
         Page::Settings(page) => VirtualAction::Launch {
@@ -174,9 +184,6 @@ fn destination(page: Page, rust: bool, system: &Path) -> VirtualAction {
 
 fn current(page: Page) -> VirtualAction {
     match session::system_directory() {
-        Ok(system) if page == Page::Settings(Setting::About) && super::native_tools::applies() => {
-            super::native_tools::information(&system)
-        }
         Ok(system) => destination(page, uses_rust_management(), Path::new(&system)),
         Err(e) => {
             log::error!("s2c-shell: cannot determine System32 for {page:?}: {e}");
@@ -197,37 +204,100 @@ pub(super) fn open_power() {
     Setting::Power.open();
 }
 
+/// 此电脑 → 属性, Alt+Enter on This PC and Win+Pause: the classic System page
+/// ("查看有关计算机的基本信息"), never `ms-settings:about`. Returns at once; a worker starts the program.
+pub(super) fn open_system() {
+    if let VirtualAction::Launch { app, args } = current(Page::System) {
+        taskbar_pins::launch_async(app, args);
+    }
+}
+
+/// [`open_system`] for Arke's own windows, which show the error. On a background thread.
+pub(super) fn show_system() -> std::io::Result<()> {
+    let VirtualAction::Launch { app, args } = current(Page::System) else {
+        return Err(std::io::ErrorKind::NotFound.into());
+    };
+    let _com = taskbar_pins::ComGuard::init();
+    super::ffi::shell_launch_quiet(&app, &args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// The image shows Settings' About page again: no internal page is sent elsewhere.
     #[test]
-    fn native_about_is_internal_only_and_does_not_redirect_other_uris() {
-        if !super::super::native_tools::applies() {
+    fn every_internal_setting_opens_its_own_page_on_29716() {
+        if uses_rust_management() {
             return;
         }
-        let system = session::system_directory().unwrap();
-        let info = Path::new(&system).join("msinfo32.exe");
-        let expected = if info.is_file() {
-            VirtualAction::Launch {
-                app: info.to_str().unwrap().to_owned(),
-                args: String::new(),
-            }
-        } else {
-            VirtualAction::Blocked
-        };
-        assert_eq!(current(Page::Settings(Setting::About)), expected);
         assert_eq!(managed_settings("ms-settings:about"), None);
         assert_eq!(managed_settings("ms-settings:optionalfeatures"), None);
         for setting in [
-            Setting::Home, Setting::Taskbar, Setting::Display, Setting::Network,
-            Setting::Personalization, Setting::Bluetooth, Setting::Power,
+            Setting::Home,
+            Setting::Taskbar,
+            Setting::Display,
+            Setting::Network,
+            Setting::Personalization,
+            Setting::Bluetooth,
+            Setting::About,
+            Setting::Power,
         ] {
             assert_eq!(current(Page::Settings(setting)), VirtualAction::Launch {
                 app: setting.uri().to_owned(),
                 args: String::new(),
             });
         }
+    }
+
+    #[test]
+    fn every_name_of_the_classic_system_page_opens_it_in_control_panel() {
+        let system = Path::new(r"D:\Windows\System32");
+        for name in [
+            "shell:::{BB06C0E4-D293-4f75-8A90-CB05B6477EEE}",
+            "::{bb06c0e4-d293-4f75-8a90-cb05b6477eee}",
+            r"::{26EE0668-A00A-44D7-9371-BEB064C98683}\0\::{BB06C0E4-D293-4F75-8A90-CB05B6477EEE}",
+            r"shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}\5\::{BB06C0E4-D293-4F75-8A90-CB05B6477EEE}",
+            "\"shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}\\::{BB06C0E4-D293-4F75-8A90-CB05B6477EEE}\"",
+            "Microsoft.System",
+        ] {
+            assert_eq!(page(name), Some(Page::System), "{name}");
+        }
+        assert_eq!(
+            destination(Page::System, false, system),
+            VirtualAction::Launch {
+                app: r"D:\Windows\System32\control.exe".into(),
+                args: "/name Microsoft.System".into(),
+            }
+        );
+        // Neighbours of the page and longer names are not it.
+        for name in [
+            "ms-settings:about",
+            r"D:\Work\Microsoft.System",
+            "shell:::{BB06C0E4-D293-4f75-8A90-CB05B6477EEE}x",
+            "Microsoft.SystemRestore",
+        ] {
+            assert_ne!(page(name), Some(Page::System), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_rust_product_shows_this_pc_properties_without_a_control_panel() {
+        let tmp = tempfile::tempdir().unwrap();
+        let system = tmp.path();
+        let launch = |name: &str, args: &str| VirtualAction::Launch {
+            app: system.join(name).to_str().unwrap().to_owned(),
+            args: args.to_owned(),
+        };
+        assert_eq!(
+            destination(Page::System, true, system),
+            launch("s2c-settings.exe", "ms-settings:about")
+        );
+        std::fs::write(system.join("sysdm.cpl"), b"inert test fixture").unwrap();
+        assert_eq!(
+            destination(Page::System, true, system),
+            launch("rundll32.exe", "shell32.dll,Control_RunDLL sysdm.cpl")
+        );
     }
 
     #[test]

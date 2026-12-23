@@ -2,10 +2,10 @@
 //! Only called by the installed desktop after the S2C COM class is live.
 use std::path::Path;
 use std::ptr::{null, null_mut};
-use std::sync::Once;
+use std::sync::{Once, OnceLock};
 
 use super::{Deployment, HANDLER, Profile, Report, Route, State, install_views};
-use crate::s2c_shell::{ffi, installation, is_safe_mode, is_shell_owner, session};
+use crate::s2c_shell::{desktop_actor, ffi, installation, is_safe_mode, is_shell_owner, session};
 use ffi::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE, REG_EXPAND_SZ, REG_SZ, wide,
 };
@@ -309,46 +309,57 @@ fn machine_registration(path: &str, name: &str, kind: u32, view: View) -> Option
         .text(name, kind)
 }
 
-fn plan_for_current_user() -> Option<(Report, Report)> {
+/// The routes of this user, or the name of what could not be read or verified.
+fn plan_for_current_user() -> Result<(Report, Report), &'static str> {
     use View::{Native, Redirected};
-    let system = session::system_directory().ok()?;
-    let image = std::env::current_exe().ok()?;
+    let system = session::system_directory().or(Err("system directory"))?;
+    let image = std::env::current_exe().or(Err("image"))?;
     if !installation::local_file(&image) {
-        return None;
+        return Err("image");
     }
     let shell = Key::open(HKEY_LOCAL_MACHINE, SHELL, 0, Native)
-        .ok()??
-        .text("Shell", REG_SZ)?;
-    if let Some(key) = Key::open(HKEY_CURRENT_USER, SHELL, 0, Native).ok()?
+        .or(Err("Winlogon shell"))?
+        .and_then(|key| key.text("Shell", REG_SZ))
+        .ok_or("Winlogon shell")?;
+    if let Some(key) =
+        Key::open(HKEY_CURRENT_USER, SHELL, 0, Native).or(Err("shell of the user"))?
         && !key.absent("Shell")
     {
-        return None;
+        return Err("shell of the user");
     }
     let class = format!(r"CLSID\{HANDLER}");
     let server = format!(r"{class}\LocalServer32");
     let app = format!(r"AppID\{HANDLER}");
-    let appid = machine_registration(&class, "AppID", REG_SZ, Native)?;
-    let local_server = machine_registration(&server, "", REG_EXPAND_SZ, Native)?;
-    let run_as = machine_registration(&app, "RunAs", REG_SZ, Native)?;
-    if !machine_registration(&class, "AppID", REG_SZ, Redirected)?.eq_ignore_ascii_case(&appid)
-        || !machine_registration(&server, "", REG_EXPAND_SZ, Redirected)?
-            .eq_ignore_ascii_case(&local_server)
-        || !machine_registration(&app, "RunAs", REG_SZ, Redirected)?.eq_ignore_ascii_case(&run_as)
-    {
-        return None;
-    }
+    // A 32-bit program must reach the same class.
+    let both_views = |path: &str, name, kind| {
+        let native = machine_registration(path, name, kind, Native)?;
+        machine_registration(path, name, kind, Redirected)?
+            .eq_ignore_ascii_case(&native)
+            .then_some(native)
+    };
+    let appid = both_views(&class, "AppID", REG_SZ).ok_or("AppID")?;
+    let local_server = both_views(&server, "", REG_EXPAND_SZ).ok_or("LocalServer32")?;
+    let run_as = both_views(&app, "RunAs", REG_SZ).ok_or("RunAs")?;
     let delegate = machine_registration(
         r"Folder\shell\open\command",
         "DelegateExecute",
         REG_SZ,
         Native,
-    )?;
-    let mut user = UserClasses(Key::open(HKEY_CURRENT_USER, CLASSES, 0, Native).ok()??);
-    let mut other = UserClasses(Key::open(HKEY_CURRENT_USER, CLASSES, 0, Redirected).ok()??);
+    )
+    .ok_or("standard folder handler")?;
+    let classes = |view| {
+        Key::open(HKEY_CURRENT_USER, CLASSES, 0, view)
+            .ok()
+            .flatten()
+            .map(UserClasses)
+            .ok_or("classes of the user")
+    };
+    let mut user = classes(Native)?;
+    let mut other = classes(Redirected)?;
     for key in [&class, &app] {
         for profile in [&user, &other] {
-            if profile.0.lookup(key).ok()?.is_some() {
-                return None;
+            if !matches!(profile.0.lookup(key), Ok(None)) {
+                return Err("empty user class");
             }
         }
     }
@@ -357,7 +368,8 @@ fn plan_for_current_user() -> Option<(Report, Report)> {
         image: &image,
         system: Path::new(&system),
         desktop_owner: is_shell_owner(),
-        elevated: ffi::current_process_elevation()?,
+        elevated: ffi::current_process_elevation().ok_or("token")?,
+        owner_verified: desktop_actor::eligible(),
         safe_mode: is_safe_mode(),
         appid: &appid,
         local_server: &local_server,
@@ -370,8 +382,16 @@ fn plan_for_current_user() -> Option<(Report, Report)> {
     install_views(&mut user, &mut other, &deployment)
 }
 
+/// Set when the shell thread has looked for the owner of its desktop, found or not.
+static OWNER_KNOWN: OnceLock<()> = OnceLock::new();
+
+pub(in crate::s2c_shell) fn owner_known() {
+    let _ = OWNER_KNOWN.set(());
+}
+
 /// This callback is never reached for failed S2C registrations. Do not run
 /// during standalone preview, on a worker or before the desktop won Winlogon.
+/// Waits for [`owner_known`]: the COM class is served before the desktop exists.
 pub(crate) fn after_registration() {
     if env!("S2C_WINDOWS_BUILD") != "29716"
         || !is_shell_owner()
@@ -381,17 +401,14 @@ pub(crate) fn after_registration() {
     {
         return;
     }
+    OWNER_KNOWN.wait();
     static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        if let Some((native, redirected)) = plan_for_current_user() {
-            log::info!(
-                "folder COM: per-user routes native={native:?} redirected Home={redirected:?}"
-            );
-        } else {
-            log::warn!(
-                "folder COM: per-user fallback skipped, deployment or profile could not be verified"
-            );
-        }
+    ONCE.call_once(|| match plan_for_current_user() {
+        Ok((native, redirected)) => log::log!(
+            native.level().min(redirected.level()),
+            "folder COM: per-user routes native={native:?} redirected Home={redirected:?}"
+        ),
+        Err(name) => log::warn!("folder COM: per-user routes not checked, not verified: {name}"),
     });
 }
 

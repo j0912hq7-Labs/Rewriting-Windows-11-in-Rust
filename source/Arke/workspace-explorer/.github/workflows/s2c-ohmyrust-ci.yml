@@ -1,0 +1,116 @@
+name: S2C Arke SV08/SV09 OhMyRust Strict CI
+
+on:
+  push:
+    branches: [main, sv08-reorg, sv09-*]
+  pull_request:
+    branches: [main, sv08-reorg]
+  workflow_dispatch:
+
+concurrency:
+  group: s2c-arke-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  S2C_WINDOWS_BUILD: '29716'
+  ARKE_COMMIT: 'f1b6b174ac12'
+  ARKE_CHANNEL: stable
+  ARKE_RELEASES_REPO: ''
+
+jobs:
+  check-test-audit:
+    name: Windows GNU Release Gate (Tests + PE Parity + OhMyRust Audit)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust GNU toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting on modified SV08 modules
+        run: |
+          rustfmt --edition 2024 --check `
+            crates/remote/src/mtp.rs `
+            crates/remote/src/wpd.rs `
+            crates/remote/src/hub.rs `
+            crates/app/src/s2c_shell/open_rules.rs `
+            crates/app/src/s2c_shell/start_keys/scope.rs
+
+      - name: Run Clippy strict lints on arke-remote and arke-app
+        run: |
+          cargo clippy -p arke-remote -p arke-app --target x86_64-pc-windows-gnu --lib -- -D warnings
+
+      - name: Run unit tests (MTP/WPD, OpenRules, OpenWith, NetFlyout, StartKeys)
+        run: |
+          cargo check --release -p arke-remote --target x86_64-pc-windows-gnu --lib --locked
+          cargo test --release -p arke-app --target x86_64-pc-windows-gnu --lib --locked -- --test-threads=1 s2c_shell::
+          cargo test --release -p arke-app --target x86_64-pc-windows-gnu --lib --locked -- --test-threads=1 remote_shell::copy_local_file_and_folder_to_mtp_phone_and_overwrite
+
+      - name: Build release arke.exe (self-contained LLD, 29716 manifest)
+        run: |
+          cargo build --release -p arke-app --bin arke --target x86_64-pc-windows-gnu --locked
+
+      - name: Verify PE FileVersion (10.0.29716.1001) and zero banned static imports
+        run: |
+          $exe = 'target/x86_64-pc-windows-gnu/release/arke.exe'
+          $ver = (Get-Item $exe).VersionInfo.FileVersion
+          Write-Host "PE FileVersion = $ver"
+          if ($ver -ne '10.0.29716.1001') {
+            throw "Unexpected PE FileVersion: $ver (expected 10.0.29716.1001)"
+          }
+          python -B -c @"
+          import struct, sys, pathlib
+          data = pathlib.Path(r'$exe').read_bytes()
+          pe = struct.unpack_from('<I', data, 0x3C)[0]
+          opt_magic = struct.unpack_from('<H', data, pe + 24)[0]
+          assert opt_magic == 0x20B, f'Expected PE32+, got {opt_magic:#x}'
+          nsec = struct.unpack_from('<H', data, pe + 6)[0]
+          opt_sz = struct.unpack_from('<H', data, pe + 20)[0]
+          imp_rva, imp_sz = struct.unpack_from('<II', data, pe + 24 + 112 + 8)
+          delay_rva, delay_sz = struct.unpack_from('<II', data, pe + 24 + 112 + 13 * 8)
+          sec_off = pe + 24 + opt_sz
+          sections = [struct.unpack_from('<8sIIIIIIHHI', data, sec_off + i * 40) for i in range(nsec)]
+          def rva_to_off(rva):
+              for _, vsz, va, rsz, raw, *_ in sections:
+                  if va <= rva < va + max(vsz, rsz):
+                      return raw + (rva - va)
+              return None
+          dlls = []
+          off = rva_to_off(imp_rva) if imp_rva else None
+          while off is not None:
+              _, _, _, name_rva, _ = struct.unpack_from('<IIIII', data, off)
+              if name_rva == 0:
+                  break
+              noff = rva_to_off(name_rva)
+              end = data.index(b'\0', noff)
+              dlls.append(data[noff:end].decode('ascii', errors='replace').lower())
+              off += 20
+          print('STATIC_IMPORTS=', sorted(set(dlls)))
+          print('DELAY_IMPORT_SIZE=', delay_sz)
+          banned = {'wlanapi.dll', 'portabledeviceapi.dll', 'ucpd.sys'}
+          hit = banned.intersection(dlls)
+          assert not hit, f'Banned static DLL imports found: {hit}'
+          assert delay_sz == 0, f'Unexpected delay imports: {delay_sz}'
+          "@
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+          Write-Host "SHA256 = $hash"
+
+      - name: Run OhMyRust static audit (if installed)
+        run: |
+          if (Get-Command ohmyrust -ErrorAction SilentlyContinue) {
+            ohmyrust audit --strict
+          } else {
+            Write-Host 'ohmyrust CLI not preinstalled on runner; static checks covered by clippy -D warnings.'
+          }

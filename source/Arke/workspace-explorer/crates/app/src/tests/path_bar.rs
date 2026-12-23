@@ -31,7 +31,83 @@ pub(super) fn crumbs(cx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
+/// #1627: a web page's address goes to the browser, as in File Explorer, as it was typed. Arke
+/// doesn't take it for a WebDAV folder, and asks that site for nothing, also while it is typed. A
+/// saved WebDAV server's address and one with a user name still open here.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_web_address_opens_in_the_browser(cx: &mut TestAppContext) {
+    let opened = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| crate::workspace::update_page::opened_urls_for_test(cx))
+    };
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\home", 1);
+    for dav in [
+        "https://nas.example.com/files",
+        "https://u@box.example.com/d",
+    ] {
+        fs.insert_many(dav, 2);
+    }
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\home");
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.save_remote_place(crate::settings::RemotePlace {
+                        url: PathBuf::from("https://nas.example.com"),
+                        key_file: None,
+                        other: serde_json::Map::default(),
+                    });
+                },
+                cx,
+            );
+        });
+    });
+
+    let page = "https://pan.example.com/d/tools/a%20b-1.39.7z?sign=x%25y&t=1#top";
+    cx.dispatch_action(FocusPathBar);
+    cx.simulate_input(page);
+    // Long enough for a folder to be listed for the suggestions.
+    for _ in 0..20 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    view.read_with(cx, |v, _| {
+        let from = v.suggestions_from();
+        assert!(
+            !from.is_some_and(arke_core::remote::is_remote),
+            "asked the site for its folders: {from:?}"
+        );
+    });
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(opened(cx), [page]);
+    // With a slash missing it is one all the same, spelled as it should be (S2C).
+    cx.dispatch_action(FocusPathBar);
+    cx.simulate_input("https:/pan.example.com/d");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(opened(cx), [page, "https://pan.example.com/d"]);
+    assert!(!editing_path(cx));
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.current_path(), Some(Path::new(r"C:\home")));
+        assert!(v.error.is_none() && v.failed.is_none());
+    });
+
+    for dav in [
+        "https://nas.example.com/files",
+        "https://u@box.example.com/d",
+    ] {
+        cx.dispatch_action(FocusPathBar);
+        cx.simulate_input(dav);
+        cx.simulate_keystrokes("enter");
+        wait_until(cx, &view, dav, loaded(dav));
+    }
+    assert_eq!(opened(cx).len(), 2, "no browser for those");
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn path_bar_expands_environment_variables(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\home", 1);
@@ -51,6 +127,7 @@ fn path_bar_expands_environment_variables(cx: &mut TestAppContext) {
 /// Path bar autocomplete lists matching folders (not files); Down selects, Tab completes, Enter
 /// goes.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn path_bar_suggests_folders(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -82,6 +159,7 @@ fn path_bar_suggests_folders(cx: &mut TestAppContext) {
 /// selected (network locations start with \). The path bar menu has copy address (unquoted), copy
 /// as path, edit address and clear history.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
 fn copy_as_path_and_the_path_bar_menu(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"\\nas\share", vec![file("a.txt", 1), file("b.txt", 1)]);
@@ -165,6 +243,7 @@ fn copy_as_path_and_the_path_bar_menu(cx: &mut TestAppContext) {
 /// Commands like cmd, powershell or `code .` typed in the path bar run in the current folder (like
 /// Explorer). A name matching a subfolder navigates into it instead.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn typing_a_command_in_the_path_bar_runs_it_here(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![dir("docs"), file("a.txt", 1)]);
@@ -199,6 +278,7 @@ fn typing_a_command_in_the_path_bar_runs_it_here(cx: &mut TestAppContext) {
 /// `shell:` folder, a `::{CLSID}` object) is handed to File Explorer as typed; the folder stays.
 /// Names that are in this folder never ask the shell.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn shell_places_typed_in_the_path_bar_open_in_file_explorer(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![dir("docs")]);
@@ -239,10 +319,62 @@ fn shell_places_typed_in_the_path_bar_open_in_file_explorer(cx: &mut TestAppCont
     assert_eq!(opened(&shell).len(), 3);
 }
 
+/// Home and the Recycle Bin open by the names they have on the screen, This PC's too, and by the
+/// shell's names for them; no command is run and File Explorer isn't asked. A folder here that has
+/// such a name comes first (S2C).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn pages_open_by_their_names(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![dir("home")]);
+    fs.insert_dir(r"C:\p\home", vec![]);
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\p");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    let refresh = |cx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+    };
+    let go = |cx: &mut VisualTestContext, typed: &str| {
+        cx.simulate_keystrokes("ctrl-l");
+        cx.simulate_input(typed);
+        cx.simulate_keystrokes("enter");
+        refresh(cx);
+    };
+    let home = t!("home.title").into_owned();
+    let bin = t!("recycle.title").into_owned();
+    for (typed, page) in [
+        ("this pc", &home),
+        ("shell:MyComputerFolder", &home),
+        ("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", &home),
+        ("Recycle Bin", &bin),
+        ("shell:RecycleBinFolder", &bin),
+    ] {
+        go(cx, typed);
+        assert_eq!(shown_page(cx).as_ref(), Some(page), "{typed}");
+        assert!(!editing_path(cx), "{typed}");
+        cx.simulate_keystrokes("alt-left");
+        refresh(cx);
+        assert_eq!(shown_page(cx), None, "back from {typed}");
+    }
+    go(cx, "home");
+    wait_until(cx, &view, "the folder called home", loaded(r"C:\p\home"));
+    assert_eq!(shown_page(cx), None);
+    // Not here: the page.
+    go(cx, "home");
+    assert_eq!(shown_page(cx), Some(home));
+    assert!(shell.ran.lock().is_empty());
+    assert!(shell.namespace_opened.lock().is_empty());
+}
+
 /// The path bar's list of recent locations: Alt+Down in the box (or the button at the bar's end)
 /// opens the folders visited or typed lately, newest first and each once, the keyboard on the
 /// list; Enter on one goes there; its last row forgets them all.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
 fn the_path_bar_lists_recent_locations(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     for dir in [r"C:\a", r"C:\b", r"C:\c"] {
@@ -317,6 +449,7 @@ fn the_path_bar_lists_recent_locations(cx: &mut TestAppContext) {
 /// blank end edits it as on a folder; a path typed there and Enter opens it in this tab, Home
 /// giving way, and Back comes back to Home.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn home_has_the_path_bar(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\t", 1);
@@ -405,6 +538,7 @@ fn home_has_the_path_bar(cx: &mut TestAppContext) {
 /// A full path to a file typed or pasted in the path bar (with the quotes "Copy as path" adds)
 /// opens the file with its default app and shows its folder with it selected, like Explorer.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn path_bar_file_path_opens_file_and_selects_it(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\home", 1);

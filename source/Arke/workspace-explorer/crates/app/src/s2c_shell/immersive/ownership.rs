@@ -8,7 +8,7 @@ use super::super::ffi::{
     GetShellWindow, GetWindowThreadProcessId, HWND, query_process_image_basename_lower,
     set_progman_window, set_shell_window,
 };
-use super::{RUNTIME_EXE, session_hosts};
+use super::{RUNTIME_EXE, lifeline, session_hosts};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
@@ -58,7 +58,7 @@ pub(super) fn finish(hr: i32) {
         Ok(None)
     } else {
         session_hosts()
-            .map(|seen| seen.runtime)
+            .map(|seen| seen.runtime.filter(|pid| lifeline::runs(*pid)))
             .map_err(|error| log::warn!("s2c-ownership: inventory unavailable: {error}"))
     };
     let stage = completion(hr == 0, runtime);

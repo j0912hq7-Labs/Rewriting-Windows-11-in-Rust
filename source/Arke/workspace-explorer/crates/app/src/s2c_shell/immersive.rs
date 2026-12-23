@@ -3,7 +3,9 @@
 //! to let a slow inbox server acquire the shell window after the UI starts.
 //! Work on the foreground thread is bounded separately from host observation.
 
+mod lifeline;
 mod ownership;
+pub(super) use lifeline::{let_go, sent_for_the_shell, settle};
 pub(super) use ownership::publish as publish_desktop;
 
 use std::os::windows::process::CommandExt;
@@ -349,11 +351,12 @@ fn start_runtime(at: Instant) -> i32 {
                     None
                 }
             };
-            if let Some(pid) = existing {
+            if let Some(pid) = existing.filter(|pid| lifeline::runs(*pid)) {
                 state = Host::Existing(pid);
                 child = None;
                 log::info!("s2c-immersive: waiting for existing session host pid={pid}");
             } else if at.elapsed() < BOOT_BUDGET {
+                lifeline::forget_starts();
                 match launch_runtime() {
                     Ok(process) => {
                         attempts += 1;
@@ -412,15 +415,26 @@ pub fn prepare_before_desktop() -> i32 {
     let started = std::thread::Builder::new()
         .name("s2c-imrsiv-boot".into())
         .spawn(move || {
-            let hr = start_runtime(at);
-            LAST_START_HR.store(hr, Ordering::Release);
-            ownership::finish(hr);
+            let run = |at| {
+                let hr = start_runtime(at);
+                LAST_START_HR.store(hr, Ordering::Release);
+                ownership::finish(hr);
+                hr
+            };
+            let hr = run(at);
             if tx.send(hr).is_err() || at.elapsed() >= DESKTOP_WAIT {
                 log::info!(
                     "s2c-immersive: background result hr=0x{:08X} elapsed_ms={}",
                     hr as u32,
                     at.elapsed().as_millis()
                 );
+            }
+            if hr == 0 {
+                lifeline::watch(|| {
+                    ownership::begin();
+                    LAST_START_HR.store(PENDING, Ordering::Release);
+                    run(Instant::now()) == 0
+                });
             }
         });
     let hr = if let Err(error) = started {

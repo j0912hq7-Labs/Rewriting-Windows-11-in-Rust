@@ -33,6 +33,12 @@ pub(super) const MAX_VISUAL_TREE_DEPTH: usize = 12;
 /// lists (50k+ connections or 10k+ processes) do not stall the UI thread.
 const MAX_MEASURED_ROWS: usize = 2_000;
 
+/// The widest texts of a list's column that are laid out to settle its width.
+const LAID_OUT: usize = 3;
+
+/// A text longer than this is not laid out: no column is that wide.
+const LONGEST: usize = 1024;
+
 /// Widths grow in steps this wide: a slightly longer value does not move
 /// every column after it.
 const STEP: f32 = 8.;
@@ -81,6 +87,8 @@ pub(super) struct AutoWidths {
     /// Measured text widths per `Role`, keyed by `String` so `&str` cache hits
     /// never allocate a temporary `String`.
     measured: [HashMap<String, (f32, u64)>; ROLE_COUNT],
+    /// What single characters take, per `Role` (`widest_of_list`).
+    advances: [super::advances::Advances; ROLE_COUNT],
     epoch: u64,
     pruned_epoch: u64,
     /// The list last measured in full: another one is measured again.
@@ -170,6 +178,8 @@ enum NameShape {
         suspended: bool,
         /// A leak alert's tag (`LeakAnnotations::row_kind`).
         leak: Option<crate::frontend::leaks::LeakKind>,
+        /// The marks after the name that the settings show.
+        marks: name_marks::Counts,
     },
 }
 
@@ -183,7 +193,11 @@ struct Name<'a> {
 }
 
 impl<'a> Name<'a> {
-    fn of(row: &'a Row, leaks: &crate::frontend::leaks::LeakAnnotations) -> Self {
+    fn of(
+        row: &'a Row,
+        leaks: &crate::frontend::leaks::LeakAnnotations,
+        shown: name_marks::Shown,
+    ) -> Self {
         let shape = if row.user.is_some() {
             NameShape::User
         } else if row.section.is_some() {
@@ -207,6 +221,7 @@ impl<'a> Name<'a> {
                 efficiency: has_efficiency,
                 suspended: count > 0 && all_suspended,
                 leak: leaks.row_kind(row),
+                marks: name_marks::Counts::of_row(row).shown(shown),
             }
         };
         Self {
@@ -240,9 +255,10 @@ impl WidthRow {
         fields: &[Field],
         bits: bool,
         leaks: &crate::frontend::leaks::LeakAnnotations,
+        marks: name_marks::Shown,
     ) -> Self {
         Self {
-            shape: Name::of(row, leaks).shape,
+            shape: Name::of(row, leaks, marks).shape,
             title: row.title.clone(),
             detail: row.detail.clone(),
             mark_key: row.mark_key.clone(),
@@ -335,18 +351,47 @@ fn limits(key: &str) -> (f32, f32) {
 /// (Tukey's fence). At least nineteen values in twenty always fit, so a
 /// column of many long values is not cut down to the short ones.
 fn typical(mut widths: Vec<f32>) -> f32 {
-    if widths.is_empty() {
-        return 0.;
-    }
     widths.sort_by(f32::total_cmp);
-    let at = |quantile: f32| widths[((widths.len() - 1) as f32 * quantile).round() as usize];
-    let (lower, upper) = (at(0.25), at(0.75));
-    let fence = (upper + 1.5 * (upper - lower)).max(at(0.95));
+    let fence = fence(&widths);
     widths
         .iter()
         .copied()
         .filter(|width| *width <= fence)
         .fold(0., f32::max)
+}
+
+/// The width past which one of `sorted` is an outlier.
+fn fence(sorted: &[f32]) -> f32 {
+    let Some(last) = sorted.len().checked_sub(1) else {
+        return 0.;
+    };
+    let at = |quantile: f32| sorted[(last as f32 * quantile).round() as usize];
+    let (lower, upper) = (at(0.25), at(0.75));
+    (upper + 1.5 * (upper - lower)).max(at(0.95))
+}
+
+/// What most of a column's texts need, and what all of them do, from the
+/// widths `added` up for each (`Advances`). Only the widest few of either
+/// are laid out (`measure`). They settle it: a text that lays out a little
+/// narrower than its characters add up to does not hide the next one.
+fn widest(added: &[f32], mut measure: impl FnMut(usize) -> f32) -> (f32, f32) {
+    let mut order: Vec<usize> = (0..added.len()).collect();
+    order.sort_by(|a, b| added[*a].total_cmp(&added[*b]));
+    let sorted: Vec<f32> = order.iter().map(|&index| added[index]).collect();
+    let mut up_to = |limit: f32| {
+        let mut below = order
+            .iter()
+            .rev()
+            .copied()
+            .filter(|&index| added[index] <= limit);
+        let laid_out = below
+            .by_ref()
+            .take(LAID_OUT)
+            .map(&mut measure)
+            .fold(0., f32::max);
+        laid_out.max(below.next().map_or(0., |index| added[index]))
+    };
+    (up_to(fence(&sorted)), up_to(f32::INFINITY))
 }
 
 /// A measured width brought to `current`: it widens at once, and narrows
@@ -524,6 +569,30 @@ pub(super) fn fill(columns: &[Share], room: f32) -> (Vec<f32>, Vec<f32>) {
     (widths, reach)
 }
 
+/// `text` in one line, in the size and family of `role`.
+fn lay_out(
+    text: &str,
+    role: Role,
+    system: &gpui_kit::gpui::WindowTextSystem,
+    cx: &App,
+) -> Arc<gpui_kit::gpui::LineLayout> {
+    let size = theme::font(match role {
+        Role::Label => 12.,
+        Role::Total => 15.,
+        Role::Cell => 13.,
+        Role::Heading => 14.,
+        Role::Badge => 11.,
+        Role::Mono => 12.,
+    });
+    let mut run = theme::text_run(text, theme::LABEL_WEIGHT, cx);
+    if role == Role::Total {
+        run.font.family = theme::display_font();
+    } else if role == Role::Mono {
+        run.font.family = theme::mono_font();
+    }
+    system.layout_line(text, size, &[run], None)
+}
+
 /// What a list column's header takes besides its label: the sort arrow, the
 /// cell's padding, the table's inset at its right (`HEADER_INSET`) and a
 /// filter's button in place of the right padding.
@@ -543,6 +612,7 @@ impl AutoWidths {
         for bucket in &mut self.measured {
             bucket.clear();
         }
+        self.advances.iter_mut().for_each(|role| role.clear());
         self.pruned_epoch = 0;
         self.source = Weak::new();
     }
@@ -561,7 +631,7 @@ impl AutoWidths {
         if text.is_empty() {
             return 0.;
         }
-        if text.len() > 1024 {
+        if text.len() > LONGEST {
             return 2400.;
         }
         let clean: Cow<'_, str> = if text.bytes().any(|b| matches!(b, b'\r' | b'\n' | b'\t')) {
@@ -573,21 +643,7 @@ impl AutoWidths {
             *epoch = self.epoch;
             return *width;
         }
-        let size = theme::font(match role {
-            Role::Label => 12.,
-            Role::Total => 15.,
-            Role::Cell => 13.,
-            Role::Heading => 14.,
-            Role::Badge => 11.,
-            Role::Mono => 12.,
-        });
-        let mut run = theme::text_run(clean.as_ref(), theme::LABEL_WEIGHT, cx);
-        if role == Role::Total {
-            run.font.family = theme::display_font();
-        } else if role == Role::Mono {
-            run.font.family = theme::mono_font();
-        }
-        let width = f32::from(system.layout_line(clean.as_ref(), size, &[run], None).width).ceil();
+        let width = f32::from(lay_out(clean.as_ref(), role, system, cx).width).ceil();
         let total = self.measured_total();
         if total >= 16_384 {
             for bucket in &mut self.measured {
@@ -668,7 +724,7 @@ impl AutoWidths {
         const FOLD: f32 = 18.;
         let edges = CELL_PADDING * 2. + 6.;
         let inset = |nested: bool| if nested { USER_INSET } else { 0. };
-        let (nested, depth, members, efficiency, suspended, leak) = match name.shape {
+        let (nested, depth, members, efficiency, suspended, leak, marks) = match name.shape {
             NameShape::User => {
                 return edges
                     + FOLD
@@ -695,7 +751,8 @@ impl AutoWidths {
                 efficiency,
                 suspended,
                 leak,
-            } => (nested, depth, members, efficiency, suspended, leak),
+                marks,
+            } => (nested, depth, members, efficiency, suspended, leak, marks),
         };
         // The fold button overlaps the icon's gap by 4 px; a row that cannot
         // fold keeps 14 px in its place.
@@ -717,6 +774,15 @@ impl AutoWidths {
         if !name.detail.is_empty() {
             width += GAP + self.measure(name.detail, Role::Cell, system, cx);
         }
+        if marks.hung > 0 {
+            width +=
+                GAP + self.measure(&label("processes.marks.hung"), Role::Badge, system, cx) + 14.;
+        }
+        if marks.invalid > 0 {
+            width += GAP
+                + self.measure(&label("processes.marks.invalid"), Role::Badge, system, cx)
+                + 14.;
+        }
         if efficiency {
             width += GAP + 12.;
         }
@@ -732,6 +798,19 @@ impl AutoWidths {
                     system,
                     cx,
                 ) + 14.;
+        }
+        // The administrator's shield, then the chips (`mark_chip`).
+        if marks.elevated > 0 {
+            width += GAP + 12.;
+        }
+        if marks.x86 > 0 {
+            width +=
+                GAP + self.measure(&label("processes.marks.x86"), Role::Badge, system, cx) + 10.;
+        }
+        if marks.unsigned > 0 {
+            width += GAP
+                + self.measure(&label("processes.marks.unsigned"), Role::Badge, system, cx)
+                + 10.;
         }
         if name.pinned {
             width += GAP + 16.;
@@ -752,7 +831,14 @@ impl AutoWidths {
         } else {
             self.measure(text, Role::Cell, system, cx)
         };
-        content + CELL_PADDING * 2.
+        // A process's type has a dot and its gap before the label
+        // (`schema::cell_labels`).
+        let beside = if field.kind == CellKind::ProcessType {
+            super::schema::cell_labels(field.kind).2
+        } else {
+            0.
+        };
+        content + beside + CELL_PADDING * 2.
     }
 
     /// What the row shown at `index` needs in `field`; the text is kept
@@ -768,7 +854,24 @@ impl AutoWidths {
     ) -> Option<f32> {
         let row = contents.rows.get(index)?;
         if field.kind == CellKind::Name {
-            return Some(self.name_width(Name::of(row, &contents.values.leaks), system, cx));
+            // Automatic sizing already measures a static role in WidthRows.
+            // Do not let a visible tab widen it between builds. Explicit
+            // fitting (no column hint) still measures the displayed text.
+            if column_hint.is_some()
+                && row.member_count() == 1
+                && row
+                    .primary_process()
+                    .and_then(|p| p.subprocess.as_deref())
+                    .is_some_and(|sub| !sub.work_units.is_empty())
+            {
+                return None;
+            }
+            let values = &contents.values;
+            return Some(self.name_width(
+                Name::of(row, &values.leaks, values.shown_marks),
+                system,
+                cx,
+            ));
         }
         let spec = match column_hint.filter(|&col| col > 0) {
             Some(col) => contents.values.get_column(col, index, row, field),
@@ -972,33 +1075,53 @@ impl AutoWidths {
         }
     }
 
-    /// What a service or startup entry's name cell takes, laid out as
-    /// `NativeTable::name_cell` draws it: a startup entry's icon before the
-    /// name, and its mark for a missing file after it.
-    fn service_name_width(
-        &mut self,
-        entry: &argus_core::services::ServiceInfo,
-        system: &gpui_kit::gpui::WindowTextSystem,
-        cx: &App,
-    ) -> f32 {
-        CELL_PADDING * 2. + self.measure(&entry.display_name, Role::Cell, system, cx)
-    }
-
-    fn startup_name_width(
+    /// What a startup entry's name cell has beside the name, laid out as
+    /// `NativeTable::name_cell` draws it: its icon before the name, and its
+    /// mark for a missing file after it.
+    fn beside_startup_name(
         &mut self,
         entry: &argus_core::startup::StartupItem,
         system: &gpui_kit::gpui::WindowTextSystem,
         cx: &App,
     ) -> f32 {
         const GAP: f32 = 8.;
-        let mut width = CELL_PADDING * 2. + self.measure(&entry.name, Role::Cell, system, cx);
-        width += 16. + GAP;
+        let mut width = 16. + GAP;
         if !entry.exists && entry.path.is_some() {
             // The mark's padding and border.
             let mark = label("startup.missing.label");
             width += GAP + self.measure(&mark, Role::Badge, system, cx) + 14.;
         }
         width
+    }
+
+    /// What most cells of a list's column need, and what all of them do:
+    /// each has a text and what is beside it.
+    fn widest_of_list(
+        &mut self,
+        cells: &[(Cow<'_, str>, f32)],
+        role: Role,
+        system: &gpui_kit::gpui::WindowTextSystem,
+        cx: &App,
+    ) -> (f32, f32) {
+        self.advances[role as usize].learn(cells.iter().map(|(text, _)| text.as_ref()), |line| {
+            lay_out(line, role, system, cx)
+        });
+        let added: Vec<f32> = cells
+            .iter()
+            .map(|(text, beside)| {
+                let width = (text.len() <= LONGEST)
+                    .then(|| self.advances[role as usize].width(text))
+                    .flatten()
+                    // Added up, a whole number of pixels may miss it by a hair.
+                    .map(|width| (width - 0.01).ceil())
+                    .unwrap_or_else(|| self.measure(text, role, system, cx));
+                width + beside
+            })
+            .collect();
+        widest(&added, |index| {
+            let (text, beside) = &cells[index];
+            self.measure(text, role, system, cx) + beside
+        })
     }
 
     /// Measures the columns of a service or startup list over `entries`, the
@@ -1010,17 +1133,14 @@ impl AutoWidths {
     pub fn apply_list(&mut self, page: Page, fields: &[Field], entries: ListEntries<'_>, cx: &App) {
         self.epoch = self.epoch.wrapping_add(1);
         let system = gpui_kit::gpui::WindowTextSystem::new(cx.text_system().clone());
-        let measure_entry = |widths: &mut Self, shown: &str, field: &Field| {
-            let content = match field.kind {
-                CellKind::Mono | CellKind::MonoDim => {
-                    widths.measure(shown, Role::Mono, &system, cx)
-                }
-                kind if numeric(kind) || kind == CellKind::ServicePid => {
-                    widths.measure_figures(shown, Role::Cell, &system, cx)
-                }
-                _ => widths.measure(shown, Role::Cell, &system, cx),
+        let cell = |entry: ListEntry<'_>, field: &Field| {
+            let shown = entry_cell(entry, field);
+            let shown = if numeric(field.kind) || field.kind == CellKind::ServicePid {
+                figures(&shown)
+            } else {
+                shown
             };
-            content + CELL_PADDING * 2.
+            (Cow::Owned(shown), CELL_PADDING * 2.)
         };
         for field in fields {
             let (minimum, limit) = match field.track {
@@ -1030,15 +1150,14 @@ impl AutoWidths {
             };
             let header = self.measure(&field.label, Role::Label, &system, cx)
                 + header_extra(page, field.key);
-            let widths: Vec<f32> = match entries {
+            let cells: Vec<(Cow<'_, str>, f32)> = match entries {
                 ListEntries::Services(services) => services
                     .iter()
                     .map(|entry| {
                         if field.kind == CellKind::Name {
-                            self.service_name_width(entry, &system, cx)
+                            (entry.display_name.as_str().into(), CELL_PADDING * 2.)
                         } else {
-                            let shown = entry_cell(ListEntry::Service(entry), field);
-                            measure_entry(self, &shown, field)
+                            cell(ListEntry::Service(entry), field)
                         }
                     })
                     .collect(),
@@ -1046,15 +1165,19 @@ impl AutoWidths {
                     .iter()
                     .map(|entry| {
                         if field.kind == CellKind::Name {
-                            self.startup_name_width(entry, &system, cx)
+                            let beside = self.beside_startup_name(entry, &system, cx);
+                            (entry.name.as_str().into(), CELL_PADDING * 2. + beside)
                         } else {
-                            let shown = entry_cell(ListEntry::Startup(entry), field);
-                            measure_entry(self, &shown, field)
+                            cell(ListEntry::Startup(entry), field)
                         }
                     })
                     .collect(),
             };
-            let all = widths.iter().copied().fold(0., f32::max);
+            let role = match field.kind {
+                CellKind::Mono | CellKind::MonoDim => Role::Mono,
+                _ => Role::Cell,
+            };
+            let (typical, all) = self.widest_of_list(&cells, role, &system, cx);
             let floor = header.max(minimum);
             let ceiling = limit.max(header);
             let current = self.natural.get(field.key).copied();
@@ -1062,7 +1185,7 @@ impl AutoWidths {
                 Track::Fill(_) => Natural::fixed(all.max(floor).ceil()),
                 // A few much longer names or descriptions are cut short.
                 _ if matches!(field.kind, CellKind::Name | CellKind::Dim) => {
-                    let typical = stepped(typical(widths).clamp(floor, ceiling));
+                    let typical = stepped(typical.clamp(floor, ceiling));
                     let all = stepped(all.clamp(floor, ceiling)).max(typical);
                     let typical = settled(current.map(|natural| natural.typical), typical);
                     Natural {
@@ -1082,7 +1205,115 @@ impl AutoWidths {
 
 #[cfg(test)]
 mod tests {
-    use super::{Natural, Share, allocate, figures, fill, settled, stepped, typical};
+    use super::{
+        AutoWidths, CELL_PADDING, ListEntries, Natural, Role, Share, allocate, figures, fill,
+        settled, stepped, typical, widest,
+    };
+    use crate::frontend::Page;
+    use crate::frontend::tables::schema::fields;
+    use argus_core::services::ServiceInfo;
+    use gpui_kit::component::Theme;
+    use gpui_kit::gpui::WindowTextSystem;
+    use gpui_test::TestAppContext;
+    use std::sync::Arc;
+
+    #[test]
+    fn only_the_widest_texts_are_laid_out() {
+        let added: Vec<f32> = (0..200)
+            .map(|i| if i == 7 { 900. } else { 100. + (i % 50) as f32 })
+            .collect();
+        let mut laid_out = Vec::new();
+        let (most, all) = widest(&added, |index| {
+            laid_out.push(index);
+            added[index]
+        });
+        assert_eq!((most, all), (typical(added.clone()), 900.));
+        assert!(laid_out.len() <= 6, "{laid_out:?}");
+        // The characters of the widest text took less together than each
+        // alone: the next text in line may be the widest now.
+        let (_, all) = widest(&[100., 99., 98., 97., 50.], |index| {
+            [90., 90., 90., 97., 50.][index]
+        });
+        assert_eq!(all, 97.);
+        assert_eq!(widest(&[], |_| unreachable!()), (0., 0.));
+        assert_eq!(widest(&[120.], |_| 119.), (119., 119.));
+    }
+
+    /// Laying out the name and the description of every service held the
+    /// services page back by 90 ms as it first opened: nothing on screen
+    /// answered the click.
+    #[test]
+    fn a_service_list_is_settled_by_a_few_of_its_texts() {
+        let cx = TestAppContext::single();
+        cx.update(|cx| {
+            cx.set_global(Theme::default());
+            let services: Vec<Arc<ServiceInfo>> = (0..300)
+                .map(|i| {
+                    let word = ["Update", "网络列表", "Remote Desktop", "打印"][i % 4];
+                    Arc::new(ServiceInfo {
+                        name: format!("{}{i}", "Svc".repeat(1 + i % 9)),
+                        display_name: format!("{} {i}", word.repeat(1 + i % 5)),
+                        // One that joins its letters is laid out itself.
+                        description: Some(if i == 9 {
+                            "خدمة".into()
+                        } else {
+                            format!("{i}. {}", word.repeat(3 + i % 31)).into()
+                        }),
+                        pid: i as u32 * 37,
+                        ..Default::default()
+                    })
+                })
+                .collect();
+            let fields = fields(Page::Services, Default::default(), 1000.);
+            let mut widths = AutoWidths::default();
+            widths.apply_list(
+                Page::Services,
+                &fields,
+                ListEntries::Services(&services),
+                cx,
+            );
+            let laid_out = widths.measured_total();
+            assert!(laid_out < 40, "{laid_out} texts laid out");
+
+            // The widths are those of a list laid out in full.
+            let system = WindowTextSystem::new(cx.text_system().clone());
+            let mut each = AutoWidths::default();
+            let mut full = |text: &dyn Fn(&ServiceInfo) -> String| {
+                let widths: Vec<f32> = services
+                    .iter()
+                    .map(|service| {
+                        each.measure(&text(service), Role::Cell, &system, cx) + CELL_PADDING * 2.
+                    })
+                    .collect();
+                let all = widths.iter().copied().fold(0., f32::max);
+                (typical(widths), all)
+            };
+            for (key, limits, text) in [
+                (
+                    "displayName",
+                    (160., 360.),
+                    &(|service: &ServiceInfo| service.display_name.clone())
+                        as &dyn Fn(&ServiceInfo) -> String,
+                ),
+                ("name", (96., 280.), &|service: &ServiceInfo| {
+                    service.name.clone()
+                }),
+            ] {
+                let (most, all) = full(text);
+                let stepped = |width: f32| stepped(width.clamp(limits.0, limits.1));
+                assert_eq!(
+                    widths.natural[key],
+                    Natural {
+                        typical: stepped(most),
+                        full: stepped(all),
+                    },
+                    "{key}"
+                );
+            }
+            let (_, all) = full(&|service| service.description.as_deref().unwrap().to_owned());
+            assert_eq!(widths.natural["description"], Natural::fixed(all));
+        });
+    }
 
     #[test]
     fn figures_measure_alike_and_widths_grow_in_steps() {

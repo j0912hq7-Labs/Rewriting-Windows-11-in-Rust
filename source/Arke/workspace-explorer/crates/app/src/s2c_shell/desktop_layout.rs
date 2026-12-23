@@ -347,7 +347,7 @@ impl Grid {
         (a.0 - b.0).abs() < self.cell_w && (a.1 - b.1).abs() < self.cell_h
     }
 
-    fn cell_free(&self, c: (i32, i32), placed: &[(i32, i32)]) -> bool {
+    pub fn cell_free(&self, c: (i32, i32), placed: &[(i32, i32)]) -> bool {
         let p = self.cell_pos(c);
         !placed.iter().any(|q| self.overlaps(p, *q))
     }
@@ -551,16 +551,19 @@ pub fn apply_drop(
     }
 }
 
-/// Writes positions back into the persisted map (DIP relative to work-area origin) and drops keys
-/// of items that no longer exist.
+/// Writes positions back into the persisted map (DIP relative to work-area origin). With `whole`,
+/// `keys` is every item there is, and the places of those that no longer exist are dropped.
 pub fn record_all(
     saved: &mut BTreeMap<String, [i32; 2]>,
     keys: &[String],
     positions: &[(i32, i32)],
     grid: &Grid,
     dpi: i32,
+    whole: bool,
 ) {
-    saved.retain(|k, _| keys.iter().any(|x| x == k));
+    if whole {
+        saved.retain(|k, _| keys.iter().any(|x| x == k));
+    }
     for (k, p) in keys.iter().zip(positions) {
         saved.insert(k.clone(), grid.px_to_dip(*p, dpi));
     }
@@ -624,7 +627,7 @@ mod tests {
         assert_eq!(positions[1], (200, 300));
         let names = keys(2);
         let mut saved = BTreeMap::new();
-        record_all(&mut saved, &names, &positions, &grid, 96);
+        record_all(&mut saved, &names, &positions, &grid, 96, true);
         assert_eq!(saved[&names[1]], [-400, 300]);
         let unplugged = arrange(&names, &saved, &primary, 96, false, true);
         assert_eq!(unplugged[1], (600, 300));
@@ -783,8 +786,11 @@ mod tests {
         assert_eq!(back, lf);
         let again = arrange(&k, &back.positions, &g, 144, false, true);
         assert_eq!(again, pos);
+        // The files are not there yet: the user may move an icon all the same, and theirs stay.
+        record_all(&mut lf.positions, &k[..1], &pos[..1], &g, 144, false);
+        assert_eq!(lf.positions, back.positions);
         // Removed items are pruned by record_all.
-        record_all(&mut lf.positions, &k[..1], &pos[..1], &g, 144);
+        record_all(&mut lf.positions, &k[..1], &pos[..1], &g, 144, true);
         assert_eq!(lf.positions.len(), 1);
         // Corrupt file -> defaults, never a panic.
         std::fs::write(&path, b"{not json").expect("write");

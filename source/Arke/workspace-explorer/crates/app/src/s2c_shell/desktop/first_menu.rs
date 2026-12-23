@@ -5,6 +5,7 @@ use super::{DesktopTarget, action_indices, desktop_hwnd, present_item_context_me
 use crate::s2c_shell::{
     ffi::{self, HMENU, HWND, POINT},
     file_commands::{self, integrated::Routes, reader::Reader},
+    shell_loop,
 };
 use crate::shell::rows::desktop::{self as rows, Row};
 use std::{
@@ -308,19 +309,14 @@ impl Request {
             rows.len(),
             self.since.elapsed().as_millis()
         );
-        // SAFETY: no RefCell borrow, lock, receiver poll or COM operation is
+        // No RefCell borrow, lock, receiver poll or COM operation is
         // held across the modal popup. Native ownership ends on this thread.
-        let command = unsafe {
-            ffi::TrackPopupMenu(
-                menu,
-                ffi::TPM_RETURNCMD | ffi::TPM_RIGHTBUTTON,
-                self.point.x,
-                self.point.y,
-                0,
-                self.owner,
-                null(),
-            )
-        };
+        let command = shell_loop::track_menu(
+            menu,
+            ffi::TPM_RETURNCMD | ffi::TPM_RIGHTBUTTON,
+            self.point,
+            self.owner,
+        );
         // SAFETY: the modal call has returned. We own the detached menu.
         unsafe {
             let _ = ffi::DestroyMenu(menu);

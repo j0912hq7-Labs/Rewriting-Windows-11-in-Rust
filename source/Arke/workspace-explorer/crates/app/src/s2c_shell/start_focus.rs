@@ -1,10 +1,13 @@
 //! Start owns one custom input window. A successful activation request alone
 //! does not prove that its keyboard queue is the active foreground queue.
 //! Recheck only while opening the menu, without attaching to another thread.
-use super::{ffi, foreground};
+use super::ffi;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, GetFocus};
 
 pub(super) const OPEN_MS: u128 = 640;
+/// Ask for the right to the foreground only at the beginning. After that it is refused for a
+/// reason that another key does not change.
+const CLAIM_MS: u128 = 200;
 
 /// A local focus handle can survive a foreground change to another queue.
 /// A visible window, active window, foreground and actual focus must agree.
@@ -80,19 +83,11 @@ pub(super) fn system_or_inactive(front: ffi::HWND) -> bool {
             .is_some_and(|name| is_system_menu(&class, &name))
 }
 
-/// Escape can return only the input held by the menu or its own tray.
-/// Launches, outside clicks and focus chosen by another application win.
-pub(super) fn may_return(
-    front: usize,
-    menu: usize,
-    tray: usize,
-    observed_input: Option<u32>,
-    dismiss_input: u32,
-) -> bool {
-    menu != 0
-        && tray != 0
-        && (front == menu || front == tray || front == 0)
-        && observed_input == Some(dismiss_input)
+/// Closing the menu by key returns only the input held by the menu, the tray or the desktop.
+/// Launches, outside clicks and focus chosen by another application win. More typing does not:
+/// it belongs to the window that gets the keyboard back.
+pub(super) fn may_return(front: usize, menu: usize, tray: usize, desktop: usize) -> bool {
+    menu != 0 && tray != 0 && (front == 0 || [menu, tray, desktop].contains(&front))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,23 +97,16 @@ enum Step {
     Stop,
 }
 
-fn step(
-    elapsed: u128,
-    front: usize,
-    menu: usize,
-    origin: usize,
-    acquired: bool,
-    new_input: bool,
-) -> Step {
+fn step(elapsed: u128, front: usize, menu: usize, origin: usize, acquired: bool) -> Step {
     if front == menu {
         return Step::Verify;
     }
     if elapsed >= OPEN_MS {
         return Step::Stop;
     }
-    // No visible target currently owns foreground input. An unrelated visible
-    // foreground, including a manual return to the origin, always wins.
-    if !new_input && (front == 0 || (!acquired && front == origin)) {
+    // Typing or a moving mouse right after the Windows key is no change of mind. Another visible
+    // window in front is, and so is a return to the first one after the menu had the keyboard.
+    if front == 0 || (!acquired && front == origin) {
         Step::Activate
     } else {
         Step::Stop
@@ -130,60 +118,37 @@ pub(super) struct Observation {
     pub(super) done: bool,
 }
 
-/// The initial authorization does not cover a subsequent, unrelated cloaked
-/// window. Recheck the logon and integrity level before another local request.
-fn retry_surface(front: ffi::HWND, origin: ffi::HWND) -> bool {
-    if front.is_null() {
-        return true;
-    }
-    let Some(owner) = foreground::window(front) else {
-        return false;
-    };
-    if ffi::is_window_cloaked(front) {
-        super::start_keys::hidden_search(owner)
-    } else {
-        front == origin && super::start_keys::ordinary_origin(owner)
-    }
-}
-
 pub(super) fn poll(
     hwnd: ffi::HWND,
     elapsed: u128,
     origin: ffi::HWND,
     acquired: bool,
-    input: Option<u32>,
 ) -> Observation {
     // SAFETY: on the menu's UI thread. No thread input linkage or changes
     // to another window. Never hold a state borrow across USER32 callbacks.
     let front = unsafe { ffi::GetForegroundWindow() };
-    let visible = if front.is_null() || ffi::is_window_cloaked(front) {
-        0
-    } else {
-        front as usize
-    };
+    // Nobody the user can see has the keyboard. The desktop and the taskbar come to the front
+    // by themselves in that case, for example right after signing in.
+    let vacant = front.is_null()
+        || ffi::is_window_cloaked(front)
+        || (!acquired
+            && (front == super::desktop::desktop_hwnd()
+                || super::taskbar::owns_primary_tray(front)));
     let action = step(
         elapsed,
-        visible,
+        if vacant { 0 } else { front as usize },
         hwnd as usize,
         origin as usize,
         acquired,
-        input.is_none() || input != foreground::input_stamp(),
     );
-    let action = if action == Step::Activate
-        && super::installation::native_desktop()
-        && !retry_surface(front, origin)
-    {
-        Step::Stop
-    } else {
-        action
-    };
-    // SAFETY: the same foreground and input stamp must still be selected.
+    // SAFETY: only the local menu window is activated, and only while the
+    // foreground is still the one that was judged above.
     let (verified, current) = unsafe {
-        if action == Step::Activate
-            && input == foreground::input_stamp()
-            && ffi::GetForegroundWindow() == front
-        {
+        if action == Step::Activate && ffi::GetForegroundWindow() == front {
             let _ = ffi::SetForegroundWindow(hwnd);
+            if ffi::GetForegroundWindow() != hwnd && elapsed < CLAIM_MS {
+                super::start_keys::hook::request_foreground();
+            }
         }
         if action != Step::Stop && ffi::GetForegroundWindow() == hwnd && GetFocus().0 != hwnd {
             let _ = ffi::SetFocus(hwnd);
@@ -231,22 +196,13 @@ mod tests {
     }
 
     #[test]
-    fn retry_requires_a_live_ordinary_origin_or_a_genuine_vacancy() {
-        let expired = std::ptr::dangling_mut();
-        assert!(retry_surface(std::ptr::null_mut(), expired));
-        assert!(!retry_surface(expired, expired));
-        assert!(!retry_surface(expired, std::ptr::null_mut()));
-    }
-
-    #[test]
-    fn escape_preserves_another_window_or_a_later_input() {
-        for front in [0, 12, 13] {
-            assert!(may_return(front, 12, 13, Some(74), 74));
-            assert!(!may_return(front, 12, 13, Some(75), 74));
-            assert!(!may_return(front, 12, 13, None, 74));
+    fn closing_by_key_preserves_another_window() {
+        for front in [0, 12, 13, 14] {
+            assert!(may_return(front, 12, 13, 14));
         }
-        assert!(!may_return(83, 12, 13, Some(74), 74));
-        assert!(!may_return(0, 12, 0, Some(74), 74));
+        assert!(!may_return(83, 12, 13, 14));
+        assert!(!may_return(0, 12, 0, 14));
+        assert!(!may_return(0, 0, 13, 14));
     }
 
     #[test]
@@ -260,21 +216,26 @@ mod tests {
     }
 
     #[test]
+    fn the_first_press_works_without_any_window_in_front() {
+        // Cold start: nothing has been clicked yet.
+        assert_eq!(step(0, 0, 22, 0, false), Step::Activate);
+        assert_eq!(step(40, 0, 22, 0, false), Step::Activate);
+        assert_eq!(step(80, 22, 22, 0, false), Step::Verify);
+    }
+
+    #[test]
     fn null_or_cloaked_broker_can_interrupt_a_successful_request() {
-        assert_eq!(step(0, 11, 22, 11, false, false), Step::Activate);
-        assert_eq!(step(35, 22, 22, 11, false, false), Step::Verify);
-        assert_eq!(step(90, 0, 22, 11, true, false), Step::Activate);
-        assert_eq!(step(180, 22, 22, 11, true, false), Step::Verify);
-        assert_eq!(step(640, 0, 22, 11, false, false), Step::Stop);
+        assert_eq!(step(0, 11, 22, 11, false), Step::Activate);
+        assert_eq!(step(35, 22, 22, 11, false), Step::Verify);
+        assert_eq!(step(90, 0, 22, 11, true), Step::Activate);
+        assert_eq!(step(180, 22, 22, 11, true), Step::Verify);
+        assert_eq!(step(640, 0, 22, 11, false), Step::Stop);
     }
 
     #[test]
     fn no_recapture_after_a_real_window_is_selected() {
-        assert_eq!(step(10, 33, 22, 11, false, false), Step::Stop);
-        assert_eq!(step(20, 11, 22, 11, false, true), Step::Stop);
-        assert_eq!(step(20, 0, 22, 11, false, true), Step::Stop);
-        assert_eq!(step(20, 0, 22, 11, true, true), Step::Stop);
-        assert_eq!(step(60, 11, 22, 11, true, false), Step::Stop);
-        assert_eq!(step(200, 22, 22, 11, true, true), Step::Verify);
+        assert_eq!(step(10, 33, 22, 11, false), Step::Stop);
+        assert_eq!(step(60, 11, 22, 11, true), Step::Stop);
+        assert_eq!(step(200, 33, 22, 11, true), Step::Stop);
     }
 }

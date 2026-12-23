@@ -5,7 +5,8 @@
 //!   - `ARKE_VERSION`: full version (`0.2.0`, `0.2.0-rc.1`, `0.2.0-nightly.20261110`), defaults to
 //!     the Cargo version
 //!   - `ARKE_CHANNEL`: `stable`, `rc`, `nightly`; defaults to `dev`
-//!   - `ARKE_COMMIT`: short commit hash; defaults to asking git
+//!   - `ARKE_COMMIT`: short commit hash; defaults to asking git. The Windows 29716 release takes
+//!     exactly 12 digits
 //!   - `ARKE_RELEASES_REPO`: GitHub repo with releases (`owner/name`); empty disables update checks
 //! - Icon and file version info (`arke.rc` template). The icon is generated from SVG by
 //!   `cargo run -p genicon`.
@@ -26,13 +27,23 @@ fn env_or(name: &str, default: impl FnOnce() -> String) -> String {
         .unwrap_or_else(default)
 }
 
-fn git_commit() -> String {
+fn git_commit(digits: usize) -> String {
     std::process::Command::new("git")
-        .args(["rev-parse", "--short=8", "HEAD"])
+        .args(["rev-parse", &format!("--short={digits}"), "HEAD"])
         .output()
         .ok()
         .filter(|o| o.status.success())
         .map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+
+/// The digits of a commit that the S2C shell takes for its build number (`managed_shortcut.rs`,
+/// `shell_ready`).
+const S2C_COMMIT_DIGITS: usize = 12;
+
+/// With any other length the shell takes no care of the shortcuts it made, and nothing else would
+/// say so. Pure.
+fn is_s2c_commit(commit: &str) -> bool {
+    commit.len() == S2C_COMMIT_DIGITS && commit.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// What's new in an RC or nightly build: its changes aren't in the changelogs yet, so the
@@ -310,9 +321,20 @@ fn main() {
         std::env::var("CARGO_PKG_VERSION").unwrap_or_default()
     });
     let channel = env_or("ARKE_CHANNEL", || "stable".into());
-    let commit = env_or("ARKE_COMMIT", git_commit);
     let build = env_or("S2C_WINDOWS_BUILD", || "26100".into());
     let integrated = build == "29716";
+    let commit = env_or("ARKE_COMMIT", || {
+        git_commit(if integrated { S2C_COMMIT_DIGITS } else { 8 })
+    });
+    if integrated && std::env::var("PROFILE").as_deref() == Ok("release") && !is_s2c_commit(&commit)
+    {
+        println!(
+            "cargo::error=ARKE_COMMIT is {commit:?}. A release for Windows 29716 needs the first \
+             {S2C_COMMIT_DIGITS} hex digits of its commit: git rev-parse \
+             --short={S2C_COMMIT_DIGITS} HEAD"
+        );
+        return;
+    }
     let repo = releases_repo(&build);
     println!("cargo:rustc-env=ARKE_VERSION={version}");
     println!("cargo:rustc-env=ARKE_CHANNEL={channel}");
@@ -350,29 +372,12 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-    // File versions are four numbers only: 0.2.0-rc.1 -> 0,2,0,0
-    let numbers: Vec<u32> = version
-        .split(['-', '+'])
-        .next()
-        .unwrap_or_default()
-        .split('.')
-        .map(|n| n.parse().unwrap_or(0))
-        .chain(std::iter::repeat(0))
-        .take(4)
-        .collect();
-    let file_version = [
-        numbers[0] as u16,
-        numbers[1] as u16,
-        numbers[2] as u16,
-        numbers[3] as u16,
-    ];
     let icon = manifest.join("assets/brand/arke.ico");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default());
     let manifest_xml = s2c_win_hardening::build_standard_manifest(
         "S2C.explorer",
         "Windows Explorer (Arke + Classic Shell)",
     );
-    let _ = file_version;
     let (pe_version, pe_display) = match build.as_str() {
         "26100" => ([10, 0, 26100, 1], "10.0.26100.1"),
         "29716" => ([10, 0, 29716, 1001], "10.0.29716.1001"),
@@ -386,7 +391,11 @@ fn main() {
         file_version: pe_version,
         product_name: "S2C Rust Explorer (Arke)",
         file_description: "Windows 资源管理器 (Arke)",
-        original_filename: if integrated { "explorer.exe" } else { "arke.exe" },
+        original_filename: if integrated {
+            "explorer.exe"
+        } else {
+            "arke.exe"
+        },
         company_name: "S2C",
         version_str: pe_display,
     };

@@ -257,7 +257,10 @@ pub(super) fn verify(path: &Path, expected: &Manifest) -> Result<File> {
     const CERT_E_REVOCATION_FAILURE: i32 = 0x800B_010Eu32 as i32;
     const CRYPT_E_REVOCATION_OFFLINE: i32 = 0x8009_2013u32 as i32;
     let mut result = run_wintrust(false);
-    if matches!(result, CERT_E_REVOCATION_FAILURE | CRYPT_E_REVOCATION_OFFLINE) {
+    if matches!(
+        result,
+        CERT_E_REVOCATION_FAILURE | CRYPT_E_REVOCATION_OFFLINE
+    ) {
         result = run_wintrust(true);
     }
     if result != 0 {

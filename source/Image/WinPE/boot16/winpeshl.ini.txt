@@ -1,2 +1,0 @@
-[LaunchApps]
-%SYSTEMROOT%\System32\cmd.exe, /d /c X:\Windows\System32\QA6.CMD

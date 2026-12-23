@@ -4,10 +4,9 @@
 //! a privileged service process and be driven over IPC without changes to the
 //! data model.
 
-#![cfg_attr(target_env = "gnu", allow(clippy::missing_const_for_thread_local))]
-
 pub mod actions;
 pub mod app_windows;
+mod arguments;
 #[cfg(windows)]
 pub(crate) mod bounded_worker;
 pub mod collector;
@@ -38,8 +37,6 @@ pub mod monitors;
 #[cfg(windows)]
 pub mod net_process;
 #[cfg(windows)]
-pub mod wct;
-#[cfg(windows)]
 mod nt;
 pub mod os_message;
 #[cfg(windows)]
@@ -56,6 +53,9 @@ pub mod rules;
 mod serde_intern;
 pub mod services;
 pub mod sessions;
+pub mod signatures;
+#[cfg(windows)]
+pub mod standby;
 pub mod startup;
 pub mod system;
 pub mod theme;
@@ -63,8 +63,12 @@ pub mod units;
 #[cfg(windows)]
 mod util;
 pub mod watch;
+#[cfg(windows)]
+pub mod wct;
 mod webview;
+pub mod work_units;
 
+pub use arguments::arguments;
 #[cfg(windows)]
 pub use collector::Collector;
 pub use collector::{
@@ -74,5 +78,7 @@ pub use collector::{
 pub use identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
 pub use meta::MetaStore;
 pub use process::{ExtraCounters, ProcessExtra, ProcessRow};
+pub use signatures::{Signature, SignatureStore};
 pub use system::SystemStats;
 pub use webview::{WebViewInfo, WebViewRole};
+pub use work_units::{SubprocessInfo, SubprocessRole, WorkUnit};

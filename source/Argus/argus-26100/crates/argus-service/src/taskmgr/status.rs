@@ -338,7 +338,9 @@ pub fn status() -> Result<Status> {
     let protected = (|| {
         let parent_dir = machine.dir.parent().ok_or(87u32)?;
         let parent = security::protect_directory(parent_dir, &machine.dir)?;
-        let dir = security::protect_directory(&machine.dir, &machine.dir)?;
+        // The folder is absent wherever the optional service is not installed,
+        // which the status below says; nothing was rejected then.
+        let dir = security::protect_present(&machine.dir, &machine.dir)?;
         Ok::<_, u32>((parent, dir))
     })();
     let _pins = match protected {
@@ -553,4 +555,49 @@ pub(super) fn make_failure(
 #[cfg(test)]
 pub(super) fn read_failure_at(path: &Path, since: SystemTime) -> Option<Failure> {
     super::entrypoints::read_failure(path, since)
+}
+
+#[cfg(test)]
+mod tests {
+    use argus_core::diagnostics;
+
+    #[test]
+    fn a_service_that_was_never_installed_logs_no_failure() {
+        use std::os::windows::process::CommandExt;
+
+        // The logger and its bounded failure ring are process-wide. Keep this
+        // assertion independent of failures emitted by concurrently run tests.
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "taskmgr::status::tests::absent_service_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    /// What every start asks for the log (Argus issue 766). Only reads; says
+    /// nothing on a machine that has the service or a replacement.
+    #[test]
+    #[ignore = "isolated diagnostic logger fixture, run by the parent test"]
+    fn absent_service_fixture() {
+        use crate::install::ServiceState;
+
+        diagnostics::capture_helper_failures();
+        let service = crate::status().unwrap();
+        if service.state != ServiceState::NotInstalled || crate::layout::root().unwrap().exists() {
+            return;
+        }
+        super::status().unwrap();
+        assert_eq!(diagnostics::take_helper_failures(), [""; 0]);
+    }
 }

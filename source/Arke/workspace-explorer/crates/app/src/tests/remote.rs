@@ -1,6 +1,7 @@
-//! GPUI tests for remote locations, end to end against a real SFTP server on 127.0.0.1
-//! (`arke_remote::testing`): the add dialog with host key confirmation, browsing, new folder,
-//! permanent delete with confirmation, and upload by copying in.
+//! GPUI tests for remote locations, end to end against a real FTP server on 127.0.0.1
+//! (`arke_remote::testing_ftp`): the add dialog, browsing, new folder, permanent delete with
+//! confirmation, and upload by copying in. Upstream runs the first of them over SFTP, which S2C's
+//! build leaves out (arke-remote's `sftp.rs`).
 
 use super::network::{alerts, field_text, press, type_in};
 use super::screen::{self, Screen};
@@ -8,7 +9,8 @@ use super::*;
 use crate::net_dialog::NetDialogKind;
 use crate::settings::SettingsStore;
 use arke_remote::mtp::Portable;
-use arke_remote::testing::{PASSWORD, USER, serve_sftp};
+use arke_remote::testing::{PASSWORD, USER};
+use arke_remote::testing_ftp::{FtpOptions, serve_ftp};
 use std::sync::Arc;
 
 /// A folder of its own, and the guard that deletes it when dropped.
@@ -61,22 +63,6 @@ fn connect(cx: &mut VisualTestContext) {
     screen::connect(cx);
 }
 
-/// The host key the dialog asks about: whether it says so (and how), and the fingerprint it reads
-/// out.
-fn host_key(cx: &mut VisualTestContext) -> Option<(String, String)> {
-    let titles = [t!("net.key_new_title"), t!("net.key_changed_title")];
-    let title = alerts(cx)
-        .into_iter()
-        .find(|a| titles.iter().any(|t| t == a))?;
-    let screen = Screen::read(cx);
-    let fingerprint = screen
-        .with_role("Label")
-        .filter_map(|n| n.label().split_once(' ').map(|(_, f)| f.to_owned()))
-        .find(|f| f.starts_with("SHA256:"))
-        .unwrap_or_default();
-    Some((title, fingerprint))
-}
-
 fn wait(cx: &mut VisualTestContext, what: &str, done: &dyn Fn(&mut VisualTestContext) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
@@ -90,27 +76,34 @@ fn wait(cx: &mut VisualTestContext, what: &str, done: &dyn Fn(&mut VisualTestCon
 }
 
 /// The app's shell is the local one wrapped for remote locations: what Windows says about Quick
-/// Access pins and recent files must come through it, not the trait's defaults.
+/// Access pins, recent files and the drives must come through it, not the trait's defaults.
 #[test]
 fn the_wrapped_shell_answers_like_the_local_one() {
     let local = Arc::new(FakeShell::default());
     *local.quick_access.lock() = Some(vec![PathBuf::from(r"C:\w\pinned")]);
     local.recent_off.store(true, Ordering::Relaxed);
+    *local.drives.lock() = Some(vec![(PathBuf::from(r"C:\"), 3)]);
     let shell = crate::remote_shell::RemoteShell::new(local, crate::remote_shell::test_remotes());
-    let (pins, recent) =
-        std::thread::spawn(move || (shell.quick_access_pinned(), shell.recent_files_enabled()))
-            .join()
-            .unwrap();
+    let (pins, recent, drives) = std::thread::spawn(move || {
+        (
+            shell.quick_access_pinned(),
+            shell.recent_files_enabled(),
+            shell.drives_now(),
+        )
+    })
+    .join()
+    .unwrap();
     assert_eq!(pins, Some(vec![PathBuf::from(r"C:\w\pinned")]));
     assert!(!recent);
+    assert_eq!(drives, Some(vec![(PathBuf::from(r"C:\"), 3)]));
 }
 
 #[gpui::test]
-fn adds_an_sftp_location_and_works_in_it(cx: &mut TestAppContext) {
+fn adds_an_ftp_location_and_works_in_it(cx: &mut TestAppContext) {
     let (root, _root) = temp_dir("root");
     std::fs::write(root.join("hello.txt"), b"hi").unwrap();
     std::fs::create_dir(root.join("docs")).unwrap();
-    let port = serve_sftp(root.clone(), 3);
+    let port = serve_ftp(root.clone(), FtpOptions::default()).port;
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_remote(cx, fs, r"C:\o");
@@ -124,33 +117,22 @@ fn adds_an_sftp_location_and_works_in_it(cx: &mut TestAppContext) {
         });
     });
     assert!(ws.update(cx, |ws, _| ws.net_dialog_for_test()).is_some());
-    press(cx, &t!("net.proto_sftp"));
+    assert!(
+        Screen::read(cx).find("SFTP").is_none(),
+        "no choice for what this build can't open"
+    );
+    press(cx, &t!("net.proto_ftp"));
     type_in(cx, &t!("net.host"), "127.0.0.1");
     type_in(cx, &t!("net.port"), &port.to_string());
-    type_in(cx, &t!("net.user"), USER);
-    type_in(cx, &t!("net.password_or_agent"), PASSWORD);
+    type_in(cx, &t!("net.user_dav"), USER);
+    type_in(cx, &t!("net.password"), PASSWORD);
     cx.simulate_keystrokes("enter");
 
-    // First connection: the fingerprint is shown, nothing connects yet.
-    wait(cx, "host key prompt", &|cx| host_key(cx).is_some());
-    let (title, fingerprint) = host_key(cx).unwrap();
-    assert!(fingerprint.starts_with("SHA256:"), "{fingerprint}");
-    assert_eq!(
-        title,
-        t!("net.key_new_title"),
-        "a new key, not a changed one"
-    );
-    assert_eq!(
-        view.update(cx, |v, _| v.current_path().map(Path::to_path_buf)),
-        Some(PathBuf::from(r"C:\o"))
-    );
-
-    // Trust and connect: the dialog closes, the location is saved and the tab opens it.
-    press(cx, &t!("net.key_trust"));
+    // The dialog closes, the location is saved and the tab opens it.
     wait(cx, "dialog closes", &|cx| {
         ws.update(cx, |ws, _| ws.net_dialog_for_test()).is_none()
     });
-    let url = format!("sftp://{USER}@127.0.0.1:{port}");
+    let url = format!("ftp://{USER}@127.0.0.1:{port}");
     wait_until(cx, &view, "server root listed", loaded(&url));
     let mut listed = view.update(cx, |v, _| names(v));
     listed.sort();
@@ -194,7 +176,7 @@ fn adds_an_sftp_location_and_works_in_it(cx: &mut TestAppContext) {
         "no confirmation before a permanent delete"
     );
     assert!(root.join("hello.txt").exists());
-    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("y");
     wait(cx, "deleted on the server", &|_| {
         !root.join("hello.txt").exists()
     });
@@ -210,7 +192,7 @@ fn adds_an_sftp_location_and_works_in_it(cx: &mut TestAppContext) {
 fn signing_in_to_an_address_without_a_user_opens_the_folder(cx: &mut TestAppContext) {
     let (root, _root) = temp_dir("signin");
     std::fs::write(root.join("hello.txt"), b"hi").unwrap();
-    let port = serve_sftp(root, 3);
+    let port = serve_ftp(root, FtpOptions::default()).port;
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_remote(cx, fs, r"C:\o");
@@ -220,7 +202,7 @@ fn signing_in_to_an_address_without_a_user_opens_the_folder(cx: &mut TestAppCont
 
     view.update(cx, |v, cx| {
         v.navigate(
-            PathBuf::from(format!("sftp://127.0.0.1:{port}")),
+            PathBuf::from(format!("ftp://127.0.0.1:{port}")),
             NavKind::New,
             cx,
         );
@@ -235,11 +217,9 @@ fn signing_in_to_an_address_without_a_user_opens_the_folder(cx: &mut TestAppCont
     });
     assert!(ws.update(cx, |ws, _| ws.net_dialog_for_test()).is_some());
     // The server and port come from the address; the user and password are typed.
-    type_in(cx, &t!("net.user"), USER);
-    type_in(cx, &t!("net.password_or_agent"), PASSWORD);
+    type_in(cx, &t!("net.user_dav"), USER);
+    type_in(cx, &t!("net.password"), PASSWORD);
     cx.simulate_keystrokes("enter");
-    wait(cx, "host key prompt", &|cx| host_key(cx).is_some());
-    press(cx, &t!("net.key_trust"));
     wait(cx, "dialog closes", &|cx| {
         ws.update(cx, |ws, _| ws.net_dialog_for_test()).is_none()
     });
@@ -248,7 +228,7 @@ fn signing_in_to_an_address_without_a_user_opens_the_folder(cx: &mut TestAppCont
         cx,
         &view,
         "folder listed",
-        loaded(&format!("sftp://{USER}@127.0.0.1:{port}")),
+        loaded(&format!("ftp://{USER}@127.0.0.1:{port}")),
     );
     assert_eq!(view.update(cx, |v, _| names(v)), ["hello.txt"]);
 }
@@ -304,6 +284,81 @@ fn plain_http_sign_in_asks_before_sending_the_password(cx: &mut TestAppContext) 
     assert!(allowed.is_empty(), "{allowed:?}");
 }
 
+/// FTP is a choice of the add dialog, with its own port, and sends nothing before the user said
+/// that the password and the files may go unencrypted (the address here is not this computer, and
+/// nothing is sent to it: the test stops at the warning).
+#[gpui::test]
+fn ftp_is_added_in_the_dialog_and_asks_before_going_unencrypted(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_remote(cx, fs, r"C:\o");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    connect(cx);
+    cx.update(|window, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_net_dialog(NetDialogKind::Map { letters: vec!['Z'] }, None, window, cx);
+        });
+    });
+    let dialog = ws.update(cx, |ws, _| ws.net_dialog_for_test()).unwrap();
+    press(cx, &t!("net.proto_ftp"));
+    type_in(cx, &t!("net.host"), "192.0.2.7");
+    let url = dialog
+        .update(cx, |d, cx| d.remote_url_for_test(cx))
+        .unwrap();
+    assert_eq!(url.scheme, arke_core::remote::Scheme::Ftp);
+    assert_eq!(url.port, 21, "FTP's own port, not SSH's");
+    assert_eq!(url.user, None, "an account is not needed to be anonymous");
+    type_in(cx, &t!("net.user_dav"), "u");
+    type_in(cx, &t!("net.password"), "pw");
+    cx.simulate_keystrokes("enter");
+    let warning = t!("net.insecure_title").into_owned();
+    wait(cx, "the warning", &|cx| alerts(cx).contains(&warning));
+    // The warning only, no error: nothing was tried.
+    assert_eq!(alerts(cx), std::slice::from_ref(&warning));
+    let allowed = cx.update(|_, cx| {
+        SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .insecure_http
+            .clone()
+    });
+    assert!(allowed.is_empty(), "{allowed:?}");
+}
+
+/// #1169: an FTP address typed with its password, as File Explorer takes one, opens the server
+/// signed in with that password, and the password goes no further: the location and the path bar
+/// show the address without it.
+#[gpui::test]
+fn an_ftp_address_typed_with_its_password_signs_in_with_it(cx: &mut TestAppContext) {
+    let (root, _guard) = temp_dir("ftp-typed");
+    std::fs::write(root.join("hello.txt"), b"hi").unwrap();
+    let server =
+        arke_remote::testing_ftp::serve_ftp(root, arke_remote::testing_ftp::FtpOptions::default());
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_remote(cx, fs, r"C:\o");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    cx.dispatch_action(FocusPathBar);
+    cx.simulate_input(&format!(
+        "ftp://{USER}:{PASSWORD}@127.0.0.1:{}/",
+        server.port
+    ));
+    cx.simulate_keystrokes("enter");
+    let shown = format!("ftp://{USER}@127.0.0.1:{}", server.port);
+    wait_until(cx, &view, "the server's folder", loaded(&shown));
+    let (names, path, bar) = view.update(cx, |v, cx| {
+        let path = v.current_path().unwrap().to_string_lossy().into_owned();
+        (names(v), path, v.path_text(cx))
+    });
+    assert_eq!(names, ["hello.txt"], "signed in with the typed password");
+    let crumbs = super::path_bar::crumbs(cx).join(" ");
+    for text in [path, bar, crumbs] {
+        assert!(!text.contains(PASSWORD), "the password shows: {text}");
+    }
+}
+
 #[gpui::test]
 fn unreachable_server_fails_fast_with_retry(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -319,7 +374,7 @@ fn unreachable_server_fails_fast_with_retry(cx: &mut TestAppContext) {
     let started = Instant::now();
     view.update(cx, |v, cx| {
         v.navigate(
-            PathBuf::from(format!("sftp://u@127.0.0.1:{port}/x")),
+            PathBuf::from(format!("ftp://127.0.0.1:{port}/x")),
             NavKind::New,
             cx,
         );
@@ -334,8 +389,34 @@ fn unreachable_server_fails_fast_with_retry(cx: &mut TestAppContext) {
     ));
     // The toast gives the reason only: with the path in front it ran past its four lines.
     if let Some(error) = view.update(cx, |v, _| v.error.clone()) {
-        assert!(!error.contains("sftp://"), "{error}");
+        assert!(!error.contains("ftp://"), "{error}");
     }
+}
+
+/// S2C: an SFTP address (typed, or a location kept from another build) says at once what to use
+/// instead, with no button that couldn't help: nothing is tried over the network.
+#[gpui::test]
+fn an_sftp_address_says_what_to_use_instead(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_remote(cx, fs, r"C:\o");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from("sftp://u@192.0.2.7/x"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "error shown", |v| {
+        v.error.is_some() || v.failed.is_some()
+    });
+    let (text, action) = view.update(cx, |v, _| {
+        let failed = v.failed.as_ref().map(|failed| failed.reason.clone());
+        (v.error.clone().or(failed).unwrap(), v.error_action.clone())
+    });
+    assert!(
+        text.contains(&arke_remote::RemoteError::NoSftp.to_string()),
+        "{text}"
+    );
+    assert!(action.is_none(), "{action:?}");
 }
 
 /// The routing file system passes link targets (the Link target column) through to the local file
@@ -407,6 +488,13 @@ fn a_url_in_the_server_field_shows_its_port_and_path(cx: &mut TestAppContext) {
         .update(cx, |d, cx| d.remote_url_for_test(cx))
         .unwrap();
     assert_eq!((url.port, url.path.as_str()), (8443, "/mine"));
+
+    // A URL that names no server is none to add; `mtp://` is where the phones are listed (S2C).
+    for none in ["ftp://", "mtp://"] {
+        type_in(cx, &t!("net.host"), none);
+        let refused = dialog.update(cx, |d, cx| d.remote_url_for_test(cx));
+        assert_eq!(refused.unwrap_err(), t!("net.need_host"), "{none}");
+    }
 }
 
 /// A fake phone whose reads are counted.
@@ -526,11 +614,11 @@ fn copying_from_a_phone_downloads_nothing_and_pasting_downloads_with_progress() 
     assert!(matches!(result, Ok(OpOutcome::Done)), "{result:?}");
     assert!(undo.is_none());
     assert_eq!(
-        std::fs::read(dest.join(r"DCIM\a.jpg")).unwrap(),
+        std::fs::read(dest.join("DCIM").join("a.jpg")).unwrap(),
         b"jpeg bytes"
     );
     assert_eq!(
-        std::fs::read(dest.join(r"DCIM\Camera\c.jpg")).unwrap(),
+        std::fs::read(dest.join("DCIM").join("Camera").join("c.jpg")).unwrap(),
         b"camera bytes"
     );
     assert_eq!(
@@ -538,7 +626,7 @@ fn copying_from_a_phone_downloads_nothing_and_pasting_downloads_with_progress() 
         2,
         "each file read once"
     );
-    assert!(progress.work_in_bytes.load(Ordering::Relaxed));
+    assert!(progress.work().in_bytes);
     assert_eq!(progress.bytes_total.load(Ordering::Relaxed), 22);
     assert_eq!(progress.bytes.load(Ordering::Relaxed), 22);
 
@@ -578,13 +666,19 @@ fn a_moved_folder_with_a_link_in_it_stays() {
         std::fs::create_dir(tmp.join(folder)).unwrap();
         std::fs::write(tmp.join(folder).join("a.txt"), "a").unwrap();
     }
-    let made = std::process::Command::new("cmd")
-        .args(["/c", "mklink", "/J"])
-        .arg(tmp.join(r"linked\link"))
-        .arg(tmp.join("plain"))
-        .output()
-        .unwrap();
-    assert!(made.status.success(), "junction");
+    let link = tmp.join("linked").join("link");
+    #[cfg(windows)]
+    {
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(tmp.join("plain"))
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "junction");
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(tmp.join("plain"), &link).unwrap();
     let (url, remotes) = crate::remote_shell::tests::server(&root, &tmp.join("cache"));
     let inner = Arc::new(FakeShell::default());
     let shell =
@@ -608,7 +702,9 @@ fn a_moved_folder_with_a_link_in_it_stays() {
     };
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0].path, tmp.join("linked"));
-    assert!(root.join(r"linked\a.txt").is_file() && root.join(r"plain\a.txt").is_file());
+    assert!(
+        root.join("linked").join("a.txt").is_file() && root.join("plain").join("a.txt").is_file()
+    );
     assert_eq!(
         inner.ops(),
         [FileOp::Delete {
@@ -647,5 +743,193 @@ fn a_folder_changed_outside_arke_is_relisted_where_it_shows(cx: &mut TestAppCont
         .update(|cx| crate::workspace::reload_remote_everywhere(Path::new(r"C:\o"), cx));
     wait_until(cx, &view, "relisted", |v| {
         !names(v).contains(&"moved".to_owned())
+    });
+}
+
+/// A remote file its server sends on to another server (#381, #1404) asks before going there:
+/// "Go there" allows that server for the location from now on (in the settings, and for the
+/// connection), and opens the file again; nothing is opened before.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_file_sent_to_another_server_asks_before_going_there(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 3)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\o");
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    let file = PathBuf::from("https://u@nas.example.com/files/a.txt");
+    let cdn = "https://cdn.example.net:443".to_owned();
+    view.update(cx, |v, cx| {
+        v.redirect_ask = Some((file.clone(), cdn.clone()));
+        cx.notify();
+    });
+    wait_until(cx, &view, "asks", |v| v.confirm_title().is_some());
+    view.update(cx, |v, _| {
+        assert_eq!(v.confirm_title(), Some(t!("redirect.title").into_owned()));
+        assert_eq!(
+            v.confirm_body(),
+            Some(t!("redirect.body", name = "a.txt", host = "cdn.example.net").into_owned())
+        );
+        assert_eq!(v.confirm_ok_label(), Some(t!("redirect.go").into_owned()));
+    });
+    assert!(
+        shell.opened.lock().is_empty(),
+        "nothing opened before the answer"
+    );
+
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "opened again", |_| {
+        shell.opened.lock().contains(&file)
+    });
+    let saved = cx.update(|_, cx| {
+        SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .dav_redirects
+            .clone()
+    });
+    assert_eq!(
+        saved["https://u@nas.example.com"],
+        std::slice::from_ref(&cdn)
+    );
+    let url = arke_core::remote::RemoteUrl::from_path(&file).unwrap();
+    let remotes = view.update(cx, |v, _| Arc::clone(&v.services.remotes));
+    assert_eq!(remotes.redirects_allowed(&url), [cdn]);
+}
+
+/// A folder on a server. The fake file system lists it like any other: only the path says it is
+/// remote, which is all the pane looks at.
+const SERVER: &str = "sftp://u@h/p";
+
+fn server_fs(names: &[&str]) -> Arc<FakeFs> {
+    let fs = FakeFs::new();
+    fs.insert_dir(SERVER, names.iter().map(|n| file(n, 1)).collect());
+    fs
+}
+
+/// Thumbnails are never made on a server (they would download every picture), so the photo view
+/// has nothing to wait for there: its pictures show the type's icon and the name, not a blank
+/// tile for ever.
+#[gpui::test]
+fn pictures_on_a_server_are_not_left_blank_in_the_photo_view(cx: &mut TestAppContext) {
+    let (view, cx) = setup(
+        cx,
+        server_fs(&["a.jpg"]),
+        Arc::new(FakeShell::default()),
+        SERVER,
+    );
+    wait_until(cx, &view, "load", loaded(SERVER));
+    let unread = view.update(cx, |v, cx| v.network_unread(Path::new(SERVER), cx));
+    assert!(unread, "a picture on a server is not waited for");
+}
+
+/// The menu has no Properties on a server (its window would walk folders and read pictures
+/// there), so Alt+Enter opens none either.
+#[gpui::test]
+fn alt_enter_opens_no_properties_window_on_a_server(cx: &mut TestAppContext) {
+    let (view, cx) = setup(
+        cx,
+        server_fs(&["a.txt"]),
+        Arc::new(FakeShell::default()),
+        SERVER,
+    );
+    wait_until(cx, &view, "load", loaded(SERVER));
+    // Clicking the row also gives the list the keyboard, as in the local Alt+Enter test.
+    let row = cx.debug_bounds("name:a.txt").expect("the row is drawn");
+    cx.simulate_click(row.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-enter");
+    cx.run_until_parked();
+    let windows = cx
+        .windows()
+        .into_iter()
+        .filter_map(|w| w.downcast::<crate::properties::Properties>())
+        .count();
+    assert_eq!(windows, 0, "no Properties window for an item on a server");
+}
+
+/// The menu's "Open in new window" is not offered for a folder on a server, so Ctrl+N doesn't
+/// open a window on one either: the new window starts where any new window does.
+#[gpui::test]
+fn ctrl_n_on_a_server_folder_opens_a_window_without_it(cx: &mut TestAppContext) {
+    let (ws, cx) = setup_workspace(cx, server_fs(&["a.txt"]), SERVER);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(SERVER));
+    // Nothing left over from other tests on this thread.
+    crate::instance::take_new_windows();
+    cx.dispatch_action(crate::workspace::NewWindow);
+    cx.run_until_parked();
+    assert_eq!(crate::instance::take_new_windows(), [None]);
+}
+
+/// A server lists no created time and no picture sizes (reading them would download every
+/// picture), so a folder on one is not offered a sort or a grouping by them: the flyout, the
+/// background menu and the keyboard choices all take their columns from `sort_columns`.
+#[gpui::test]
+fn created_and_dimensions_are_not_offered_for_sorting_on_a_server(cx: &mut TestAppContext) {
+    let (view, cx) = setup(
+        cx,
+        server_fs(&["a.jpg"]),
+        Arc::new(FakeShell::default()),
+        SERVER,
+    );
+    wait_until(cx, &view, "load", loaded(SERVER));
+    let columns = view.update(cx, |v, _| v.sort_columns());
+    for kept in [
+        SortColumn::Name,
+        SortColumn::Modified,
+        SortColumn::Size,
+        SortColumn::Type,
+        SortColumn::Extension,
+    ] {
+        assert!(columns.contains(&kept), "{kept:?} stays: {columns:?}");
+    }
+    for gone in [
+        SortColumn::Created,
+        SortColumn::Dimensions,
+        SortColumn::Length,
+    ] {
+        assert!(!columns.contains(&gone), "{gone:?} is not offered");
+    }
+}
+
+/// Two panes on one server folder: a server sends no change notifications, so the pane that
+/// made a change relists itself and has to tell the other.
+#[gpui::test]
+fn a_change_in_one_pane_reaches_the_other_pane_on_the_same_server_folder(cx: &mut TestAppContext) {
+    let fs = server_fs(&["a.txt", "b.txt"]);
+    let shell = Arc::new(FakeShell::default());
+    {
+        // The delete lands on the "server" without any change notification.
+        let fs = Arc::clone(&fs);
+        *shell.on_op.lock() = Some(Box::new(move |op| {
+            if let FileOp::Delete { paths, .. } = op {
+                for path in paths {
+                    let name = path.file_name().unwrap().to_str().unwrap();
+                    fs.remove(path.parent().unwrap(), name);
+                }
+            }
+        }));
+    }
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, SERVER);
+    let left = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &left, "load", loaded(SERVER));
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
+    cx.run_until_parked();
+    let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
+    wait_until(cx, &right, "the other pane lists it too", loaded(SERVER));
+
+    let delete = FileOp::Delete {
+        paths: vec![Path::new(SERVER).join("a.txt")],
+        recycle: false,
+    };
+    // As the error's Retry runs one: in the folder shown, with no question.
+    left.update(cx, |v, cx| v.retry_op(delete, cx));
+    wait_until(cx, &left, "gone where it was deleted", |v| {
+        names(v) == ["b.txt"]
+    });
+    // Waits for the relist the fix sends; without it the pane keeps both for ever.
+    wait_until(cx, &right, "gone in the other pane", |v| {
+        names(v) == ["b.txt"]
     });
 }

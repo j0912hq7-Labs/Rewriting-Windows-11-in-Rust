@@ -7,7 +7,9 @@ use gpui::App;
 
 use crate::explorer::Services;
 use crate::instance::{Request, SendOutcome};
-use crate::open_request::{handle_open, handle_search, select_items};
+use crate::open_request::{
+    handle_open, handle_search, note_handed_over, note_open_by, select_items,
+};
 #[cfg(not(windows))]
 use crate::settings;
 use crate::{api, instance, update_quiet};
@@ -65,6 +67,23 @@ pub(crate) fn hand_off(request: &Request) -> HandOff {
     HandOff::Standalone
 }
 
+/// What the shell's own file windows open when no window of ours came of `request` (S2C).
+#[cfg(windows)]
+fn for_fallback(request: &Request) -> Option<Request> {
+    match request {
+        Request::Open(open) => Some(Request::Open(open.clone())),
+        Request::Select { folder, items } => Some(Request::Select {
+            folder: folder.clone(),
+            items: items.clone(),
+        }),
+        Request::Search(text) => Some(Request::Search(text.clone())),
+        Request::Quit
+        | Request::Api(_)
+        | Request::Properties(_)
+        | Request::FolderOptions { .. } => None,
+    }
+}
+
 pub(crate) fn start_resident_service(
     cx: &mut App,
     listener: instance::Listener,
@@ -116,33 +135,44 @@ pub(crate) fn start_resident_service(
             }
             let quitting = matches!(request, Request::Quit);
             #[cfg(windows)]
-            let fallback_copy = match &request {
-                Request::Open(open) => Some(Request::Open(open.clone())),
-                Request::Select { folder, items } => Some(Request::Select {
-                    folder: folder.clone(),
-                    items: items.clone(),
-                }),
-                Request::Search(text) => Some(Request::Search(text.clone())),
-                Request::Quit | Request::Api(_) | Request::FolderOptions { .. } => None,
-            };
+            let fallback_copy = for_fallback(&request);
+            #[cfg(target_os = "linux")]
+            cx.update(crate::platform::sys::apply_activation_token);
             let mut handled = cx.update(|cx| match request {
                 Request::Quit => {
                     #[cfg(windows)]
                     if crate::s2c_shell::is_shell_owner() && !crate::s2c_shell::is_quitting() {
-                        log::info!("s2c-shell: ignoring external --quit while owning desktop shell");
+                        log::info!(
+                            "s2c-shell: ignoring external --quit while owning desktop shell"
+                        );
                         return false;
                     }
                     update_quiet::quit(update_quiet::QuitReason::Other, cx);
                     true
                 }
-                Request::Select { folder, items } => select_items(cx, &services, &folder, &items),
-                Request::Open(open) => handle_open(cx, &services, open, received),
-                Request::Search(text) => handle_search(cx, &services, text, received),
+                Request::Select { folder, items } => {
+                    note_open_by(
+                        "shell window (Show in folder)",
+                        &folder.display().to_string(),
+                    );
+                    select_items(cx, &services, &folder, &items)
+                }
+                Request::Properties(items) => {
+                    note_open_by("shell window (Properties)", &items.len().to_string());
+                    crate::open_request::show_properties(cx, &services, items)
+                }
+                Request::Open(open) => {
+                    note_handed_over(&open);
+                    handle_open(cx, &services, open, received)
+                }
+                Request::Search(text) => {
+                    note_open_by("second arke.exe", "--search");
+                    handle_search(cx, &services, text, received)
+                }
                 #[cfg(windows)]
                 Request::FolderOptions { mask, values } => {
-                    crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
-                        store.apply_folder_options(mask, values, cx)
-                    })
+                    crate::settings::SettingsStore::global(cx)
+                        .update(cx, |store, cx| store.apply_folder_options(mask, values, cx))
                 }
                 // Answered on the pipe thread.
                 Request::Api(_) => false,

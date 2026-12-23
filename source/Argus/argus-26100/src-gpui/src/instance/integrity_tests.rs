@@ -114,7 +114,7 @@ fn sender(id: &str) -> Child {
 #[ignore = "low-integrity subprocess for lower_integrity_launch_can_forward_to_existing_owner"]
 fn lower_integrity_sender() {
     let id = std::env::var("ARGUS_INSTANCE_TEST_ID").unwrap();
-    let result = acquire_with_timeout(&id, &["--hidden".into()], Duration::from_secs(3));
+    let result = acquire_within(Duration::from_secs(3), &id, &["--hidden".into()], None);
     std::process::exit(match result {
         Ok(None) => 0,
         Ok(Some(_)) => 87,
@@ -137,13 +137,14 @@ fn lower_integrity_launch_can_forward_to_existing_owner() {
         std::process::id(),
         std::time::SystemTime::now()
     );
-    let _owner = acquire(&id, &[]).unwrap().unwrap();
+    let _owner = acquire(&id, &[], None).unwrap().unwrap();
     let (sent, received) = std::sync::mpsc::channel();
     let _window = Window(
         receiver(
             &id,
             Box::new(move |args| {
                 sent.send(args).unwrap();
+                true
             }),
         )
         .unwrap(),

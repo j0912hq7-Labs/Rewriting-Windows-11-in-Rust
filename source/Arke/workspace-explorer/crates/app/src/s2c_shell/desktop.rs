@@ -7,8 +7,8 @@
 //!
 //! R3 (Win7 desktop):
 //! - icons are placed on a persisted grid (`desktop_layout.rs`): drag & drop with a translucent
-//!   ghost, "自动排列图标" / "将图标与网格对齐", Ctrl/Shift multi-select, rubber-band selection,
-//!   drop onto 回收站 recycles;
+//!   ghost, "自动排列图标" / "将图标与网格对齐", Ctrl/Shift multi-select, rubber-band selection;
+//!   files are dropped here and icons elsewhere as in a folder window (`desktop/drag.rs`);
 //! - 回收站 menu: 打开 / 清空回收站(B) (off the UI thread) / 属性, live full/empty icon;
 //! - solid-colour backgrounds + `WallpaperStyle`/`TileWallpaper`, `WM_SETTINGCHANGE` storms are
 //!   coalesced (150 ms) and all heavy work (shell scans, icon extraction, image decode) runs
@@ -19,9 +19,12 @@
 
 #![allow(non_snake_case)]
 
+mod drag;
 mod first_menu;
 mod rename;
 mod scan;
+mod types;
+mod wallpaper;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -41,7 +44,6 @@ use windows::core::PCWSTR;
 
 use super::desktop_layout::{self, Grid, LayoutFile};
 use super::desktop_shortcut::{self, WM_S2C_DESKTOP_REFRESH};
-use super::file_commands;
 use super::ffi::{
     AppendMenuW, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, BeginPaint, BitBlt,
     ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, CreateDIBSection,
@@ -57,7 +59,7 @@ use super::ffi::{
     SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SPI_GETWORKAREA, SRCCOPY,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, SelectObject,
     SetBkMode, SetCapture, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow,
-    SystemParametersInfoW, TPM_RETURNCMD, TPM_RIGHTBUTTON, TRANSPARENT, TrackPopupMenu,
+    SystemParametersInfoW, TPM_RETURNCMD, TPM_RIGHTBUTTON, TRANSPARENT,
     UpdateWindow, VK_DOWN, VK_ESCAPE, VK_F5, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP,
     WINDOWPOS, WM_APP, WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_ERASEBKGND, WM_KEYDOWN, WM_SYSKEYDOWN,
     WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONUP,
@@ -70,6 +72,12 @@ use super::ffi::{
     wide,
 };
 use super::l10n;
+use super::shell_loop;
+use super::{file_commands, recycled_view};
+use crate::explorer::drop_policy::Keys;
+pub(super) use drag::expect;
+#[cfg(test)]
+pub(super) use drag::expected_in;
 
 #[link(name = "user32")]
 unsafe extern "system" {
@@ -118,6 +126,7 @@ const MK_SHIFT: usize = 0x0004;
 const MK_CONTROL: usize = 0x0008;
 const VK_SHIFT: i32 = 0x10;
 const VK_CONTROL: i32 = 0x11;
+const VK_MENU: i32 = 0x12;
 const VK_A: usize = 0x41;
 const SM_CXDRAG: i32 = 68;
 const SM_CYDRAG: i32 = 69;
@@ -179,6 +188,25 @@ impl DesktopTarget {
             _ => None,
         }
     }
+
+    /// The folder or file behind the icon. The user's own folder has one too, though it is no item
+    /// of the desktop folder.
+    fn place(&self) -> Option<&Path> {
+        match self {
+            Self::UserFolder(folder) => Some(Path::new(folder)),
+            _ => self.fs_path(),
+        }
+    }
+}
+
+/// "Copy as path" the way Explorer writes it: in quotes, a line for each.
+fn quoted_paths(targets: &[DesktopTarget]) -> String {
+    targets
+        .iter()
+        .filter_map(DesktopTarget::place)
+        .map(|path| format!("\"{}\"", path.display()))
+        .collect::<Vec<_>>()
+        .join("\r\n")
 }
 
 struct DesktopEntry {
@@ -351,6 +379,11 @@ enum MouseMode {
         cur: (i32, i32),
         items: Vec<usize>,
     },
+    /// The icons went on to a window of another program: Windows drags them.
+    DragOut {
+        start: (i32, i32),
+        items: Vec<usize>,
+    },
     Rubber {
         start: (i32, i32),
         cur: (i32, i32),
@@ -385,7 +418,12 @@ struct DesktopState {
     grid: Grid,
     layout: LayoutFile,
     fingerprint: DirFingerprint,
+    /// The files are here too. Until then nobody may take a missing icon for a deleted one, or
+    /// its saved place for a free one.
+    whole: bool,
     mouse: MouseMode,
+    /// The icon that takes what is dragged over it.
+    drop_on: Option<usize>,
     refresh_after_drag: bool,
     /// A sort-order change is waiting to re-flow all icons on the next rescan.
     reflow_pending: bool,
@@ -489,6 +527,9 @@ impl DesktopState {
             self.layout.auto_arrange,
             self.layout.snap_to_grid,
         );
+        if !self.whole {
+            return record == Record::All;
+        }
         match record {
             Record::NewOnly => desktop_layout::record_new(
                 &mut self.layout.positions,
@@ -498,13 +539,7 @@ impl DesktopState {
                 self.dpi,
             ),
             Record::All => {
-                desktop_layout::record_all(
-                    &mut self.layout.positions,
-                    &keys,
-                    &self.positions,
-                    &self.grid,
-                    self.dpi,
-                );
+                self.record_all(&keys);
                 true
             }
         }
@@ -516,7 +551,19 @@ impl DesktopState {
         let keys = self.keys();
         self.selected.resize(self.entries.len(), false);
         self.positions = desktop_layout::reflow_sequential(keys.len(), &self.grid);
-        desktop_layout::record_all(&mut self.layout.positions, &keys, &self.positions, &self.grid, self.dpi);
+        self.record_all(&keys);
+    }
+
+    /// Remembers where every icon is now, and forgets the places of those that are gone.
+    fn record_all(&mut self, keys: &[String]) {
+        desktop_layout::record_all(
+            &mut self.layout.positions,
+            keys,
+            &self.positions,
+            &self.grid,
+            self.dpi,
+            self.whole,
+        );
     }
 }
 
@@ -602,6 +649,10 @@ fn system32(file: &str) -> PathBuf {
 
 fn user_desktop_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
+    #[cfg(test)]
+    if let Some(folder) = tests::SHOWN.with_borrow(Clone::clone) {
+        return folder;
+    }
     DIR.get_or_init(desktop_shortcut::desktop_dir).clone()
 }
 
@@ -720,14 +771,14 @@ fn recycle_bin_icon(full: Option<bool>) -> HICON {
     }
 }
 
-/// Builds all desktop entries. Calls shell APIs that may pump messages: NEVER call with a
-/// `DESKTOP` borrow held.
-fn scan_desktop_entries(sort_mode: SortMode, recycle_full: Option<bool>) -> Vec<DesktopEntry> {
+/// The icons of the system that are switched on, in the order of ExtremeOpt v3 and without
+/// shortcut arrows. They are all on this computer. Calls shell APIs that may pump messages: NEVER
+/// call with a `DESKTOP` borrow held.
+fn system_entries(recycle_full: Option<bool>) -> Vec<DesktopEntry> {
     let mut out = Vec::new();
     let uname = current_username();
     let uprof = std::env::var("USERPROFILE").unwrap_or_else(|_| r"C:\Users\Administrator".into());
 
-    // 1. 5 Classic System Desktop Icons (exact ExtremeOpt v3 order, ZERO shortcut arrows)
     if is_classic_icon_visible(GUID_USER_FILES) {
         out.push(DesktopEntry {
             key: GUID_USER_FILES.to_uppercase(),
@@ -769,7 +820,14 @@ fn scan_desktop_entries(sort_mode: SortMode, recycle_full: Option<bool>) -> Vec<
         });
     }
 
-    // 2. Real User + Public Desktop files & folders
+    out
+}
+
+/// Builds all desktop entries: the system's icons, then the files and folders of the user's and
+/// the public desktop. Calls shell APIs that may pump messages: NEVER call with a `DESKTOP` borrow
+/// held.
+fn scan_desktop_entries(sort_mode: SortMode, recycle_full: Option<bool>) -> Vec<DesktopEntry> {
+    let mut out = system_entries(recycle_full);
     use std::os::windows::fs::MetadataExt;
     let view = super::folder_options::View::current();
     let mut fs_items: Vec<(String, PathBuf, bool, SystemTime)> = Vec::new();
@@ -913,8 +971,16 @@ pub(super) fn current_wallpaper_style() -> WpStyle {
     WpStyle::from_registry(style.as_deref(), tile.as_deref())
 }
 
-fn current_wallpaper_spec() -> WallpaperSpec {
-    let path = resolve_wallpaper_path();
+/// The wallpaper as the settings want it, or what can stand in for it. A file on a server is only
+/// asked for when this thread `waits`.
+fn wallpaper_spec(waits: bool) -> WallpaperSpec {
+    let path = wallpaper::picture(
+        read_wallpaper_value().as_deref(),
+        waits,
+        crate::platform::windows::is_network_path,
+        Path::is_file,
+        transcoded_wallpaper_dest().as_deref(),
+    );
     let mtime = if path.is_empty() {
         None
     } else {
@@ -952,6 +1018,9 @@ fn transcoded_wallpaper_dest() -> Option<PathBuf> {
 /// whenever `dst` is missing, empty, older than `src`, or `force` is `true`, so Windows
 /// `Settings -> System` hero monitor preview always displays the active wallpaper instead of a black box.
 fn sync_transcoded_wallpaper_file(src: &Path, dst: &Path, force: bool) -> bool {
+    if src == dst {
+        return true;
+    }
     let Ok(src_meta) = std::fs::metadata(src) else {
         return false;
     };
@@ -1218,10 +1287,12 @@ enum WallpaperAction {
     },
 }
 
-/// Re-reads wallpaper settings and, if they changed (or `force`), rebuilds the background on a
-/// worker thread. Never decodes images under a borrow.
-fn request_wallpaper_update(force: bool) {
-    let spec = current_wallpaper_spec();
+/// The wallpaper was looked at. If it changed (or in any case after a change of the screen), the
+/// background is rebuilt on a worker thread. Never decodes images under a borrow.
+fn on_wallpaper_seen() {
+    let Some((spec, force)) = wallpaper::seen() else {
+        return;
+    };
     let action = with_state_mut(|st| {
         if !force && (st.wp_spec == spec || st.wp_pending.as_ref() == Some(&spec)) {
             return None;
@@ -1244,7 +1315,8 @@ fn request_wallpaper_update(force: bool) {
         }
     });
     match action {
-        None => {}
+        // Busy: another look brings it again.
+        None => wallpaper::look(force),
         Some(None) => {}
         Some(Some(WallpaperAction::Solid(old))) => {
             if !old.is_null() {
@@ -1506,13 +1578,15 @@ pub fn create_desktop_window() -> HWND {
     // Let the inbox runtime finish publishing its COM server while preparing
     // assets. No visible Progman or shell ownership is needed to read them.
     let layout = desktop_layout::load();
-    let spec = current_wallpaper_spec();
+    let spec = wallpaper_spec(false);
     sync_transcoded_wallpaper_async(&spec.path, false);
     let monitors = monitor_rects((vx, vy), vw, vh);
     let wp_bmp = build_wallpaper_bitmap(&spec, vw, vh, &monitors);
     let wallpaper_ms = started.elapsed().as_millis();
-    let entries = scan_desktop_entries(SortMode::from_u8(layout.sort), None);
-    let fingerprint = fingerprint_dirs(&desktop_dirs());
+    // Only the icons of the system: a shortcut to a server that is switched off keeps the icon of
+    // a file waiting for 20 seconds, and taskbar and Winlogon would wait with it. `show_files`
+    // brings the files.
+    let entries = system_entries(None);
 
     log::info!(
         "s2c-boot: desktop prepared wallpaper_ms={wallpaper_ms} total_ms={} icons={} immersive_hr=0x{:08X}",
@@ -1566,8 +1640,10 @@ pub fn create_desktop_window() -> HWND {
         anchor: None,
         grid: Grid::new((0, 0, vw, vh), (0, 0), (96, 90), (8, 6), 0),
         layout,
-        fingerprint,
+        fingerprint: DirFingerprint::default(),
+        whole: false,
         mouse: MouseMode::Idle,
+        drop_on: None,
         refresh_after_drag: false,
         reflow_pending: false,
         recycle_full: None,
@@ -1596,6 +1672,7 @@ pub fn create_desktop_window() -> HWND {
         let _ = SetTimer(hwnd, TIMER_DESKTOP_WATCH, WATCH_INTERVAL_MS, null());
     }
     spawn_recycle_query();
+    drag::listen(hwnd);
     hwnd
 }
 
@@ -1611,12 +1688,19 @@ impl Drop for RefreshGuard {
     }
 }
 
+/// Brings the files onto the desktop, which comes up with the system's own icons. For the time
+/// when the taskbar is there: from then on nobody waits for them.
+pub fn show_files() {
+    refresh_entries(false);
+    types::watch();
+}
+
 /// Full refresh: rescans icons (outside any borrow), re-reads wallpaper settings, re-queries the
 /// recycle bin. Safe to call re-entrantly (from taskbar.rs, Settings broadcasts, timers): nested
 /// calls are coalesced into one deferred refresh.
 pub fn refresh_desktop() {
     refresh_entries(false);
-    request_wallpaper_update(false);
+    wallpaper::look(false);
     spawn_recycle_query();
 }
 
@@ -1687,6 +1771,8 @@ fn install_entries(entries: Vec<DesktopEntry>, fingerprint: DirFingerprint) {
         let anchor_key = st.anchor.and_then(|i| st.entries.get(i).map(|e| e.key.clone()));
         let old = std::mem::replace(&mut st.entries, new_entries);
         st.fingerprint = fingerprint;
+        st.whole = true;
+        st.drop_on = None;
         st.selected = st.entries.iter().map(|e| selected_keys.contains(&e.key)).collect();
         st.focus = focus_key.and_then(|k| st.entries.iter().position(|e| e.key == k));
         st.anchor = anchor_key.and_then(|k| st.entries.iter().position(|e| e.key == k));
@@ -1712,6 +1798,7 @@ fn install_entries(entries: Vec<DesktopEntry>, fingerprint: DirFingerprint) {
 
 pub fn destroy_desktop() {
     scan::stop();
+    wallpaper::stop();
     first_menu::cancel();
     file_commands::forget(desktop_hwnd());
     let state = DESKTOP.with(|c| c.try_borrow_mut().ok().and_then(|mut b| b.take()));
@@ -1722,6 +1809,7 @@ pub fn destroy_desktop() {
         && !h.is_null()
         && unsafe { IsWindow(h) != 0 }
     {
+        drag::stop(h);
         unsafe {
             let _ = KillTimer(h, TIMER_DESKTOP_WATCH);
             let _ = KillTimer(h, TIMER_SETTING_DEBOUNCE);
@@ -1760,8 +1848,10 @@ fn poll_recycle(tick: u32, changed: bool, known: bool) -> bool {
     changed || tick.is_multiple_of(if known { 3 } else { 60 })
 }
 
+/// Offered too while nobody knows: a bin that can't be read is one the user wants to empty.
+/// Windows asks before it does anything, and says so when there is nothing.
 fn can_empty_recycle(full: Option<bool>) -> bool {
-    full == Some(true)
+    full != Some(false)
 }
 
 /// Queries the recycle bin on a worker thread (it can be slow on big bins) and posts the result.
@@ -1868,22 +1958,27 @@ pub(super) fn empty_recycle_bin_async(owner: HWND) {
         return;
     }
     let owner_u = owner as usize;
-    let spawned = std::thread::Builder::new().name("s2c-recycle-empty".into()).spawn(move || {
-        let com = ComInit::sta();
-        let hwnd = windows::Win32::Foundation::HWND(owner_u as *mut c_void);
-        if let Err(e) = unsafe { SHEmptyRecycleBinW(Some(hwnd), PCWSTR::null(), 0) } {
-            log::info!("s2c-desktop: SHEmptyRecycleBinW: {e}");
-        }
-        drop(com);
-        RECYCLE_EMPTYING.store(false, Ordering::Release);
-        unsafe {
-            let _ = PostMessageW(owner_u as HWND, WM_S2C_RECYCLE_RECHECK, 0, 0);
-            if owner_u != DESKTOP_HWND.load(Ordering::Acquire) {
-                let _ = PostMessageW(owner_u as HWND, file_commands::WM_CHANGED, 0, 0);
-                desktop_shortcut::post_desktop_refresh();
+    let spawned = std::thread::Builder::new()
+        .name("s2c-recycle-empty".into())
+        .spawn(move || {
+            let com = ComInit::sta();
+            let hwnd = windows::Win32::Foundation::HWND(owner_u as *mut c_void);
+            recycled_view::empty_bins(owner_u, || {
+                // SAFETY: the owner is a window of this process, and the call reads no other memory.
+                if let Err(e) = unsafe { SHEmptyRecycleBinW(Some(hwnd), PCWSTR::null(), 0) } {
+                    log::info!("s2c-desktop: SHEmptyRecycleBinW: {e}");
+                }
+            });
+            drop(com);
+            RECYCLE_EMPTYING.store(false, Ordering::Release);
+            unsafe {
+                let _ = PostMessageW(owner_u as HWND, WM_S2C_RECYCLE_RECHECK, 0, 0);
+                if owner_u != DESKTOP_HWND.load(Ordering::Acquire) {
+                    let _ = PostMessageW(owner_u as HWND, file_commands::WM_CHANGED, 0, 0);
+                    desktop_shortcut::post_desktop_refresh();
+                }
             }
-        }
-    });
+        });
     if spawned.is_err() {
         RECYCLE_EMPTYING.store(false, Ordering::Release);
     }
@@ -1907,7 +2002,7 @@ fn open_entry(target: &DesktopTarget) {
         DesktopTarget::RecycleBin => super::open_arke_recycle_bin(),
         DesktopTarget::ControlPanel => open_control_panel(),
         DesktopTarget::Dir(p) => super::open_arke_path(p.clone()),
-        DesktopTarget::File(p) => shell_launch(&p.to_string_lossy(), ""),
+        DesktopTarget::File(p) => super::launch::open(p.clone()),
     }
 }
 
@@ -1918,16 +2013,6 @@ pub(super) fn open_control_panel() {
         shell_launch(&s2c.to_string_lossy(), "");
     } else {
         shell_launch(&system32("control.exe").to_string_lossy(), "");
-    }
-}
-
-/// Bug 7: 此电脑 → 属性 = `rundll32.exe shell32.dll,Control_RunDLL sysdm.cpl` when `sysdm.cpl`
-/// exists, else `s2c-settings.exe ms-settings:about`.
-pub(crate) fn this_pc_properties_command(sysdm_exists: bool) -> (PathBuf, &'static str) {
-    if sysdm_exists {
-        (system32("rundll32.exe"), "shell32.dll,Control_RunDLL sysdm.cpl")
-    } else {
-        (system32("s2c-settings.exe"), "ms-settings:about")
     }
 }
 
@@ -2217,7 +2302,7 @@ fn render_desktop(st: &DesktopState, hwnd: HWND, hdc: HDC) {
         let Some(&(x, y)) = st.positions.get(i) else {
             break;
         };
-        let sel = st.selected.get(i).copied().unwrap_or(false);
+        let sel = st.selected.get(i).copied().unwrap_or(false) || st.drop_on == Some(i);
         draw_icon_cell(mem_dc, entry, x, y, &cp, sel);
     }
     match &st.mouse {
@@ -2315,7 +2400,7 @@ fn show_background_context_menu(hwnd: HWND, pt: POINT, client: (i32, i32)) {
         append(menu, MF_STRING, 53, "desk.personalize");
 
         let _ = SetForegroundWindow(hwnd);
-        let sel = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, null());
+        let sel = shell_loop::track_menu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt, hwnd);
         DestroyMenu(menu);
         sel
     };
@@ -2335,22 +2420,22 @@ fn show_background_context_menu(hwnd: HWND, pt: POINT, client: (i32, i32)) {
         31 => {
             let target = unique_desktop_path(&desk, l10n::tr("desk.new_folder_stem"), "");
             place_new_item_at(&target, client);
-            let _ = std::fs::create_dir_all(&target);
+            if let Err(err) = std::fs::create_dir_all(&target) {
+                super::launch::complain(&target, super::launch::reason(&err));
+            }
             refresh_entries(false);
         }
         32 => {
             let target = unique_desktop_path(&desk, l10n::tr("desk.new_txt_stem"), ".txt");
             place_new_item_at(&target, client);
-            let _ = std::fs::write(&target, b"");
+            if let Err(err) = std::fs::write(&target, b"") {
+                super::launch::complain(&target, super::launch::reason(&err));
+            }
             refresh_entries(false);
         }
         41 => shell_launch_verb("open", &system32("cmd.exe").to_string_lossy(), "", Some(&desk.to_string_lossy())),
-        42 => {
-            let _ = super::security_cli::open_admin_powershell(&desk);
-        }
-        43 => {
-            let _ = super::security_cli::open_admin_cmd(&desk);
-        }
+        42 => super::launch::act(desk, super::security_cli::open_admin_powershell),
+        43 => super::launch::act(desk, super::security_cli::open_admin_cmd),
         51 => super::control_route::Setting::Display.open(),
         53 => super::control_route::Setting::Personalization.open(),
         _ => {}
@@ -2387,18 +2472,7 @@ fn action_indices(st: &DesktopState, idx: usize) -> Vec<usize> {
 
 fn show_target_properties(target: &DesktopTarget, group_paths: &[PathBuf]) {
     match target {
-        DesktopTarget::ThisPc if super::native_tools::applies() => {
-            super::control_route::Setting::About.open();
-        }
-        DesktopTarget::ThisPc => {
-            let has_cpl = system32("sysdm.cpl").is_file();
-            if has_cpl || super::uses_rust_management() {
-                let (exe, args) = this_pc_properties_command(has_cpl);
-                shell_launch(&exe.to_string_lossy(), args);
-            } else {
-                super::control_route::Setting::About.open();
-            }
-        }
+        DesktopTarget::ThisPc => super::control_route::open_system(),
         DesktopTarget::Network => {
             let caps = super::start_menu::StartMenuCapabilities::detect_live();
             if caps.ncpa_cpl {
@@ -2408,22 +2482,30 @@ fn show_target_properties(target: &DesktopTarget, group_paths: &[PathBuf]) {
             }
         }
         DesktopTarget::ControlPanel => open_control_panel(),
-        DesktopTarget::RecycleBin => {
-            let _ = super::security_cli::spawn_native_properties_target(
-                &format!("::{GUID_RECYCLE_BIN}"),
-                None,
-            );
-        }
+        DesktopTarget::RecycleBin => show_bin_properties(),
         DesktopTarget::File(_) | DesktopTarget::Dir(_) | DesktopTarget::UserFolder(_) => {
-            if group_paths.len() > 1 {
-                let _ = super::security_cli::spawn_native_properties_many(group_paths, None);
-            } else if let DesktopTarget::UserFolder(folder) = target {
-                let _ = super::security_cli::spawn_native_properties(Path::new(folder), None);
-            } else if let Some(p) = target.fs_path() {
-                let _ = super::security_cli::spawn_native_properties(p, None);
+            let paths = match target {
+                _ if group_paths.len() > 1 => group_paths.to_vec(),
+                DesktopTarget::UserFolder(folder) => vec![PathBuf::from(folder)],
+                _ => target
+                    .fs_path()
+                    .map(Path::to_path_buf)
+                    .into_iter()
+                    .collect(),
+            };
+            if let Some(first) = paths.first().cloned() {
+                super::launch::act(first, move |_| {
+                    super::security_cli::spawn_native_properties_many(&paths)
+                });
             }
         }
     }
+}
+
+fn show_bin_properties() {
+    super::launch::act(super::l10n::tr("place.recycle_bin").into(), |_| {
+        super::security_cli::spawn_native_properties_target(&format!("::{GUID_RECYCLE_BIN}"), None)
+    });
 }
 
 fn present_item_context_menu(
@@ -2449,11 +2531,7 @@ fn present_item_context_menu(
         return;
     }
     let group_paths: Vec<PathBuf> = group.iter().filter_map(|t| t.fs_path().map(Path::to_path_buf)).collect();
-    let file_path: Option<PathBuf> = match &target {
-        DesktopTarget::Dir(p) | DesktopTarget::File(p) => Some(p.clone()),
-        DesktopTarget::UserFolder(s) => Some(PathBuf::from(s)),
-        _ => None,
-    };
+    let file_path = target.place().map(Path::to_path_buf);
     let is_real_file = matches!(target, DesktopTarget::File(_));
     let is_folder_like = matches!(target, DesktopTarget::UserFolder(_) | DesktopTarget::Dir(_));
     let is_runas = is_real_file
@@ -2526,12 +2604,11 @@ fn present_item_context_menu(
                 rename::append(menu);
             }
             if let Some(extension) = extra.as_mut() {
-                let mut local = vec!["copy", "cut", "delete", "properties"];
+                let mut local = vec!["copy", "cut", "delete", "properties", "copyaspath"];
                 if group.len() <= 16 {
                     local.extend(["open", "explore"]);
                 }
                 if group.len() == 1 {
-                    local.push("copyaspath");
                     if is_runas {
                         local.push("runas");
                     }
@@ -2564,7 +2641,7 @@ fn present_item_context_menu(
         if extra.is_none() {
             let _ = SetForegroundWindow(hwnd);
         }
-        let sel = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, null());
+        let sel = shell_loop::track_menu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt, hwnd);
         DestroyMenu(menu);
         sel
     };
@@ -2600,9 +2677,7 @@ fn present_item_context_menu(
         }
         5 => show_target_properties(&target, &group_paths),
         6 => {
-            if let Some(p) = &file_path {
-                let _ = copy_text_to_clipboard(&format!("\"{}\"", p.display()));
-            }
+            let _ = copy_text_to_clipboard(&quoted_paths(&group));
         }
         7 => {
             if let Some(p) = &file_path {
@@ -2615,49 +2690,45 @@ fn present_item_context_menu(
             }
         }
         10 => {
-            if let Some(p) = &file_path {
-                let _ = super::security_cli::run_as_administrator(p);
+            if let Some(p) = file_path {
+                super::taskbar_pins::run_as_admin_async(p, String::new());
             }
         }
         11 => {
-            if let Some(p) = &file_path {
-                let _ = super::security_cli::open_admin_cmd(p);
+            if let Some(p) = file_path {
+                super::launch::act(p, super::security_cli::open_admin_cmd);
             }
         }
         12 => {
-            if let Some(p) = &file_path {
-                let _ = super::security_cli::open_admin_powershell(p);
+            if let Some(p) = file_path {
+                super::launch::act(p, super::security_cli::open_admin_powershell);
             }
         }
         13 => {
-            if let Some(p) = &file_path {
-                let _ = super::security_cli::spawn_take_ownership(p);
+            if let Some(p) = file_path {
+                super::launch::act(p, super::security_cli::spawn_take_ownership);
             }
         }
         14 => {
-            if let Some(p) = &file_path {
-                let _ = super::security_cli::spawn_ntfs_security(p);
+            if let Some(p) = file_path {
+                super::launch::act(p, super::security_cli::spawn_ntfs_security);
             }
         }
         21 => {
             if let Some(p) = &fs_path
                 && let Err(e) = super::open_with_dialog::spawn_open_with(p, false)
             {
-                log::warn!("s2c-desktop: open with {}: {e}", p.display());
+                super::launch::complain(p, e);
             }
         }
         22 => {
-            if let Some(p) = &fs_path
-                && let Err(e) = super::taskbar_pins::pin_to_taskbar(p)
-            {
-                log::warn!("s2c-desktop: pin {}: {e}", p.display());
+            if let Some(p) = fs_path {
+                super::launch::act(p, super::taskbar_pins::pin_to_taskbar);
             }
         }
         23 => {
-            if let Some(p) = &fs_path
-                && let Err(e) = super::taskbar_pins::unpin_from_taskbar(p)
-            {
-                log::warn!("s2c-desktop: unpin {}: {e}", p.display());
+            if let Some(p) = fs_path {
+                super::launch::act(p, super::taskbar_pins::unpin_from_taskbar);
             }
         }
         rename::COMMAND => {
@@ -2670,9 +2741,11 @@ fn present_item_context_menu(
         }
         24 => {
             let paths = if group_paths.is_empty() { fs_path.into_iter().collect() } else { group_paths };
-            match desktop_shortcut::send_to_desktop_shortcut(&paths) {
-                Ok(_) => refresh_entries(false),
-                Err(e) => log::warn!("s2c-desktop: create shortcut: {e}"),
+            if let Some(first) = paths.first().cloned() {
+                // The desktop hears of the new shortcuts by itself.
+                super::launch::act(first, move |_| {
+                    desktop_shortcut::send_to_desktop_shortcut(&paths).map(drop)
+                });
             }
         }
         _ => {}
@@ -2698,7 +2771,7 @@ fn show_recycle_bin_menu(hwnd: HWND, pt: POINT, cached_full: Option<bool>) {
         append(menu, MF_STRING, 5, "desk.properties");
         let _ = SetForegroundWindow(hwnd);
         let previous = RECYCLE_MENU.replace(menu);
-        let sel = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, null());
+        let sel = shell_loop::track_menu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt, hwnd);
         RECYCLE_MENU.set(previous);
         DestroyMenu(menu);
         sel
@@ -2706,9 +2779,7 @@ fn show_recycle_bin_menu(hwnd: HWND, pt: POINT, cached_full: Option<bool>) {
     match cmd {
         1 => super::open_arke_recycle_bin(),
         20 => empty_recycle_bin_async(hwnd),
-        5 => {
-            let _ = super::security_cli::spawn_native_properties_target(&format!("::{GUID_RECYCLE_BIN}"), None);
-        }
+        5 => show_bin_properties(),
         _ => {}
     }
 }
@@ -2874,7 +2945,7 @@ fn on_lbutton_down(hwnd: HWND, w: WPARAM, l: LPARAM) {
     }
 }
 
-fn on_mouse_move(w: WPARAM, l: LPARAM) {
+fn on_mouse_move(hwnd: HWND, w: WPARAM, l: LPARAM) {
     let (x, y) = lparam_point(l);
     let ctrl = w & MK_CONTROL != 0;
     let (cx, cy) = unsafe { (GetSystemMetrics(SM_CXDRAG).max(2), GetSystemMetrics(SM_CYDRAG).max(2)) };
@@ -2897,6 +2968,7 @@ fn on_mouse_move(w: WPARAM, l: LPARAM) {
                 }
             }
             MouseMode::DragIcons { start, items, .. } => (MouseMode::DragIcons { start, cur: (x, y), items }, true),
+            out @ MouseMode::DragOut { .. } => (out, false),
             MouseMode::Rubber { start, base, toggle, .. } => (MouseMode::Rubber { start, cur: (x, y), base, toggle }, true),
         };
         st.mouse = next;
@@ -2915,69 +2987,47 @@ fn on_mouse_move(w: WPARAM, l: LPARAM) {
     });
     if repaint == Some(true) {
         invalidate();
+        drag::moved(hwnd, keys_down());
     }
 }
 
-enum DropAction {
-    None,
-    Recycle(Vec<PathBuf>),
-    Pin(Vec<PathBuf>),
-    Save(LayoutFile, String),
+fn on_lbutton_up(hwnd: HWND, l: LPARAM) {
+    let_go(hwnd, lparam_point(l), keys_down());
 }
 
-fn on_lbutton_up(hwnd: HWND, l: LPARAM) {
-    let (x, y) = lparam_point(l);
-    let over_tray = super::taskbar::pointer_over_taskbar(hwnd, x, y);
+fn keys_down() -> Keys {
+    // SAFETY: plain queries.
+    let down = |key| unsafe { GetKeyState(key) } < 0;
+    Keys {
+        ctrl: down(VK_CONTROL),
+        shift: down(VK_SHIFT),
+        alt: down(VK_MENU),
+    }
+}
+
+/// The button went up at `at`, or Windows' drag of the icons ended there.
+fn let_go(hwnd: HWND, at: (i32, i32), keys: Keys) {
+    let over_tray = super::taskbar::pointer_over_taskbar(hwnd, at.0, at.1);
     let taken = with_state_mut(|st| {
-        let mode = std::mem::replace(&mut st.mouse, MouseMode::Idle);
-        let again = std::mem::take(&mut st.refresh_after_drag);
-        let action = match mode {
+        st.drop_on = None;
+        let dragged = match std::mem::replace(&mut st.mouse, MouseMode::Idle) {
             MouseMode::Pressed { hit: Some(i), collapse_on_up: true, .. } => {
                 st.select_only(i);
-                DropAction::None
+                None
             }
-            MouseMode::DragIcons { start, items, .. } => {
-                let delta = (x - start.0, y - start.1);
-                let bin = st.recycle_index().filter(|b| !items.contains(b) && st.rect_of(*b).contains(x, y));
-                if over_tray || bin.is_some() {
-                    let paths: Vec<PathBuf> = items
-                        .iter()
-                        .filter_map(|i| st.entries.get(*i).and_then(|e| e.target.fs_path().map(Path::to_path_buf)))
-                        .collect();
-                    if over_tray { DropAction::Pin(paths) } else { DropAction::Recycle(paths) }
-                } else {
-                    desktop_layout::apply_drop(
-                        &mut st.positions,
-                        &items,
-                        delta,
-                        &st.grid,
-                        st.layout.snap_to_grid,
-                        st.layout.auto_arrange,
-                    );
-                    let keys = st.keys();
-                    desktop_layout::record_all(&mut st.layout.positions, &keys, &st.positions, &st.grid, st.dpi);
-                    DropAction::Save(st.layout.clone(), live_snapshot_json(st))
-                }
-            }
-            _ => DropAction::None,
+            MouseMode::DragIcons { start, items, .. } => Some((start, st.paths_of(&items), items)),
+            _ => None,
         };
-        (action, again)
+        (dragged, std::mem::take(&mut st.refresh_after_drag))
     });
     release_capture_if_needed(true);
-    if let Some((action, again)) = taken {
-        match action {
-            DropAction::None => {}
-            DropAction::Recycle(paths) => recycle_paths_async(paths),
-            DropAction::Pin(paths) => super::taskbar_pins::spawn_com_task("s2c-desktop-pin", move || {
-                let store = super::taskbar_pins::PinStore::user();
-                for path in paths {
-                    if super::taskbar_pins::is_pinnable(&path) && let Err(error) = store.pin(&path) {
-                        log::warn!("s2c-shell: desktop drop failed: {error}");
-                    }
-                }
-                super::taskbar_pins::notify_tray();
-            }),
-            DropAction::Save(lf, live) => commit(Some(lf), Some(live)),
+    if let Some((dragged, again)) = taken {
+        if let Some((start, paths, items)) = dragged {
+            if over_tray {
+                pin(paths);
+            } else if !drag::let_go(at, &items, paths, keys) {
+                move_icons(&items, (at.0 - start.0, at.1 - start.1));
+            }
         }
         if again {
             post_self(WM_S2C_DEFERRED_REFRESH, 0, 0);
@@ -2986,9 +3036,49 @@ fn on_lbutton_up(hwnd: HWND, l: LPARAM) {
     invalidate();
 }
 
+/// Icons let go on the taskbar.
+fn pin(paths: Vec<PathBuf>) {
+    super::taskbar_pins::spawn_com_task("s2c-desktop-pin", move || {
+        let store = super::taskbar_pins::PinStore::user();
+        for path in paths {
+            if super::taskbar_pins::is_pinnable(&path)
+                && let Err(error) = store.pin(&path)
+            {
+                log::warn!("s2c-shell: desktop drop failed: {error}");
+            }
+        }
+        super::taskbar_pins::notify_tray();
+    });
+}
+
+/// Gives `items` the places that `delta` takes them to.
+fn move_icons(items: &[usize], delta: (i32, i32)) {
+    let moved = with_state_mut(|st| {
+        desktop_layout::apply_drop(
+            &mut st.positions,
+            items,
+            delta,
+            &st.grid,
+            st.layout.snap_to_grid,
+            st.layout.auto_arrange,
+        );
+        let keys = st.keys();
+        st.record_all(&keys);
+        (st.layout.clone(), live_snapshot_json(st))
+    });
+    if let Some((layout, live)) = moved {
+        commit(Some(layout), Some(live));
+    }
+}
+
 /// Capture lost / Esc / WM_CANCELMODE: abandon any drag or rubber band.
 fn cancel_mouse_mode() -> bool {
     let res = with_state_mut(|st| {
+        // Windows takes the mouse for its drag, and Esc ends that one.
+        if matches!(st.mouse, MouseMode::DragOut { .. }) {
+            return (false, false);
+        }
+        st.drop_on = None;
         let was_active = !st.mouse.is_idle();
         if let MouseMode::Rubber { base, .. } = &st.mouse {
             let base = base.clone();
@@ -3005,6 +3095,7 @@ fn cancel_mouse_mode() -> bool {
         post_self(WM_S2C_DEFERRED_REFRESH, 0, 0);
     }
     if was_active {
+        drag::forget();
         invalidate();
     }
     was_active
@@ -3179,6 +3270,24 @@ fn on_key_down(w: WPARAM, flags: LPARAM) {
             });
             invalidate();
         }
+        super::ffi::VK_HOME | super::ffi::VK_END => {
+            let _ = with_state_mut(|st| {
+                let order = visual_order(st);
+                let end = if w == super::ffi::VK_HOME {
+                    order.first()
+                } else {
+                    order.last()
+                };
+                if let Some(&n) = end {
+                    if ctrl {
+                        st.focus = Some(n);
+                    } else {
+                        st.select_only(n);
+                    }
+                }
+            });
+            invalidate();
+        }
         _ => {}
     }
 }
@@ -3198,7 +3307,7 @@ fn on_watch_tick() {
         }
         changed
     };
-    request_wallpaper_update(false);
+    wallpaper::look(false);
     let tick = WATCH_TICKS.with(|t| {
         let v = t.get().wrapping_add(1);
         t.set(v);
@@ -3231,7 +3340,7 @@ fn on_display_change(hwnd: HWND) {
     unsafe {
         let _ = SetWindowPos(hwnd, HWND_BOTTOM, vx, vy, vw, vh, SWP_NOACTIVATE);
     }
-    request_wallpaper_update(true);
+    wallpaper::look(true);
     invalidate();
 }
 
@@ -3253,7 +3362,7 @@ unsafe extern "system" fn progman_wnd_proc(hwnd: HWND, msg: u32, w: WPARAM, l: L
     }
 }
 
-fn progman_wnd_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+pub(super) fn progman_wnd_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if super::session::surface_command(hwnd, msg, w) {
         return 0;
     }
@@ -3266,6 +3375,12 @@ fn progman_wnd_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
     match msg {
         WM_WALLPAPER_ENGINE_SPLIT => 0,
+        super::ffi::WM_SYSCOMMAND if w & 0xfff0 == super::ffi::SC_TASKLIST => {
+            // The shell window gets this for a Windows key without any listener. The default
+            // procedure would turn it into HSHELL_TASKMAN, one more route to the same menu.
+            super::start_keys::forward(msg, w, l);
+            0
+        }
         WM_ERASEBKGND => 1,
         WM_WINDOWPOSCHANGING => {
             if l != 0 {
@@ -3315,6 +3430,14 @@ fn progman_wnd_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
             on_wallpaper_ready(hwnd, w, l);
             0
         }
+        wallpaper::SEEN => {
+            on_wallpaper_seen();
+            0
+        }
+        types::MOVED => {
+            refresh_entries(false);
+            0
+        }
         WM_S2C_RECYCLE_STATE => {
             on_recycle_state(w);
             0
@@ -3358,7 +3481,15 @@ fn progman_wnd_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
             0
         }
         WM_MOUSEMOVE => {
-            on_mouse_move(w, l);
+            on_mouse_move(hwnd, w, l);
+            0
+        }
+        drag::ASK => {
+            drag::asked(hwnd);
+            0
+        }
+        drag::LANDED => {
+            drag::landed();
             0
         }
         WM_LBUTTONDOWN => {
@@ -3449,8 +3580,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn desktop_recycle_unknown_never_enables_empty_and_retries_less_often() {
-        assert!(!can_empty_recycle(None));
+    fn a_recycle_bin_nobody_can_read_can_be_emptied_and_is_asked_less_often() {
+        assert!(can_empty_recycle(None));
         assert!(!can_empty_recycle(Some(false)));
         assert!(can_empty_recycle(Some(true)));
         assert!(poll_recycle(1, true, false));
@@ -3479,6 +3610,25 @@ mod tests {
         }
         let p = PathBuf::from(r"C:\Users\Example\Desktop\fixture.lnk");
         assert_eq!(DesktopTarget::File(p.clone()).fs_path(), Some(p.as_path()));
+    }
+
+    #[test]
+    fn copy_as_path_names_every_selected_icon_that_has_one() {
+        let one = DesktopTarget::File(PathBuf::from(r"C:\Users\a\Desktop\猫 1.jpg"));
+        assert_eq!(
+            quoted_paths(std::slice::from_ref(&one)),
+            r#""C:\Users\a\Desktop\猫 1.jpg""#
+        );
+        let several = [
+            DesktopTarget::UserFolder(r"C:\Users\a".into()),
+            DesktopTarget::ThisPc,
+            one,
+            DesktopTarget::Dir(PathBuf::from(r"C:\Users\a\Desktop\包 一")),
+        ];
+        assert_eq!(
+            quoted_paths(&several),
+            "\"C:\\Users\\a\"\r\n\"C:\\Users\\a\\Desktop\\猫 1.jpg\"\r\n\"C:\\Users\\a\\Desktop\\包 一\""
+        );
     }
 
     #[test]
@@ -3628,6 +3778,82 @@ mod tests {
         assert_eq!(&bytes[..2], &[0xFF, 0xD8]);
     }
 
+    thread_local! {
+        /// The folder a test's desktop shows, in place of the user's own.
+        pub(super) static SHOWN: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    }
+
+    pub(super) fn state(
+        entries: Vec<DesktopEntry>,
+        layout: LayoutFile,
+        whole: bool,
+    ) -> DesktopState {
+        DesktopState {
+            hwnd: null_mut(),
+            dpi: 96,
+            origin_x: 0,
+            origin_y: 0,
+            screen_w: 1280,
+            screen_h: 800,
+            wallpaper_bmp: null_mut(),
+            wp_spec: WallpaperSpec {
+                path: String::new(),
+                mtime: None,
+                style: WpStyle::Fill,
+                bg: 0,
+            },
+            wp_pending: None,
+            wp_gen: 0,
+            entries,
+            positions: Vec::new(),
+            selected: Vec::new(),
+            focus: None,
+            anchor: None,
+            grid: Grid::new((0, 0, 1280, 800), (0, 0), (96, 90), (8, 6), 0),
+            layout,
+            fingerprint: DirFingerprint::default(),
+            whole,
+            mouse: MouseMode::Idle,
+            drop_on: None,
+            refresh_after_drag: false,
+            reflow_pending: false,
+            recycle_full: None,
+        }
+    }
+
+    pub(super) fn entry(key: &str, target: DesktopTarget) -> DesktopEntry {
+        DesktopEntry {
+            key: key.to_owned(),
+            label: key.to_owned(),
+            target,
+            icon: 0,
+        }
+    }
+
+    /// The desktop comes up with the system's icons; a shortcut to a dead server can keep the files
+    /// away for minutes. What the user does meanwhile must not cost the files their places.
+    #[test]
+    fn the_places_of_the_files_outlast_the_time_before_they_are_there() {
+        let mut layout = LayoutFile::default();
+        layout.positions.insert("file".to_owned(), [500, 300]);
+        let this_pc = || vec![entry("pc", DesktopTarget::ThisPc)];
+        let mut early = state(this_pc(), layout.clone(), false);
+        assert!(!early.relayout(Record::NewOnly), "nothing worth saving");
+        assert_eq!(early.layout.positions, layout.positions);
+        // A larger icon size is saved, the places stay out of it.
+        assert!(early.relayout(Record::All));
+        assert_eq!(early.layout.positions, layout.positions);
+        // An icon the user drags is remembered next to them.
+        early.record_all(&early.keys());
+        assert_eq!(early.layout.positions["file"], [500, 300]);
+        assert!(early.layout.positions.contains_key("pc"));
+
+        // With the files there, a place nobody has any more goes, as before.
+        let mut later = state(this_pc(), layout, true);
+        assert!(later.relayout(Record::All));
+        assert!(!later.layout.positions.contains_key("file"));
+    }
+
     #[test]
     fn desktop_wallpaper_empty_value_means_solid_colour_not_img0() {
         let default = r"C:\Windows\Web\Wallpaper\Windows\img0.jpg";
@@ -3647,14 +3873,14 @@ mod tests {
 
     #[test]
     fn desktop_background_rgb_triplet_roundtrip() {
-        assert_eq!(parse_rgb_triplet("58 110 165"), Some(58 | (110 << 8) | (165 << 16)));
+        assert_eq!(parse_rgb_triplet("58 110 165"), Some(0x00A5_6E3A));
         assert_eq!(parse_rgb_triplet(" 0 0 0 "), Some(0));
         assert_eq!(parse_rgb_triplet("255 255 255"), Some(0x00FF_FFFF));
         assert_eq!(parse_rgb_triplet("256 0 0"), None);
         assert_eq!(parse_rgb_triplet("1 2"), None);
         assert_eq!(parse_rgb_triplet("1 2 3 4"), None);
         assert_eq!(parse_rgb_triplet("a b c"), None);
-        assert_eq!(format_rgb_triplet(58 | (110 << 8) | (165 << 16)), "58 110 165");
+        assert_eq!(format_rgb_triplet(0x00A5_6E3A), "58 110 165");
         let c = parse_rgb_triplet(&format_rgb_triplet(0x00AB_CDEF)).expect("roundtrip");
         assert_eq!(c, 0x00AB_CDEF);
     }
@@ -3728,14 +3954,7 @@ mod tests {
     }
 
     #[test]
-    fn desktop_this_pc_properties_and_icon_location() {
-        let (exe, args) = this_pc_properties_command(true);
-        assert!(exe.to_string_lossy().to_lowercase().ends_with(r"system32\rundll32.exe"));
-        assert_eq!(args, "shell32.dll,Control_RunDLL sysdm.cpl");
-        let (exe, args) = this_pc_properties_command(false);
-        assert!(exe.to_string_lossy().to_lowercase().ends_with("s2c-settings.exe"));
-        assert_eq!(args, "ms-settings:about");
-
+    fn desktop_icon_location() {
         assert_eq!(
             parse_icon_location(r"%SystemRoot%\System32\imageres.dll,-55"),
             (r"%SystemRoot%\System32\imageres.dll".to_owned(), -55)

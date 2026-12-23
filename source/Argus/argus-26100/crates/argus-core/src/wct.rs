@@ -2,7 +2,12 @@
 //! PowerThrottlingOff / CrashDumpEnabled runtime policy telemetry.
 
 #![cfg(windows)]
-#![allow(non_snake_case, non_camel_case_types, clippy::upper_case_acronyms)]
+#![allow(
+    non_snake_case,
+    non_camel_case_types,
+    clippy::upper_case_acronyms,
+    reason = "Win32 types and functions keep the names of the Windows SDK headers"
+)]
 
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
@@ -149,7 +154,15 @@ pub fn supports_agentic_app_container() -> bool {
     let mut grp_cnt = 0u32;
     let mut sids: *mut *mut c_void = null_mut();
     let mut sid_cnt = 0u32;
-    let ok = unsafe { derive(cap.as_ptr(), &mut grp, &mut grp_cnt, &mut sids, &mut sid_cnt) };
+    let ok = unsafe {
+        derive(
+            cap.as_ptr(),
+            &mut grp,
+            &mut grp_cnt,
+            &mut sids,
+            &mut sid_cnt,
+        )
+    };
     if ok != 0 {
         unsafe {
             for i in 0..grp_cnt as usize {

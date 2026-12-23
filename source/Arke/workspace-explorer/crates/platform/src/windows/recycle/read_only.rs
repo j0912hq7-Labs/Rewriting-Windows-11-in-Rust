@@ -1,13 +1,15 @@
 //! Passive status for the desktop. No shell objects, prompts, changes to the
 //! user's bin, or traversal of deleted payloads. An unreadable bin is unknown.
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::AsRawHandle;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{
-    ERROR_CANT_ACCESS_FILE, ERROR_INVALID_DATA, ERROR_NO_TOKEN, ERROR_PATH_NOT_FOUND, HANDLE,
+    ERROR_CANT_ACCESS_FILE, ERROR_INVALID_DATA, ERROR_NO_TOKEN, ERROR_PATH_NOT_FOUND,
+    ERROR_UNRECOGNIZED_VOLUME, FVE_E_LOCKED_VOLUME, HANDLE,
 };
 use windows::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
@@ -24,6 +26,19 @@ pub(super) fn invalid() -> io::Error {
     io::Error::from_raw_os_error(ERROR_INVALID_DATA.0.cast_signed())
 }
 
+fn is_invalid(error: &io::Error) -> bool {
+    error.raw_os_error() == invalid().raw_os_error()
+}
+
+/// A drive that is locked by BitLocker or not formatted. Nobody can list, restore or empty
+/// anything on it now, and Windows passes over it too: the user is not told each time that its
+/// bin can't be read, and the other drives' say whether the bin is empty.
+fn is_closed(error: &io::Error) -> bool {
+    error.raw_os_error().is_some_and(|code| {
+        code == FVE_E_LOCKED_VOLUME.0 || code == ERROR_UNRECOGNIZED_VOLUME.0.cast_signed()
+    })
+}
+
 /// Pin the directory while it is inspected. Never open a junction or a link
 /// as a folder, even when the entry changes between directory enumerations.
 fn open_folder(path: &Path) -> io::Result<Option<File>> {
@@ -33,7 +48,7 @@ fn open_folder(path: &Path) -> io::Result<Option<File>> {
         .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
         .open(path);
     let file = match result {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if e.kind() == io::ErrorKind::NotFound || is_closed(&e) => return Ok(None),
         other => other?,
     };
     let meta = file.metadata()?;
@@ -125,7 +140,7 @@ fn inspect(
 
 /// Read one bounded metadata record and validate its declared path length.
 /// The matching payload is never opened. A malformed record is left intact.
-pub(super) fn record(path: &Path, now: String, is_dir: bool) -> io::Result<RecycledItem> {
+fn record(path: &Path, now: String, is_dir: bool) -> io::Result<RecycledItem> {
     let file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
@@ -158,40 +173,63 @@ pub(super) fn record(path: &Path, now: String, is_dir: bool) -> io::Result<Recyc
     item_from_record(&bytes, now, is_dir).ok_or_else(invalid)
 }
 
-fn contains_item(dir: &Path) -> io::Result<bool> {
-    let mut payload_seen = false;
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let name = entry
-            .file_name()
-            .into_string()
-            .map_err(|_encoding| invalid())?;
-        if name.starts_with("$R") {
-            payload_seen = true;
-        }
-        let Some(tag) = name.strip_prefix("$I") else {
-            continue;
-        };
-        if tag.is_empty() {
-            return Err(invalid());
-        }
-        let payload = dir.join(format!("$R{tag}"));
-        let kind = fs::symlink_metadata(arke_core::path::verbatim(&payload))?;
-        record(
-            &entry.path(),
-            payload.to_string_lossy().into_owned(),
-            kind.is_dir(),
-        )?;
-        return Ok(true);
+/// The part of an item's name in the bin that its record shares: `$RABC123.txt` has `ABC123.txt`.
+/// `None` for records and other files.
+pub(super) fn tag_of(name: &OsStr) -> io::Result<Option<&str>> {
+    let name = name.to_str().ok_or_else(invalid)?;
+    match name.strip_prefix("$R") {
+        // Nothing the bin's names have, though it isn't nothing either.
+        Some("") => Err(invalid()),
+        tag => Ok(tag),
     }
-    if payload_seen {
-        return Err(invalid());
-    }
-    Ok(false)
 }
 
-/// Whether any local fixed drive has a readable pair for this user. No
-/// namespace fallback is permitted for an automatic desktop update.
+/// The item `$R{tag}` of the bin at `dir`, as its record tells it. Where that is damaged or gone,
+/// the item has its name in the bin and no place to go back to (S2C): Windows doesn't list such a
+/// one, nor empty it with the others. `None` once it has left the bin.
+pub(super) fn item(dir: &Path, tag: &str, is_dir: bool) -> io::Result<Option<RecycledItem>> {
+    let name = format!("$R{tag}");
+    let payload = dir.join(&name);
+    let now = payload.to_string_lossy().into_owned();
+    match record(&dir.join(format!("$I{tag}")), now.clone(), is_dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound || is_invalid(&e) => {}
+        read => return read.map(Some),
+    }
+    let size = match fs::symlink_metadata(arke_core::path::verbatim(&payload)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        // A folder's total isn't known without its record.
+        found => found.ok().filter(|_| !is_dir).map_or(0, |meta| meta.len()),
+    };
+    Ok(Some(RecycledItem {
+        now,
+        name,
+        from: PathBuf::new(),
+        deleted: None,
+        size,
+        is_dir,
+    }))
+}
+
+/// Whether the bin has an item ([`item`]). What can't be read only matters where nothing else is
+/// there: the answer isn't "empty" then. A record whose item is gone (restored or purged by a
+/// program that left it behind) counts for nothing, and Windows doesn't show it either.
+fn contains_item(dir: &Path) -> io::Result<bool> {
+    let mut unreadable = None;
+    for entry in fs::read_dir(dir)? {
+        match tag_of(&entry?.file_name()) {
+            Ok(Some(_)) => return Ok(true),
+            Ok(None) => {}
+            Err(error) => {
+                unreadable.get_or_insert(error);
+            }
+        }
+    }
+    unreadable.map_or(Ok(false), Err)
+}
+
+/// Whether any local fixed drive has an item of this user's. A drive that can't be read
+/// only matters where no other one has any. No namespace fallback is permitted for an automatic
+/// desktop update.
 pub fn passive_status() -> io::Result<bool> {
     let sid =
         user_sid().ok_or_else(|| io::Error::from_raw_os_error(ERROR_NO_TOKEN.0.cast_signed()))?;
@@ -200,11 +238,11 @@ pub fn passive_status() -> io::Result<bool> {
 
 fn status(drives: &[std::path::PathBuf], sid: &str) -> io::Result<bool> {
     let mut full = false;
-    inspect(drives, sid, |dir| {
-        full |= contains_item(dir)?;
-        Ok(true)
-    })?;
-    Ok(full)
+    let read = inspect(drives, sid, |dir| {
+        full = contains_item(dir)?;
+        Ok(!full)
+    });
+    if full { Ok(true) } else { read.map(|()| false) }
 }
 
 #[cfg(test)]
@@ -212,7 +250,6 @@ mod tests {
     use super::*;
     use crate::windows::fast_recycle::encode;
     use crate::windows::recycle::list_bin;
-    use std::path::PathBuf;
 
     const SID: &str = "S-1-5-21-9-8-7-1000";
     const OTHER: &str = "S-1-5-21-9-8-7-1010";
@@ -289,9 +326,9 @@ mod tests {
             .share_mode(0)
             .open(&path)
             .unwrap();
-        let error = poll(root.path()).unwrap_err();
-        assert!(error.to_string().contains("32"));
-        assert!(list_bin(&mine, &mut |_| true).is_err());
+        assert!(poll(root.path()).unwrap(), "its item is there");
+        let error = list_bin(&mine, &mut |_| true).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(32));
         drop(held);
         assert!(poll(root.path()).unwrap());
         assert_eq!(fs::read(path).unwrap(), meta());
@@ -313,15 +350,109 @@ mod tests {
         assert_eq!(fs::read(&mine).unwrap(), b"do not repair");
     }
 
+    /// It has its name in the bin, and no place to go back to.
     #[test]
-    fn incomplete_item_pairs_are_not_reported_as_an_empty_bin() {
-        for name in ["$RONLY", "$IONLY"] {
-            let (root, mine) = sandbox();
-            fs::create_dir_all(&mine).unwrap();
-            fs::write(mine.join(name), meta()).unwrap();
-            assert!(poll(root.path()).is_err());
-            assert!(list_bin(&mine, &mut |_| true).is_err());
-            assert_eq!(fs::read(mine.join(name)).unwrap(), meta());
+    fn an_item_without_its_record_is_not_reported_as_an_empty_bin() {
+        let (root, mine) = sandbox();
+        fs::create_dir_all(mine.join("$RFOLDER")).unwrap();
+        fs::write(mine.join("$RONLY.txt"), b"keep").unwrap();
+        assert!(poll(root.path()).unwrap());
+        let (mut items, unread) = listed(&mine);
+        items.sort_by(|a, b| a.name.cmp(&b.name));
+        assert!(!unread);
+        let told: Vec<_> = items
+            .iter()
+            .map(|i| (i.name.as_str(), i.has_origin(), i.size, i.is_dir))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ("$RFOLDER", false, 0, true),
+                ("$RONLY.txt", false, 4, false)
+            ]
+        );
+        assert_eq!(items[1].now, mine.join("$RONLY.txt").to_string_lossy());
+        assert_eq!(fs::read(mine.join("$RONLY.txt")).unwrap(), b"keep");
+    }
+
+    /// Not a name an item has: said, and not called empty.
+    #[test]
+    fn a_bare_prefix_is_no_item_and_not_an_empty_bin() {
+        let (root, mine) = sandbox();
+        fs::create_dir_all(&mine).unwrap();
+        fs::write(mine.join("$R"), meta()).unwrap();
+        assert!(poll(root.path()).is_err());
+        assert_eq!(names(&mine), (vec![], true));
+    }
+
+    /// What is listed, and whether something couldn't be read.
+    fn listed(dir: &Path) -> (Vec<RecycledItem>, bool) {
+        let mut seen = Vec::new();
+        let read = list_bin(dir, &mut |items| {
+            seen.extend(items);
+            true
+        });
+        (seen, read.is_err())
+    }
+
+    /// The names listed, in order, and whether something couldn't be read.
+    fn names(dir: &Path) -> (Vec<String>, bool) {
+        let (items, unread) = listed(dir);
+        let mut names: Vec<String> = items.into_iter().map(|item| item.name).collect();
+        names.sort();
+        (names, unread)
+    }
+
+    /// Records whose items are gone stay behind in everyday use. They hid the items after them
+    /// from the desktop, whose "Empty Recycle Bin" stayed greyed then.
+    #[test]
+    fn a_record_left_behind_neither_counts_nor_is_in_the_way() {
+        let (root, mine) = sandbox();
+        fs::create_dir_all(&mine).unwrap();
+        for left in ["$IAAAAAA.txt", "$IZZZZZZ"] {
+            fs::write(mine.join(left), meta()).unwrap();
+        }
+        assert!(!poll(root.path()).unwrap());
+        assert_eq!(names(&mine), (vec![], false));
+        pair(&mine, &meta());
+        assert!(poll(root.path()).unwrap());
+        assert_eq!(names(&mine), (vec!["entry.txt".to_owned()], false));
+        assert_eq!(fs::read_dir(&mine).unwrap().count(), 4, "nothing is tidied");
+    }
+
+    /// Whichever comes first in the folder: a damaged record, a payload without one, and a name
+    /// that isn't Unicode don't hide the good item (#2444).
+    #[test]
+    fn what_cannot_be_read_does_not_hide_a_good_item() {
+        use std::os::windows::ffi::OsStringExt as _;
+        for tag in ["AAAAAA", "ZZZZZZ"] {
+            let odd = |start: &str| {
+                let units = start.encode_utf16().chain([0xD800]);
+                std::ffi::OsString::from_wide(&units.collect::<Vec<u16>>())
+            };
+            let damage: [&dyn Fn(&Path); 3] = [
+                &|dir| {
+                    fs::write(dir.join(format!("$I{tag}")), b"cut").unwrap();
+                    fs::write(dir.join(format!("$R{tag}")), b"keep").unwrap();
+                },
+                &|dir| fs::write(dir.join(format!("$R{tag}")), b"keep").unwrap(),
+                &|dir| fs::write(dir.join(odd(&format!("$R{tag}."))), b"keep").unwrap(),
+            ];
+            for (kind, damage) in damage.into_iter().enumerate() {
+                let (root, mine) = sandbox();
+                pair(&mine, &meta());
+                damage(&mine);
+                assert!(poll(root.path()).unwrap(), "{tag} {kind}");
+                // The first two can be deleted for good; a name that isn't Unicode is said.
+                let mut there = vec!["entry.txt".to_owned()];
+                if kind != 2 {
+                    there.insert(0, format!("$R{tag}"));
+                }
+                assert_eq!(names(&mine), (there, kind == 2), "{tag} {kind}");
+                fs::remove_file(mine.join("$RABC123.txt")).unwrap();
+                fs::remove_file(mine.join("$IABC123.txt")).unwrap();
+                assert!(poll(root.path()).unwrap_or(true), "{tag} {kind}: not empty");
+            }
         }
     }
 
@@ -341,26 +472,49 @@ mod tests {
             let (root, mine) = sandbox();
             pair(&mine, &invalid);
             for _ in 0..12 {
-                assert!(poll(root.path()).is_err());
+                assert!(poll(root.path()).unwrap());
             }
-            assert!(list_bin(&mine, &mut |_| true).is_err());
+            assert_eq!(names(&mine), (vec!["$RABC123.txt".to_owned()], false));
             assert_eq!(fs::read(mine.join("$IABC123.txt")).unwrap(), invalid);
             assert_eq!(fs::read(mine.join("$RABC123.txt")).unwrap(), b"keep");
             assert_eq!(fs::read_dir(&mine).unwrap().count(), 2);
         }
     }
 
+    /// A locked or unformatted drive has no bin for now; one that is damaged, asleep or refuses
+    /// this user is told.
     #[test]
-    fn a_damaged_drive_does_not_mask_good_drives_or_enable_empty() {
+    fn a_locked_drive_has_no_bin_to_complain_about() {
+        for (code, closed) in [
+            (0x8031_0000_u32, true),
+            (1005, true),
+            (5, false),
+            (21, false),
+            (1392, false),
+            (1393, false),
+        ] {
+            let error = io::Error::from_raw_os_error(code.cast_signed());
+            assert_eq!(is_closed(&error), closed, "{code:#x}");
+        }
+    }
+
+    /// A drive that is damaged stays so: the items on the others can be emptied all the same.
+    #[test]
+    fn a_damaged_drive_does_not_mask_the_items_of_good_ones() {
         let (bad, broken) = sandbox();
         let (good, readable) = sandbox();
-        pair(&broken, b"partial record");
+        let (empty, _) = sandbox();
+        fs::create_dir_all(broken.parent().unwrap()).unwrap();
+        fs::write(&broken, b"not a folder").unwrap();
         pair(&readable, &meta());
-        for roots in [
-            [bad.path().to_path_buf(), good.path().to_path_buf()],
-            [good.path().to_path_buf(), bad.path().to_path_buf()],
-        ] {
-            assert!(status(&roots, SID).is_err());
+        let (bad, good, empty) = (bad.path(), good.path(), empty.path());
+        for roots in [[bad, empty], [empty, bad]] {
+            let roots = roots.map(Path::to_path_buf);
+            assert!(status(&roots, SID).is_err(), "not known to be empty");
+        }
+        for roots in [[bad, good], [good, bad]] {
+            let roots = roots.map(Path::to_path_buf);
+            assert!(status(&roots, SID).unwrap());
             let mut seen = Vec::new();
             let result = inspect(&roots, SID, |dir| {
                 list_bin(dir, &mut |items| {

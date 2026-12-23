@@ -1,6 +1,6 @@
 //! GPUI tests for moving between the confirmation dialog's buttons with the keyboard
-//! A permanent delete starts on Cancel. Tab, Shift+Tab and the arrows
-//! move between its buttons. Space and Enter follow the focused button.
+//! (`explorer/confirm.rs`, #564). A permanent delete opens on Cancel (S2C); Left, Right, Tab and
+//! Shift+Tab move between the buttons, and Space and Enter press the one the keyboard is on.
 
 use super::dialog_keys::release;
 use super::*;
@@ -73,6 +73,32 @@ fn it_opens_on_cancel_and_space_cancels(cx: &mut TestAppContext) {
     cancelled(&view, &shell, cx);
 }
 
+/// Shift of Shift+Delete still held when Enter comes (#1609): it presses the button the keyboard
+/// is on all the same.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn enter_presses_the_button_while_shift_is_held(cx: &mut TestAppContext) {
+    let (view, shell, cx) = folder(cx);
+    ask_purge(&view, cx);
+    cx.simulate_keystrokes("shift-enter");
+    cancelled(&view, &shell, cx);
+    cx.simulate_keystrokes("shift-delete");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("right shift-enter");
+    purged_a(&view, &shell, cx);
+}
+
+/// ... but not with Ctrl or Alt, which make another command of it.
+#[gpui::test]
+fn enter_with_ctrl_or_alt_presses_nothing(cx: &mut TestAppContext) {
+    let (view, shell, cx) = folder(cx);
+    ask_purge(&view, cx);
+    cx.simulate_keystrokes("ctrl-enter alt-enter ctrl-shift-enter");
+    cx.run_until_parked();
+    assert!(view.update(cx, |v, _| v.confirm_title().is_some()));
+    assert!(shell.ops().is_empty());
+}
+
 #[gpui::test]
 fn enter_on_initial_focus_cancels(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
@@ -140,6 +166,7 @@ fn n_cancels_on_the_confirm_button(cx: &mut TestAppContext) {
 
 /// ... and Y on Cancel confirms.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn y_confirms_on_the_cancel_button(cx: &mut TestAppContext) {
     let (view, shell, cx) = folder(cx);
     ask_purge(&view, cx);

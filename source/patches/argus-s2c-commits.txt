@@ -1,0 +1,38 @@
+b6918bae8ed84b7cbc845a1e055f7105dad17993 2026-12-23 Docs: the upstream commit this version is based on
+ee88fbbdd12b14e114aaf443fcfe6fcdeb0c6d20 2026-12-23 Merge upstream Argus 44461ebd..2eb16c73 into S2C
+4e37bb8182562d5a1774a69a7f9d10e3be2da511 2026-12-23 Release builds do not carry the folder they were built in
+8ed7d71d061e2539c37525031eb4f3c5920f219a 2026-12-22 Tests: the account test can fail whatever account runs it
+b82bdbd4d5b98a8e138cee02c1cba48481c8488f 2026-12-22 Tests: the "don't remind me" test waits for the save and leaves no file
+b8f0828e40d75c01d5aba103705a8410bf56705f 2026-12-22 History: the first start does not wait for the disk either
+06563040675bc7a26cb4063fb6fd4326323b6a3e 2026-12-22 Search: text sent right after the click on the box is not lost
+1e2651842f5fefad8c61d3182b1e8fcf86f49781 2026-12-22 Docs: a start while the last one quits, run new task and open file location
+0a091953ae70822fbae0210151e7fbf817b2210a 2026-12-22 Tests: the page a later start names, and "don't remind me"
+f0998698bd3f2ee686d4c37b781329e4e483fda0 2026-12-22 Docs: start and end of the system task manager, fonts, widths and tabs
+f9853122370bad5ebb9a6139d55476c69e1cf42b 2026-12-22 Start: as fast as SV08 again, neither fonts nor adapters are read twice
+b7918f980290a8f7e25212064fdd854be88d0030 2026-12-22 Title and page bar: the search box is there from the first frame, the tabs stay
+7b546e5eaefcd77747d2e6d29a51f2a41198d27a 2026-12-22 Services page: opens at once, only the widest texts are laid out
+0a560ef14a59ec32ee8b1abf217a23936736f57c 2026-12-22 Start: the interface does not list the graphics adapters
+bde84c3a88f95a12943e68ef33719beaf4b1cfbf 2026-12-22 System image: the window is put away on the taskbar, never hidden
+16c7e1d74e7e6ff5f957f850dc599765cae71c26 2026-12-22 Open file location: straight to our own shell
+61f1dc67162ef5e8f0ad469afa36040cc0999c4c 2026-12-22 Run new task: an administrator's task manager opens folders and documents
+293f9eeb67b3313030e48d322b47222b0f1049ac 2026-12-22 A start always shows a window
+d4e3391f3cf9ad3e0430e7ad73782a0b4124ad4b 2026-12-22 Command line: an argument that is no valid Unicode does not end the program
+9307a14b6ce6e33e190ea69f3a5c55137700986b 2026-12-22 Explorer restart: the taskbar also names the desktop while nobody holds the shell window
+80758882fe8e55957e450befdca492788398c58c 2026-12-22 Docs: ending the desktop from the list is refused, not just confirmed
+98eb1a5d4d03c95ee1fb4ac424b2ce36cd5d19e4 2026-12-22 Explorer restart: find the desktop behind the taskbar when a host holds the shell window
+75fa8e0e480c524b2f088b7b51faead317832ca2 2026-12-22 argus-core tests: hold the failing seal until all frames are recorded
+7077b15ee0417eb77688d5bf322e97fe00e2b6b9 2026-12-22 Docs: say what S2C changed, from which upstream commit and when
+c791dcceaf7bc19de4d1f4e6fbe79d6d1b47c412 2026-12-22 Status bar: the version opens the About page in the image
+0d2e5204ac9b4067e07acbfb9a1d85add2d0feda 2026-12-22 System image: lint exceptions with reasons, a probe that says it failed
+3c973b784ff5637e8511cd8e021977ef9dda7a82 2026-12-22 Catalog check: run without the website, take Windows' names as data
+88d2080ebf10c61ebc47992b4218d21826d76dbe 2026-12-22 Docs: how the notice of a relaxed interval behaves (#754)
+53a7916f9133f07486d2409070173c102dcdb60e 2026-12-22 Lints: clippy of Rust 1.100 and rustfmt over the ported shader compiler
+dc292da8ace4852d092bea877da94989479bffc2 2026-12-22 Format: rustfmt over the few S2C lines that were not
+8b2339b9af2261693aa8538d43a6ed2069c5cbe5 2026-12-22 System image: keep upstream's new standalone doors shut
+80a211165af4ad61e07e664fd43a6e9c12406e79 2026-12-22 Start: no "rejected path" warning for a service that was never installed (#766)
+fccc03335d267070ffb74b0f5d08005551083de5 2026-12-22 Refresh reminders: each one tells what it is, and stays away when told (#754)
+fe04d0b63eafed873d4480462790a61ae1ac0b82 2026-12-22 Process search: Chinese and English names of Windows' programs (#768)
+62c7af9c0133f11bf562cfcb71c68112d4d43be2 2026-12-22 Start page: test the page a command line opens and the chosen one (#767)
+0de54b64554026cd025e1443b99e15154009a1ab 2026-12-22 Graphics: one test for the software rasterizer everywhere (#769)
+cd2b9cca6b03c5b5e8f3b46118e34a3b588a9e53 2026-12-22 Merge upstream Argus v0.9.2 (44461ebd) into the S2C system image tree
+eac9fca929f7f07c636d504425842ce82f3bf69e 2026-12-22 S2C SV08: published Argus tree (0.8.0+r4) on top of upstream acddf326

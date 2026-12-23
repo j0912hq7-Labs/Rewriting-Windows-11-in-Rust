@@ -215,6 +215,17 @@ fn check_row(
     state: Tri,
     on_toggle: impl Fn(bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    check_row_if(true, id, label, state, on_toggle)
+}
+
+/// [`check_row`], greyed out while `enabled` is off.
+fn check_row_if(
+    enabled: bool,
+    id: &'static str,
+    label: String,
+    state: Tri,
+    on_toggle: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> AnyElement {
     let state = match state {
         Tri::Off => CheckState::Unchecked,
         Tri::Mixed => CheckState::Mixed,
@@ -222,11 +233,16 @@ fn check_row(
     };
     Checkbox::new(id, label.clone(), state)
         .key_stop()
+        .disabled(!enabled)
         .on_toggle(on_toggle)
         .child(
             div()
                 .text_size(theme::fs_13())
-                .text_color(theme::text())
+                .text_color(if enabled {
+                    theme::text()
+                } else {
+                    theme::text_muted()
+                })
                 .child(label),
         )
         .into_any_element()
@@ -243,7 +259,7 @@ fn category_color(category: Category) -> gpui::Rgba {
         Category::Archives => FileKind::Archive,
         Category::Other => return theme::text_subtle(),
     };
-    theme::file_glyph(kind).map_or_else(theme::text_subtle, |(_, color)| color)
+    theme::kind_color(kind)
 }
 
 fn category_name(category: Category) -> String {
@@ -411,7 +427,11 @@ impl Properties {
     }
 
     fn opens_with_row(&self, cx: &mut Context<Self>) -> Option<CardRow> {
-        self.single().filter(|r| !r.entry.is_dir_like())?;
+        let row = self
+            .single()
+            .filter(|r| !r.entry.is_dir_like() && !self.is_archived())?;
+        // Another program for every program or shortcut keeps all of them from starting (S2C).
+        let changes = !crate::shell::keeps_its_program(&row.path);
         let app = self
             .loaded
             .as_ref()
@@ -435,11 +455,15 @@ impl Properties {
                         .text_color(theme::text())
                         .child(app),
                 )
-                .child(button(
-                    "props-change-app",
-                    t!("props.change"),
-                    cx.listener(|this, _: &ClickEvent, window, _| this.change_default_app(window)),
-                ))
+                .when(changes, |d| {
+                    d.child(button(
+                        "props-change-app",
+                        t!("props.change"),
+                        cx.listener(|this, _: &ClickEvent, window, _| {
+                            this.change_default_app(window);
+                        }),
+                    ))
+                })
                 .into_any_element(),
             ROW_H + 4.,
         ))
@@ -646,8 +670,22 @@ impl Properties {
             );
         }
         let lines = view.categories.len().div_ceil(2).max(1) as f32;
+        // The bar and its legend are one stop for the keyboard, read as the whole split: a screen
+        // reader user can't see the bar, and nothing in it was reachable (#1843).
+        let categories = view.categories.clone();
         let mut rows = vec![CardRow {
             element: div()
+                .id("props-space-split")
+                .a11y_lazy(gpui::Role::ListItem, move || {
+                    let parts: Vec<String> = categories
+                        .iter()
+                        .map(|(category, bytes)| {
+                            format!("{} {}", category_name(*category), format_size(*bytes))
+                        })
+                        .collect();
+                    format!("{}: {}", t!("props.space"), parts.join(", "))
+                })
+                .key_stop()
                 .px(theme::s_16())
                 .py(theme::s_12())
                 .flex()
@@ -659,9 +697,14 @@ impl Properties {
             height: 40. + lines * 20.,
         }];
         let biggest = view.largest.first().map_or(1, |(_, b)| (*b).max(1)) as f32;
-        for (name, bytes) in &view.largest {
+        for (ix, (name, bytes)) in view.largest.iter().enumerate() {
+            // Each folder is a stop of its own, read as "name, size".
+            let spoken = format!("{name}, {}", format_size(*bytes));
             rows.push(CardRow {
                 element: div()
+                    .id(("props-space-folder", ix))
+                    .a11y(gpui::Role::ListItem, spoken)
+                    .key_stop()
                     .px(theme::s_16())
                     .py(theme::s_8())
                     .flex()
@@ -872,7 +915,9 @@ impl Properties {
     )]
     fn ntfs_principal_rows(&self, cx: &mut Context<Self>) -> Vec<CardRow> {
         use crate::s2c_shell::l10n::tr_ui;
-        use crate::s2c_shell::security_cli::ntfs_acl::{AccessKind, summarize_mask_ui};
+        use crate::s2c_shell::security_cli::ntfs_acl::{
+            AccessKind, summarize_mask_ui, summarize_scope_ui,
+        };
         let Some(snap) = self.ntfs.snapshot.as_ref() else {
             return Vec::new();
         };
@@ -880,8 +925,17 @@ impl Properties {
         let is_dir = snap.is_dir;
         let mut list = div().flex().flex_col().gap(theme::s_4()).w_full();
         for (ix, p) in snap.principals.iter().enumerate() {
+            if !snap.keeps(p) {
+                continue;
+            }
             let active = ix == sel;
-            let badge = summarize_mask_ui(p.mask, is_dir);
+            let rights = summarize_mask_ui(p.mask, is_dir);
+            // One account often has two entries that differ in nothing but this.
+            let badge = if is_dir {
+                format!("{rights} · {}", summarize_scope_ui(p.inherit_flags))
+            } else {
+                rights.to_owned()
+            };
             let is_deny = matches!(p.access_kind, AccessKind::Deny);
             let name = p.display_name.clone();
             list = list.child(
@@ -923,7 +977,7 @@ impl Properties {
                             } else {
                                 theme::text_muted()
                             })
-                            .child(badge.to_owned()),
+                            .child(badge),
                     )
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.ntfs_select_principal(ix, cx);
@@ -991,7 +1045,9 @@ impl Properties {
             return Vec::new();
         };
         let mut rows = Vec::new();
-        if let Some(sel_row) = snap.principals.get(self.ntfs.selected) {
+        let selected = snap.principals.get(self.ntfs.selected);
+        if let Some(sel_row) = selected.filter(|row| snap.keeps(row)) {
+            let editable = sel_row.is_editable();
             let deny_tri = if matches!(sel_row.access_kind, AccessKind::Deny) {
                 Tri::On
             } else {
@@ -999,7 +1055,8 @@ impl Properties {
             };
             let weak = cx.entity().downgrade();
             rows.push(wide(
-                check_row(
+                check_row_if(
+                    editable,
                     "props-ntfs-deny",
                     tr_ui("sec.deny_entry").to_owned(),
                     deny_tri,
@@ -1028,9 +1085,16 @@ impl Properties {
                 };
                 let weak_p = cx.entity().downgrade();
                 rows.push(wide(
-                    check_row(id, tr_ui(perm.l10n_key()).to_owned(), tri, move |want, _, cx| {
-                        let _ = weak_p.update(cx, |this, cx| this.ntfs_toggle_perm(perm, want, cx));
-                    }),
+                    check_row_if(
+                        editable,
+                        id,
+                        tr_ui(perm.l10n_key()).to_owned(),
+                        tri,
+                        move |want, _, cx| {
+                            let _ =
+                                weak_p.update(cx, |this, cx| this.ntfs_toggle_perm(perm, want, cx));
+                        },
+                    ),
                     ROW_H,
                 ));
             }
@@ -1042,7 +1106,11 @@ impl Properties {
             }
         }
         if snap.is_dir && !self.is_drive() {
-            let rec_tri = if self.ntfs.recursive { Tri::On } else { Tri::Off };
+            let rec_tri = if self.ntfs.recursive {
+                Tri::On
+            } else {
+                Tri::Off
+            };
             let weak_r = cx.entity().downgrade();
             rows.push(wide(
                 check_row(
@@ -1072,11 +1140,15 @@ impl Properties {
                 .flex_wrap()
                 .items_center()
                 .gap(theme::s_8())
-                .child(button(
-                    "props-ntfs-apply",
-                    tr_ui("sec.apply_now"),
-                    cx.listener(|this, _: &ClickEvent, _, cx| this.ntfs_apply_now(cx)),
-                ))
+                .child(
+                    crate::components::Button::new("props-ntfs-apply", tr_ui("sec.apply_now"))
+                        .in_row()
+                        .key_stop()
+                        .disabled(!self.ntfs.has_changes())
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.ntfs_apply_now(cx)),
+                        ),
+                )
                 .child(button(
                     "props-ntfs-standalone",
                     tr_ui("sec.standalone_btn"),
@@ -1099,7 +1171,10 @@ impl Properties {
     }
 
     #[cfg(windows)]
-    pub(super) fn ntfs_permissions_section(&self, cx: &mut Context<Self>) -> Option<(AnyElement, f32)> {
+    pub(super) fn ntfs_permissions_section(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<(AnyElement, f32)> {
         use crate::s2c_shell::l10n::tr_ui;
         self.ntfs.snapshot.as_ref()?;
         let mut rows = self.ntfs_header_rows(cx);

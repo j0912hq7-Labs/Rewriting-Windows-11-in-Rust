@@ -5,8 +5,13 @@
 //!   imported: the PE gate allows no new static DLLs and no delay imports.
 //! - Every WLAN / IP Helper call runs on a worker thread; results are queued in [`PENDING`] and
 //!   announced to the flyout window with [`WM_S2C_NET_UPDATE`]. Painting only reads UI state.
+//! - A scan makes some adapters leave their connection for a moment: while one is connected only
+//!   the user's [刷新] starts one ([`may_scan`]).
 //! - Secured networks without a saved profile get an inline password dialog (masked edit +
 //!   "显示字符"), then `WlanSetProfile` (WPA/WPA2/WPA3-Personal, WEP, open/OWE XML) + `WlanConnect`.
+
+mod identity;
+mod windows_panel;
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -24,11 +29,13 @@ use super::ffi::{
     GetProcAddress, GetWindowTextW, HDC, HFONT, HMODULE, HWND, InvalidateRect, IsWindow,
     LOAD_LIBRARY_SEARCH_SYSTEM32, LPARAM, LRESULT, LineTo, LoadLibraryExW, MoveToEx, PS_SOLID,
     PostMessageW, RECT, SelectObject, SendMessageW, SetFocus, SetTextColor, SetWindowLongPtrW,
-    WM_APP, WPARAM, WS_CHILD, WS_TABSTOP, WS_VISIBLE, draw_text_line, fill_round_rect, make_font,
-    make_icon_font, shell_launch, wide,
+    WM_APP, WPARAM, WS_CHILD, WS_TABSTOP, WS_VISIBLE, draw_text_line, draw_text_wrapped,
+    fill_round_rect, make_font, make_icon_font, shell_launch, wide,
 };
+use super::flyouts::{self, FlyoutKind};
 use super::l10n::tr;
 use super::l10n_r3_taskbar::tr_ssid;
+use identity::{NetKey, Security, sort_dedup};
 
 /// Worker results are queued; the flyout drains them on this message.
 pub const WM_S2C_NET_UPDATE: u32 = WM_APP + 0x270;
@@ -36,6 +43,8 @@ pub const WM_S2C_NET_UPDATE: u32 = WM_APP + 0x270;
 pub const WM_S2C_NET_PWD_SUBMIT: u32 = WM_APP + 0x271;
 /// Password edit: Esc.
 pub const WM_S2C_NET_PWD_CANCEL: u32 = WM_APP + 0x272;
+/// Windows' own panel did not open: show the list here.
+const WM_S2C_NET_FALLBACK: u32 = WM_APP + 0x273;
 
 const WM_SETFONT: u32 = 0x0030;
 const WM_KEYDOWN: u32 = 0x0100;
@@ -107,6 +116,11 @@ pub enum WlanState {
     NoAdapter,
     /// `WlanOpenHandle` failed (WlanSvc stopped / disabled).
     ServiceOff,
+    /// Windows 11 24H2/29716 Location Privacy refused `WlanGetAvailableNetworkList` (`ERROR_ACCESS_DENIED`).
+    /// Adapted from `The-Rustceeans/WinRust` (`plugins/topbar/src/fly/radio.rs`, MIT / Apache-2.0,
+    /// Copyright (c) 2026 Lemxy) and `gelenmedya/rustyfiles` (`crates/rf-win/src/sysstatus/wifi.rs`,
+    /// MIT, Copyright (c) 2026 Özer Güzel).
+    LocationDenied,
     Ready,
 }
 
@@ -125,51 +139,46 @@ pub struct NetSnapshot {
     pub eth: EthState,
     /// A Wi-Fi interface is up (IP Helper view, independent of WlanSvc).
     pub wifi_up: bool,
+    /// Wi-Fi generation label (e.g. `"Wi-Fi 6"`) for the active WLAN association when known.
+    pub connected_phy_gen: Option<&'static str>,
+    /// Every Wi-Fi radio is switched off.
+    pub radio_off: bool,
+    /// Neither Wi-Fi nor Ethernet, yet Windows is on a network: a phone, a modem.
+    pub other_net: bool,
 }
 
 impl NetSnapshot {
     pub fn connected_wifi(&self) -> Option<&WifiNet> {
         self.networks.iter().find(|n| n.connected)
     }
-}
 
-/// Merges duplicate SSIDs (WLAN lists one entry per profile + one without) and sorts
-/// Connected → saved → signal ↓ → name. Hidden (empty) SSIDs are dropped.
-pub fn sort_dedup(list: Vec<WifiNet>) -> Vec<WifiNet> {
-    let mut out: Vec<WifiNet> = Vec::with_capacity(list.len());
-    for n in list {
-        if n.ssid_bytes.is_empty() {
-            continue;
-        }
-        if let Some(ex) = out.iter_mut().find(|x| x.ssid_bytes == n.ssid_bytes) {
-            if n.connected && !ex.connected {
-                ex.connected = true;
-                if n.profile.is_some() {
-                    ex.profile.clone_from(&n.profile);
-                }
-                ex.iface = n.iface;
-            }
-            if ex.profile.is_none() {
-                ex.profile.clone_from(&n.profile);
-            }
-            ex.signal = ex.signal.max(n.signal);
-            ex.secured |= n.secured;
-            if ex.auth == 0 {
-                ex.auth = n.auth;
-                ex.cipher = n.cipher;
-            }
+    /// The running Wi-Fi connection as text, such as `"Home (Wi-Fi 6)"`.
+    fn connected_name(&self) -> Option<String> {
+        let net = self.connected_wifi()?;
+        Some(match self.connected_phy_gen {
+            Some(phy_gen) => format!("{} ({phy_gen})", net.ssid),
+            None => net.ssid.clone(),
+        })
+    }
+
+    /// What the network button shows for it. Location privacy can hide the connection's name and
+    /// signal (WinRust #174): it is a connection all the same, not the red cross.
+    fn glyph(&self) -> NetGlyph {
+        if let Some(net) = self.connected_wifi() {
+            NetGlyph::Wifi(match net.signal {
+                0..=24 => 1,
+                25..=49 => 2,
+                50..=74 => 3,
+                _ => 4,
+            })
+        } else if self.wifi_up {
+            NetGlyph::Wifi(4)
+        } else if self.eth == EthState::Connected || self.other_net {
+            NetGlyph::Ethernet
         } else {
-            out.push(n);
+            NetGlyph::Offline(self.wlan != WlanState::NoAdapter)
         }
     }
-    out.sort_by(|a, b| {
-        b.connected
-            .cmp(&a.connected)
-            .then(b.profile.is_some().cmp(&a.profile.is_some()))
-            .then(b.signal.cmp(&a.signal))
-            .then_with(|| a.ssid.to_lowercase().cmp(&b.ssid.to_lowercase()))
-    });
-    out
 }
 
 /// 0..=5 bars for the list glyph.
@@ -204,7 +213,8 @@ impl ProfileAuth {
 }
 
 /// Maps `DOT11_AUTH_ALGORITHM` / `DOT11_CIPHER_ALGORITHM` to a personal profile kind
-/// (`None` = enterprise / unsupported).
+/// (`None` = enterprise / unsupported). WPA3-Enterprise is 8 (192 bit) and 11, not personal: only
+/// 4, 7 and 9 ask for a password, as in WinRust's answer to its #1339 (PR #1357, 94450a34).
 pub fn profile_auth_for(auth: u32, cipher: u32, secured: bool) -> Option<ProfileAuth> {
     const WEP_CIPHERS: [u32; 3] = [1, 5, 0x101];
     match auth {
@@ -254,7 +264,9 @@ pub fn build_profile_xml(ssid_bytes: &[u8], name: &str, kind: ProfileAuth, ciphe
     };
     let shared = match (kind.needs_key(), key) {
         (true, Some(k)) => {
-            let key_type = if kind == ProfileAuth::Wep { "networkKey" } else { "passPhrase" };
+            // 64 hex digits are the key itself, not a passphrase; only WPA3 knows no such key.
+            let raw = kind == ProfileAuth::Wep || (kind != ProfileAuth::Wpa3Sae && k.len() == 64);
+            let key_type = if raw { "networkKey" } else { "passPhrase" };
             format!(
                 "<sharedKey><keyType>{key_type}</keyType><protected>false</protected><keyMaterial>{}</keyMaterial></sharedKey>",
                 xml_escape(k)
@@ -266,7 +278,7 @@ pub fn build_profile_xml(ssid_bytes: &[u8], name: &str, kind: ProfileAuth, ciphe
         "<?xml version=\"1.0\"?>\
 <WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\">\
 <name>{name_x}</name>\
-<SSIDConfig><SSID><hex>{hex}</hex><name>{name_x}</name></SSID></SSIDConfig>\
+<SSIDConfig><SSID><hex>{hex}</hex></SSID></SSIDConfig>\
 <connectionType>ESS</connectionType><connectionMode>auto</connectionMode>\
 <MSM><security><authEncryption><authentication>{auth}</authentication><encryption>{enc}</encryption>\
 <useOneX>false</useOneX></authEncryption>{shared}</security></MSM>\
@@ -385,13 +397,57 @@ struct WlanConnectionParameters {
 
 const WLAN_AVAILABLE_NETWORK_CONNECTED: u32 = 0x1;
 const WLAN_AVAILABLE_NETWORK_HAS_PROFILE: u32 = 0x2;
+const WLAN_INTERFACE_STATE_CONNECTED: u32 = 1;
+const WLAN_INTF_OPCODE_RADIO_STATE: u32 = 4;
+const WLAN_INTF_OPCODE_CURRENT_CONNECTION: u32 = 7;
 const ERROR_ACCESS_DENIED: u32 = 5;
+
+/// `WLAN_RADIO_STATE`: index, software and hardware switch of each PHY (1 on, 2 off).
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct WlanRadioState {
+    count: u32,
+    phys: [[u32; 3]; 64],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct WlanAssociationAttributes {
+    ssid: Dot11Ssid,
+    bss_type: u32,
+    bssid: [u8; 6],
+    phy_type: u32,
+    phy_index: u32,
+    signal_quality: u32,
+    rx_rate: u32,
+    tx_rate: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct WlanSecurityAttributes {
+    security_enabled: i32,
+    one_x_enabled: i32,
+    auth: u32,
+    cipher: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct WlanConnectionAttributes {
+    state: u32,
+    mode: u32,
+    profile_name: [u16; 256],
+    assoc: WlanAssociationAttributes,
+    security: WlanSecurityAttributes,
+}
 
 type OpenFn = unsafe extern "system" fn(u32, *mut c_void, *mut u32, *mut *mut c_void) -> u32;
 type CloseFn = unsafe extern "system" fn(*mut c_void, *mut c_void) -> u32;
 type EnumFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut *mut WlanInterfaceInfoList) -> u32;
 type ScanFn = unsafe extern "system" fn(*mut c_void, *const GUID, *const c_void, *const c_void, *mut c_void) -> u32;
 type ListFn = unsafe extern "system" fn(*mut c_void, *const GUID, u32, *mut c_void, *mut *mut WlanAvailableNetworkList) -> u32;
+type QueryIntfFn = unsafe extern "system" fn(*mut c_void, *const GUID, u32, *mut c_void, *mut u32, *mut *mut c_void, *mut u32) -> u32;
 type FreeFn = unsafe extern "system" fn(*mut c_void);
 type ConnFn = unsafe extern "system" fn(*mut c_void, *const GUID, *const WlanConnectionParameters, *mut c_void) -> u32;
 type DiscFn = unsafe extern "system" fn(*mut c_void, *const GUID, *mut c_void) -> u32;
@@ -405,6 +461,7 @@ struct WlanApi {
     enum_if: EnumFn,
     scan: ScanFn,
     list: ListFn,
+    query_intf: Option<QueryIntfFn>,
     free: FreeFn,
     connect: ConnFn,
     disconnect: DiscFn,
@@ -433,6 +490,8 @@ impl WlanApi {
             return None;
         }
         let get = || -> Option<Self> {
+            // SAFETY: every `proc_addr` result is non-null, comes from the System32 `wlanapi.dll`
+            // module kept alive by `self.hmod`, and matches the documented Windows WLAN API ABI.
             unsafe {
                 Some(Self {
                     hmod,
@@ -441,6 +500,8 @@ impl WlanApi {
                     enum_if: std::mem::transmute::<*const c_void, EnumFn>(proc_addr(hmod, c"WlanEnumInterfaces")?),
                     scan: std::mem::transmute::<*const c_void, ScanFn>(proc_addr(hmod, c"WlanScan")?),
                     list: std::mem::transmute::<*const c_void, ListFn>(proc_addr(hmod, c"WlanGetAvailableNetworkList")?),
+                    query_intf: proc_addr(hmod, c"WlanQueryInterface")
+                        .map(|p| std::mem::transmute::<*const c_void, QueryIntfFn>(p)),
                     free: std::mem::transmute::<*const c_void, FreeFn>(proc_addr(hmod, c"WlanFreeMemory")?),
                     connect: std::mem::transmute::<*const c_void, ConnFn>(proc_addr(hmod, c"WlanConnect")?),
                     disconnect: std::mem::transmute::<*const c_void, DiscFn>(proc_addr(hmod, c"WlanDisconnect")?),
@@ -503,16 +564,97 @@ impl WlanSession<'_> {
         out
     }
 
-    fn scan(&self, guid: &GUID) {
-        unsafe {
-            let _ = (self.api.scan)(self.h, guid, null(), null(), null_mut());
-        }
+    /// Whether a scan began.
+    fn scan(&self, guid: &GUID) -> bool {
+        unsafe { (self.api.scan)(self.h, guid, null(), null(), null_mut()) == 0 }
     }
 
-    fn networks(&self, guid: &GUID) -> Vec<WifiNet> {
+    /// One fixed structure of `WlanQueryInterface`.
+    fn query<T: Copy>(&self, guid: &GUID, opcode: u32) -> Option<T> {
+        let query = self.api.query_intf?;
+        let mut size = 0u32;
+        let mut data: *mut c_void = null_mut();
+        // SAFETY: dynamic WlanQueryInterface call on valid handle/guid; buffer freed with WlanFreeMemory below.
+        let rc = unsafe {
+            query(
+                self.h,
+                guid,
+                opcode,
+                null_mut(),
+                &raw mut size,
+                &raw mut data,
+                null_mut(),
+            )
+        };
+        if rc != 0 || data.is_null() {
+            return None;
+        }
+        let value = (size as usize >= size_of::<T>()).then(|| {
+            // SAFETY: the buffer holds at least a `T`, a plain C structure for this opcode.
+            unsafe { data.cast::<T>().read_unaligned() }
+        });
+        // SAFETY: `data` was allocated by WlanQueryInterface and freed once here.
+        unsafe { (self.api.free)(data) };
+        value
+    }
+
+    /// Whether Wi-Fi is switched off on this adapter.
+    fn radio_off(&self, guid: &GUID) -> bool {
+        let state: Option<WlanRadioState> = self.query(guid, WLAN_INTF_OPCODE_RADIO_STATE);
+        state.is_some_and(|state| {
+            let phys = &state.phys[..(state.count as usize).min(64)];
+            !phys.is_empty()
+                && phys
+                    .iter()
+                    .all(|[_, software, hardware]| *software == 2 || *hardware == 2)
+        })
+    }
+
+    /// Active Wi-Fi association via `WlanQueryInterface(wlan_intf_opcode_current_connection)`,
+    /// avoiding `WlanScan` and succeeding even when the scan list omits the connected SSID.
+    /// Adapted from `The-Rustceeans/WinRust` (`plugins/topbar/src/fly/radio.rs`, MIT / Apache-2.0,
+    /// Copyright (c) 2026 Lemxy) and `gelenmedya/rustyfiles` (`crates/rf-win/src/sysstatus/wifi.rs`,
+    /// MIT, Copyright (c) 2026 Özer Güzel).
+    fn current_connection(&self, guid: &GUID) -> Option<(WifiNet, Option<&'static str>)> {
+        let attrs: WlanConnectionAttributes =
+            self.query(guid, WLAN_INTF_OPCODE_CURRENT_CONNECTION)?;
+        let len = (attrs.assoc.ssid.len as usize).min(32);
+        if attrs.state != WLAN_INTERFACE_STATE_CONNECTED || len == 0 {
+            return None;
+        }
+        let bytes = attrs.assoc.ssid.ssid[..len].to_vec();
+        let profile = utf16_z(&attrs.profile_name);
+        Some((
+            WifiNet {
+                ssid: identity::label(&bytes),
+                ssid_bytes: bytes,
+                signal: attrs.assoc.signal_quality.min(100),
+                secured: attrs.security.security_enabled != 0,
+                auth: attrs.security.auth,
+                cipher: attrs.security.cipher,
+                connected: true,
+                profile: (!profile.is_empty()).then_some(profile),
+                iface: *guid,
+            },
+            generation_of_phy(attrs.assoc.phy_type),
+        ))
+    }
+
+    /// Whether the adapter is on this network.
+    fn is_on(&self, net: &WifiNet) -> bool {
+        self.interfaces().contains(&(net.iface, WLAN_INTERFACE_STATE_CONNECTED))
+            // Windows may refuse to tell the name; it was asked for this one.
+            && self
+                .current_connection(&net.iface)
+                .is_none_or(|(now, _)| now.ssid_bytes == net.ssid_bytes)
+    }
+
+    fn networks(&self, guid: &GUID) -> Result<Vec<WifiNet>, u32> {
         let mut nl: *mut WlanAvailableNetworkList = null_mut();
-        if unsafe { (self.api.list)(self.h, guid, 0, null_mut(), &mut nl) } != 0 || nl.is_null() {
-            return Vec::new();
+        // SAFETY: dynamic WlanGetAvailableNetworkList call; buffer freed below on success.
+        let rc = unsafe { (self.api.list)(self.h, guid, 0, null_mut(), &mut nl) };
+        if rc != 0 || nl.is_null() {
+            return Err(if rc != 0 { rc } else { 1 });
         }
         let count = unsafe { (*nl).count } as usize;
         let base = unsafe { std::ptr::addr_of!((*nl).items).cast::<WlanAvailableNetwork>() };
@@ -523,7 +665,7 @@ impl WlanSession<'_> {
             let bytes = it.ssid.ssid[..len].to_vec();
             let has_profile = it.flags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE != 0;
             out.push(WifiNet {
-                ssid: String::from_utf8_lossy(&bytes).into_owned(),
+                ssid: identity::label(&bytes),
                 ssid_bytes: bytes,
                 signal: it.signal.min(100),
                 secured: it.security != 0,
@@ -535,7 +677,7 @@ impl WlanSession<'_> {
             });
         }
         unsafe { (self.api.free)(nl.cast()) };
-        out
+        Ok(out)
     }
 
     fn connect(&self, guid: &GUID, profile: &str, ssid_bytes: &[u8]) -> u32 {
@@ -557,13 +699,35 @@ impl WlanSession<'_> {
         unsafe { (self.api.disconnect)(self.h, guid, null_mut()) }
     }
 
-    /// `Ok(())` or `Err((rc, reason))`.
+    /// Saves a new profile and never replaces one. `Ok(())` or `Err((rc, reason))`.
     fn set_profile(&self, guid: &GUID, xml: &[u16]) -> Result<(), (u32, u32)> {
         let mut reason = 0u32;
         // Flags 0 = all-user profile; fall back to a per-user profile (WLAN_PROFILE_USER = 2).
-        let mut rc = unsafe { (self.api.set_profile)(self.h, guid, 0, xml.as_ptr(), null(), 1, null_mut(), &mut reason) };
+        let mut rc = unsafe {
+            (self.api.set_profile)(
+                self.h,
+                guid,
+                0,
+                xml.as_ptr(),
+                null(),
+                0,
+                null_mut(),
+                &mut reason,
+            )
+        };
         if rc == ERROR_ACCESS_DENIED {
-            rc = unsafe { (self.api.set_profile)(self.h, guid, 2, xml.as_ptr(), null(), 1, null_mut(), &mut reason) };
+            rc = unsafe {
+                (self.api.set_profile)(
+                    self.h,
+                    guid,
+                    2,
+                    xml.as_ptr(),
+                    null(),
+                    0,
+                    null_mut(),
+                    &mut reason,
+                )
+            };
         }
         if rc == 0 { Ok(()) } else { Err((rc, reason)) }
     }
@@ -644,33 +808,128 @@ fn probe_links() -> LinkProbe {
     out
 }
 
-/// Full snapshot (blocking; worker threads only).
-fn query_snapshot(scan_first: bool) -> NetSnapshot {
+/// Whether Windows is on a network of another kind (a phone, a modem). One with no way out, such
+/// as the switch of Hyper-V, doesn't count: the button would never show the red cross again.
+fn on_other_network() -> bool {
+    use windows::Win32::Networking::NetworkListManager::{
+        INetworkListManager, NLM_CONNECTIVITY_IPV4_INTERNET, NLM_CONNECTIVITY_IPV4_LOCALNETWORK,
+        NLM_CONNECTIVITY_IPV6_INTERNET, NLM_CONNECTIVITY_IPV6_LOCALNETWORK, NetworkListManager,
+    };
+    use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
+    let _com = super::taskbar_pins::ComGuard::init();
+    // SAFETY: the interface is created, used and released in this thread's apartment.
+    let reach = unsafe {
+        CoCreateInstance::<_, INetworkListManager>(&NetworkListManager, None, CLSCTX_ALL)
+            .and_then(|list| list.GetConnectivity())
+    };
+    reach.is_ok_and(|reach| {
+        [
+            NLM_CONNECTIVITY_IPV4_INTERNET,
+            NLM_CONNECTIVITY_IPV4_LOCALNETWORK,
+            NLM_CONNECTIVITY_IPV6_INTERNET,
+            NLM_CONNECTIVITY_IPV6_LOCALNETWORK,
+        ]
+        .iter()
+        .any(|way| reach.0 & way.0 != 0)
+    })
+}
+
+/// What a look at the network is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ask {
+    /// The connection, for the taskbar's button.
+    Connection,
+    /// The networks Windows already knows of too.
+    List,
+    /// A new list, unless a scan could disturb a connection.
+    ScanWhenIdle,
+    /// A new list: the user asked for it.
+    Scan,
+}
+
+/// Whether to call `WlanScan`, from the `WLAN_INTERFACE_STATE` of every adapter. By itself the
+/// panel leaves an adapter alone that is connected (1), an ad-hoc host (2) or about to be
+/// connected (5 to 7): the scan interrupts some of them.
+fn may_scan(ask: Ask, mut adapters: impl Iterator<Item = u32>) -> bool {
+    match ask {
+        Ask::Connection | Ask::List => false,
+        Ask::ScanWhenIdle => !adapters.any(|state| matches!(state, 1 | 2 | 5..=7)),
+        Ask::Scan => true,
+    }
+}
+
+/// Looks at the network (blocking; worker threads only). `true`: a scan began, and its results
+/// come with a later look.
+fn query_snapshot(ask: Ask) -> (NetSnapshot, bool) {
     let links = probe_links();
     let mut snap = NetSnapshot { eth: links.eth, wifi_up: links.wifi_up, ..NetSnapshot::default() };
+    let scanning = read_wlan(&mut snap, links, ask);
+    snap.other_net = !snap.wifi_up && snap.eth != EthState::Connected && on_other_network();
+    (snap, scanning)
+}
+
+fn read_wlan(snap: &mut NetSnapshot, links: LinkProbe, ask: Ask) -> bool {
+    if ask == Ask::Connection && !links.wifi_up {
+        // The button needs no more.
+        snap.wlan = if links.wifi_present {
+            WlanState::Ready
+        } else {
+            WlanState::NoAdapter
+        };
+        return false;
+    }
     let Some(api) = WlanApi::load() else {
         snap.wlan = WlanState::NoAdapter;
-        return snap;
+        return false;
     };
     let Some(sess) = api.session() else {
         snap.wlan = if links.wifi_present { WlanState::ServiceOff } else { WlanState::NoAdapter };
-        return snap;
+        return false;
     };
     let ifaces = sess.interfaces();
     if ifaces.is_empty() {
         snap.wlan = WlanState::NoAdapter;
-        return snap;
+        return false;
     }
-    snap.wlan = WlanState::Ready;
+    let scan = may_scan(ask, ifaces.iter().map(|(_, state)| *state));
+    let mut scanning = false;
     let mut all = Vec::new();
-    for (g, _) in &ifaces {
-        if scan_first {
-            sess.scan(g);
+    let mut generations = Vec::new();
+    let mut denied = false;
+    let mut any_ok = false;
+    for (g, state) in &ifaces {
+        if scan {
+            scanning |= sess.scan(g);
         }
-        all.extend(sess.networks(g));
+        if ask != Ask::Connection {
+            match sess.networks(g) {
+                Ok(list) => {
+                    any_ok = true;
+                    all.extend(list);
+                }
+                Err(ERROR_ACCESS_DENIED) => denied = true,
+                Err(_) => {}
+            }
+        }
+        if *state == WLAN_INTERFACE_STATE_CONNECTED {
+            snap.wifi_up = true;
+            if let Some((conn, phy_gen)) = sess.current_connection(g) {
+                generations.push((*g, phy_gen));
+                all.push(conn);
+            }
+        }
     }
     snap.networks = sort_dedup(all);
-    snap
+    snap.connected_phy_gen = snap
+        .connected_wifi()
+        .and_then(|net| generations.iter().find(|(g, _)| *g == net.iface)?.1);
+    snap.wlan = if denied && !any_ok {
+        WlanState::LocationDenied
+    } else {
+        snap.radio_off = snap.networks.is_empty() && ifaces.iter().all(|(g, _)| sess.radio_off(g));
+        WlanState::Ready
+    };
+    scanning && snap.wlan == WlanState::Ready
 }
 
 // ───────────────────────────── Worker plumbing ─────────────────────────────
@@ -686,9 +945,8 @@ static FLYOUT_HWND: AtomicUsize = AtomicUsize::new(0);
 static SCAN_BUSY: AtomicBool = AtomicBool::new(false);
 static ACTION_BUSY: AtomicBool = AtomicBool::new(false);
 static TRAY_PROBE_BUSY: AtomicBool = AtomicBool::new(false);
-/// See [`NetGlyph`] encoding in [`tray_glyph`].
+/// A [`NetGlyph::code`].
 static TRAY_GLYPH: AtomicU8 = AtomicU8::new(0);
-static TRAY_WIFI_SIGNAL: AtomicU8 = AtomicU8::new(100);
 static EDIT_PREV_PROC: AtomicIsize = AtomicIsize::new(0);
 
 fn post(msg: WorkerMsg) {
@@ -702,38 +960,33 @@ fn post(msg: WorkerMsg) {
 }
 
 fn record_tray_state(snap: &NetSnapshot) {
-    if let Some(c) = snap.connected_wifi() {
-        TRAY_WIFI_SIGNAL.store(c.signal.min(100) as u8, Ordering::Release);
-        TRAY_GLYPH.store(GLYPH_WIFI, Ordering::Release);
-    } else if snap.eth == EthState::Connected {
-        TRAY_GLYPH.store(GLYPH_ETH, Ordering::Release);
-    } else if snap.wlan == WlanState::Ready || snap.wifi_up {
-        TRAY_GLYPH.store(GLYPH_OFFLINE_WIFI, Ordering::Release);
-    } else {
-        TRAY_GLYPH.store(GLYPH_OFFLINE, Ordering::Release);
-    }
+    TRAY_GLYPH.store(snap.glyph().code(), Ordering::Release);
 }
 
 fn spawn_named(name: &str, f: impl FnOnce() + Send + 'static) -> bool {
-    std::thread::Builder::new().name(name.to_owned()).spawn(f).is_ok()
+    std::thread::Builder::new()
+        .name(name.to_owned())
+        .spawn(f)
+        .inspect_err(|error| log::error!("net_flyout: no worker {name}: {error}"))
+        .is_ok()
 }
 
-/// Lists networks now, then (when `scan`) triggers `WlanScan` and lists again after ~1.5 s / 4 s.
-fn start_refresh(scan: bool) {
+/// Lists networks now and, when a scan began, again after ~1.5 s / 4 s.
+fn start_refresh(ask: Ask) {
     if SCAN_BUSY.swap(true, Ordering::AcqRel) {
         return;
     }
     let ok = spawn_named("s2c-net-scan", move || {
-        let first = query_snapshot(scan);
+        let (first, scanning) = query_snapshot(ask);
         record_tray_state(&first);
-        let ready = first.wlan == WlanState::Ready;
-        post(WorkerMsg::Snapshot { snap: first, done_scanning: !(scan && ready) });
-        if scan && ready {
+        post(WorkerMsg::Snapshot {
+            snap: first,
+            done_scanning: !scanning,
+        });
+        if scanning {
             for (i, wait_ms) in [1500u64, 2500].into_iter().enumerate() {
                 std::thread::sleep(Duration::from_millis(wait_ms));
-                let snap = query_snapshot(false);
-                record_tray_state(&snap);
-                post(WorkerMsg::Snapshot { snap, done_scanning: i == 1 });
+                post_list(i == 1);
             }
         }
         SCAN_BUSY.store(false, Ordering::Release);
@@ -743,18 +996,22 @@ fn start_refresh(scan: bool) {
     }
 }
 
-fn wait_for_connection(ssid_bytes: &[u8], want_connected: bool) -> bool {
-    for _ in 0..12 {
-        std::thread::sleep(Duration::from_millis(1000));
-        let snap = query_snapshot(false);
-        record_tray_state(&snap);
-        let is_conn = snap.connected_wifi().is_some_and(|c| c.ssid_bytes == ssid_bytes);
-        post(WorkerMsg::Snapshot { snap, done_scanning: true });
-        if is_conn == want_connected {
-            return true;
-        }
-    }
-    false
+fn post_list(done_scanning: bool) {
+    let (snap, _) = query_snapshot(Ask::List);
+    record_tray_state(&snap);
+    post(WorkerMsg::Snapshot {
+        snap,
+        done_scanning,
+    });
+}
+
+/// Waits until the adapter is on `net`, or off it. 25 s, as WinRust's `radio.rs` does: signing in
+/// to a network can take that long.
+fn wait_for_connection(sess: &WlanSession<'_>, net: &WifiNet, want_connected: bool) -> bool {
+    (0..50).any(|_| {
+        std::thread::sleep(Duration::from_millis(500));
+        sess.is_on(net) == want_connected
+    })
 }
 
 fn spawn_connect(net: WifiNet, kind: Option<ProfileAuth>, key: Option<String>) {
@@ -775,17 +1032,21 @@ fn spawn_connect(net: WifiNet, kind: Option<ProfileAuth>, key: Option<String>) {
                 p
             } else {
                 let kind = kind.ok_or_else(|| WorkerMsg::Failed(tr("r3t.net.enterprise").to_owned()))?;
-                let xml = build_profile_xml(&net.ssid_bytes, &net.ssid, kind, net.cipher, key.as_deref());
-                let xml_w = wide(&xml);
-                wipe_string(xml);
-                let r = sess.set_profile(&net.iface, &xml_w);
-                wipe_wide(xml_w);
-                if let Err((rc, reason)) = r {
+                let name = identity::save_new(&net.ssid, |name| {
+                    let xml =
+                        build_profile_xml(&net.ssid_bytes, name, kind, net.cipher, key.as_deref());
+                    let xml_w = wide(&xml);
+                    wipe_string(xml);
+                    let r = sess.set_profile(&net.iface, &xml_w);
+                    wipe_wide(xml_w);
+                    r
+                })
+                .map_err(|(rc, reason)| {
                     log::warn!("s2c-shell: WlanSetProfile failed rc={rc} reason={reason}");
-                    return Err(WorkerMsg::Failed(format!("{} ({rc}/{reason})", tr("r3t.net.profile_failed"))));
-                }
-                created_profile = Some(net.ssid.clone());
-                net.ssid.clone()
+                    WorkerMsg::Failed(format!("{} ({rc}/{reason})", tr("r3t.net.profile_failed")))
+                })?;
+                created_profile = Some(name.clone());
+                name
             };
             let rc = sess.connect(&net.iface, &profile, &net.ssid_bytes);
             if rc != 0 {
@@ -795,7 +1056,7 @@ fn spawn_connect(net: WifiNet, kind: Option<ProfileAuth>, key: Option<String>) {
                 }
                 return Err(fail());
             }
-            if wait_for_connection(&net.ssid_bytes, true) {
+            if wait_for_connection(&sess, &net, true) {
                 Ok(())
             } else {
                 // A wrong key must prompt again next time: drop the profile we just created.
@@ -808,19 +1069,13 @@ fn spawn_connect(net: WifiNet, kind: Option<ProfileAuth>, key: Option<String>) {
         if let Some(k) = key {
             wipe_string(k);
         }
-        match result {
-            Ok(()) => post(WorkerMsg::Status(None)),
-            Err(m) => {
-                post(m);
-                let snap = query_snapshot(false);
-                record_tray_state(&snap);
-                post(WorkerMsg::Snapshot { snap, done_scanning: true });
-            }
-        }
+        post(result.err().unwrap_or(WorkerMsg::Status(None)));
         ACTION_BUSY.store(false, Ordering::Release);
+        post_list(true);
     });
     if !ok {
         ACTION_BUSY.store(false, Ordering::Release);
+        post(WorkerMsg::Status(None));
     }
 }
 
@@ -830,20 +1085,26 @@ fn spawn_disconnect(net: WifiNet) {
     }
     post(WorkerMsg::Status(Some(tr("r3t.net.disconnecting").to_owned())));
     let ok = spawn_named("s2c-net-disconnect", move || {
-        if let Some(api) = WlanApi::load()
-            && let Some(sess) = api.session()
-        {
-            let rc = sess.disconnect(&net.iface);
-            if rc != 0 {
-                log::warn!("s2c-shell: WlanDisconnect failed rc={rc}");
-            }
-        }
-        let _ = wait_for_connection(&net.ssid_bytes, false);
-        post(WorkerMsg::Status(None));
+        let done = WlanApi::load().is_some_and(|api| {
+            api.session().is_some_and(|sess| {
+                let rc = sess.disconnect(&net.iface);
+                if rc != 0 {
+                    log::warn!("s2c-shell: WlanDisconnect failed rc={rc}");
+                }
+                rc == 0 && wait_for_connection(&sess, &net, false)
+            })
+        });
+        post(if done {
+            WorkerMsg::Status(None)
+        } else {
+            WorkerMsg::Failed(tr_ssid("r3t.net.disconnect_failed", &net.ssid))
+        });
         ACTION_BUSY.store(false, Ordering::Release);
+        post_list(true);
     });
     if !ok {
         ACTION_BUSY.store(false, Ordering::Release);
+        post(WorkerMsg::Status(None));
     }
 }
 
@@ -853,6 +1114,7 @@ const GLYPH_UNKNOWN: u8 = 0;
 const GLYPH_OFFLINE: u8 = 1;
 const GLYPH_OFFLINE_WIFI: u8 = 2;
 const GLYPH_ETH: u8 = 3;
+/// Plus the number of arcs, 1..=4.
 const GLYPH_WIFI: u8 = 4;
 
 /// What the taskbar's network button shows.
@@ -865,22 +1127,28 @@ pub enum NetGlyph {
     Offline(bool),
 }
 
-pub fn tray_glyph() -> NetGlyph {
-    match TRAY_GLYPH.load(Ordering::Acquire) {
-        GLYPH_WIFI => {
-            let q = u32::from(TRAY_WIFI_SIGNAL.load(Ordering::Acquire));
-            NetGlyph::Wifi(match q {
-                0..=24 => 1,
-                25..=49 => 2,
-                50..=74 => 3,
-                _ => 4,
-            })
+impl NetGlyph {
+    const fn code(self) -> u8 {
+        match self {
+            Self::Offline(false) => GLYPH_OFFLINE,
+            Self::Offline(true) => GLYPH_OFFLINE_WIFI,
+            Self::Ethernet => GLYPH_ETH,
+            Self::Wifi(arcs) => GLYPH_WIFI + arcs,
         }
-        GLYPH_OFFLINE => NetGlyph::Offline(false),
-        GLYPH_OFFLINE_WIFI => NetGlyph::Offline(true),
-        GLYPH_UNKNOWN | GLYPH_ETH => NetGlyph::Ethernet,
-        _ => NetGlyph::Ethernet,
     }
+
+    const fn from_code(code: u8) -> Self {
+        match code {
+            GLYPH_OFFLINE => Self::Offline(false),
+            GLYPH_OFFLINE_WIFI => Self::Offline(true),
+            GLYPH_UNKNOWN | GLYPH_ETH | GLYPH_WIFI => Self::Ethernet,
+            arcs => Self::Wifi(arcs - GLYPH_WIFI),
+        }
+    }
+}
+
+pub fn tray_glyph() -> NetGlyph {
+    NetGlyph::from_code(TRAY_GLYPH.load(Ordering::Acquire))
 }
 
 /// Re-probes the tray glyph on a worker thread (no-op while a probe is running).
@@ -889,23 +1157,7 @@ pub fn request_tray_probe() {
         return;
     }
     let ok = spawn_named("s2c-net-probe", || {
-        let links = probe_links();
-        if links.wifi_up {
-            // Signal of the connected SSID (cached list; no scan).
-            let snap = query_snapshot(false);
-            if snap.connected_wifi().is_some() {
-                record_tray_state(&snap);
-            } else if links.eth == EthState::Connected {
-                TRAY_GLYPH.store(GLYPH_ETH, Ordering::Release);
-            } else {
-                TRAY_WIFI_SIGNAL.store(100, Ordering::Release);
-                TRAY_GLYPH.store(GLYPH_WIFI, Ordering::Release);
-            }
-        } else if links.eth == EthState::Connected {
-            TRAY_GLYPH.store(GLYPH_ETH, Ordering::Release);
-        } else {
-            TRAY_GLYPH.store(if links.wifi_present { GLYPH_OFFLINE_WIFI } else { GLYPH_OFFLINE }, Ordering::Release);
-        }
+        record_tray_state(&query_snapshot(Ask::Connection).0);
         TRAY_PROBE_BUSY.store(false, Ordering::Release);
     });
     if !ok {
@@ -1006,6 +1258,8 @@ pub enum NetHit {
     Refresh,
     Row(usize),
     Action(usize),
+    OpenNativeWlan,
+    OpenLocationPrivacy,
     OpenSettings,
     OpenAdapters,
     PwdShowChars,
@@ -1026,7 +1280,11 @@ struct PwdDialog {
 struct NetUi {
     snap: NetSnapshot,
     scanning: bool,
-    selected: Option<Vec<u8>>,
+    native_wlan_ready: bool,
+    selected: Option<NetKey>,
+    /// The networks in the order they were painted, which a click is for: a newer list may have
+    /// come since.
+    painted: Vec<NetKey>,
     scroll: usize,
     max_scroll: usize,
     status: Option<String>,
@@ -1034,8 +1292,104 @@ struct NetUi {
     pwd: Option<PwdDialog>,
 }
 
+impl NetUi {
+    fn painted(&self, i: usize) -> Option<&WifiNet> {
+        let key = self.painted.get(i)?;
+        self.snap.networks.iter().find(|net| net.key() == *key)
+    }
+}
+
 thread_local! {
     static NET_UI: RefCell<NetUi> = RefCell::new(NetUi::default());
+}
+
+/// Pure policy decision: whether left-clicking the taskbar network icon delegates to Windows'
+/// native `ms-availablenetworks:` flyout instead of opening Arke's built-in Win7 flyout. Windows
+/// has it where the address is registered; which program shows it differs between builds, and one
+/// that doesn't come is noticed after the launch ([`windows_panel`]).
+#[must_use]
+pub fn decide_net_flyout_mode(
+    env_override: Option<&str>,
+    uses_rust_mgmt: bool,
+    has_uri: bool,
+) -> bool {
+    if let Some(raw) = env_override {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "native" => return true,
+            "builtin" => return false,
+            _ => {}
+        }
+    }
+    !uses_rust_mgmt && has_uri
+}
+
+fn hkcr_key_exists(subkey: &str) -> bool {
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{
+        HKEY, HKEY_CLASSES_ROOT, KEY_READ, RegCloseKey, RegOpenKeyExW,
+    };
+    use windows::core::PCWSTR;
+
+    let sub_w = wide(subkey);
+    let mut key = HKEY::default();
+    // SAFETY: read-only registry existence probe; sub_w outlives the call and handle is closed.
+    let rc = unsafe {
+        RegOpenKeyExW(
+            HKEY_CLASSES_ROOT,
+            PCWSTR(sub_w.as_ptr()),
+            None,
+            KEY_READ,
+            &raw mut key,
+        )
+    };
+    if rc == ERROR_SUCCESS {
+        // SAFETY: closes the handle just opened above.
+        let _ = unsafe { RegCloseKey(key) };
+        true
+    } else {
+        false
+    }
+}
+
+/// Whether Windows' native `ms-availablenetworks:` WLAN flyout is registered and preferred on this
+/// build: 29716, not 26100 ExtremeTrim (`uses_rust_management() == true`) or `S2C_NET_FLYOUT=builtin`.
+#[must_use]
+pub fn native_wlan_flyout_available() -> bool {
+    decide_net_flyout_mode(
+        std::env::var("S2C_NET_FLYOUT").ok().as_deref(),
+        super::uses_rust_management(),
+        hkcr_key_exists("ms-availablenetworks"),
+    )
+}
+
+/// Maps `DOT11_PHY_TYPE` enum values to user-facing Wi-Fi generation labels.
+/// Adapted from `gelenmedya/rustyfiles` (`crates/rf-win/src/sysstatus/wifi.rs::generation_of_phy`,
+/// MIT License, Copyright (c) 2026 Özer Güzel).
+#[must_use]
+pub(crate) fn generation_of_phy(phy_type: u32) -> Option<&'static str> {
+    match phy_type {
+        7 => Some("Wi-Fi 4"),  // dot11_phy_type_ht (802.11n)
+        8 => Some("Wi-Fi 5"),  // dot11_phy_type_vht (802.11ac)
+        10 => Some("Wi-Fi 6"), // dot11_phy_type_he (802.11ax)
+        11 => Some("Wi-Fi 7"), // dot11_phy_type_eht (802.11be)
+        _ => None,
+    }
+}
+
+/// Handles a taskbar network button left-click:
+/// - On 29716 SV08 (native WLAN UI available): opens Windows' own panel with zero `WlanScan`
+///   calls, or closes it. If it doesn't come, Arke's flyout does ([`windows_panel`]).
+/// - Otherwise (e.g. 26100 ExtremeTrim or `S2C_NET_FLYOUT=builtin`): toggles the built-in flyout,
+///   as when that one is open.
+pub fn open_preferred_network_ui() {
+    if flyouts::is_open(FlyoutKind::Network)
+        || windows_panel::given_up()
+        || !native_wlan_flyout_available()
+    {
+        flyouts::toggle(FlyoutKind::Network);
+    } else {
+        launch_network_target("native_wlan", "");
+    }
 }
 
 /// Called by flyouts.rs right before the Network flyout is shown.
@@ -1043,18 +1397,22 @@ pub fn on_open(hwnd: HWND) {
     FLYOUT_HWND.store(hwnd as usize, Ordering::Release);
     // Drain results that arrived while hidden.
     drain_pending();
+    // Probe native WLAN availability once off the WM_PAINT hot path.
+    let native_ready = native_wlan_flyout_available();
     NET_UI.with(|c| {
         if let Ok(mut ui) = c.try_borrow_mut() {
+            ui.native_wlan_ready = native_ready;
             ui.selected = None;
             ui.scroll = 0;
             if !ACTION_BUSY.load(Ordering::Acquire) {
                 ui.status = None;
                 ui.status_is_error = false;
             }
-            ui.scanning = true;
+            // The worker knows better in a moment.
+            ui.scanning = !matches!(tray_glyph(), NetGlyph::Wifi(_));
         }
     });
-    start_refresh(true);
+    start_refresh(Ask::ScanWhenIdle);
 }
 
 /// Called by flyouts.rs when the flyout hides (or switches kind): closes the password dialog.
@@ -1135,6 +1493,21 @@ pub fn on_message(hwnd: HWND, msg: u32) -> bool {
         }
         WM_S2C_NET_PWD_CANCEL => {
             on_click(hwnd, NetHit::PwdCancel);
+            true
+        }
+        WM_S2C_NET_FALLBACK => {
+            if !flyouts::is_open(FlyoutKind::Network) {
+                flyouts::toggle(FlyoutKind::Network);
+            }
+            NET_UI.with(|c| {
+                if let Ok(mut ui) = c.try_borrow_mut() {
+                    ui.status = Some(tr("r3t.net.native_failed").to_owned());
+                    ui.status_is_error = false;
+                }
+            });
+            unsafe {
+                let _ = InvalidateRect(hwnd, null(), 0);
+            }
             true
         }
         _ => false,
@@ -1303,6 +1676,14 @@ fn open_pwd_dialog(hwnd: HWND, net: WifiNet, kind: ProfileAuth, dpi: i32) {
     }
 }
 
+/// Whether Windows' own Wi-Fi settings have to make this connection: without a saved profile it
+/// needs more than a password for the network.
+fn signs_in_elsewhere(net: &WifiNet) -> bool {
+    !super::uses_rust_management()
+        && net.profile.is_none()
+        && profile_auth_for(net.auth, net.cipher, net.secured).is_none()
+}
+
 enum ClickEffect {
     None,
     Repaint,
@@ -1322,24 +1703,31 @@ pub fn on_click(hwnd: HWND, hit: NetHit) {
     let effect = NET_UI.with(|c| {
         let Ok(mut ui) = c.try_borrow_mut() else { return ClickEffect::None };
         match hit {
+            // A scan now could spoil the connection that is being made.
+            NetHit::Refresh if ACTION_BUSY.load(Ordering::Acquire) => ClickEffect::None,
             NetHit::Refresh => {
                 ui.scanning = true;
                 ui.status = None;
                 ClickEffect::Refresh
             }
             NetHit::Row(i) => {
-                let Some(n) = ui.snap.networks.get(i) else { return ClickEffect::None };
-                let bytes = n.ssid_bytes.clone();
-                ui.selected = if ui.selected.as_deref() == Some(&bytes) { None } else { Some(bytes) };
+                let Some(key) = ui.painted.get(i).cloned() else {
+                    return ClickEffect::None;
+                };
+                ui.selected = (ui.selected.as_ref() != Some(&key)).then_some(key);
                 ClickEffect::Repaint
             }
             NetHit::Action(i) => {
-                let Some(n) = ui.snap.networks.get(i).cloned() else { return ClickEffect::None };
+                let Some(n) = ui.painted(i).cloned() else {
+                    return ClickEffect::None;
+                };
                 if ACTION_BUSY.load(Ordering::Acquire) {
                     return ClickEffect::None;
                 }
                 if n.connected {
                     ClickEffect::Disconnect(n)
+                } else if signs_in_elsewhere(&n) {
+                    ClickEffect::Launch("settings", "ms-settings:network-wifi".to_owned())
                 } else if n.profile.is_some() {
                     ClickEffect::Connect(n, None)
                 } else {
@@ -1354,8 +1742,10 @@ pub fn on_click(hwnd: HWND, hit: NetHit) {
                     }
                 }
             }
+            NetHit::OpenNativeWlan => ClickEffect::Launch("native_wlan", String::new()),
+            NetHit::OpenLocationPrivacy => ClickEffect::Launch("location_privacy", String::new()),
             NetHit::OpenSettings => {
-                let wifi = ui.snap.wlan == WlanState::Ready;
+                let wifi = matches!(ui.snap.wlan, WlanState::Ready | WlanState::LocationDenied) || ui.snap.wifi_up;
                 let arg = if wifi { "ms-settings:network-wifi" } else { "ms-settings:network" };
                 ClickEffect::Launch("settings", arg.to_owned())
             }
@@ -1377,7 +1767,7 @@ pub fn on_click(hwnd: HWND, hit: NetHit) {
             let _ = InvalidateRect(hwnd, null(), 0);
         },
         ClickEffect::Refresh => {
-            start_refresh(true);
+            start_refresh(Ask::Scan);
             unsafe {
                 let _ = InvalidateRect(hwnd, null(), 0);
             }
@@ -1386,7 +1776,7 @@ pub fn on_click(hwnd: HWND, hit: NetHit) {
         ClickEffect::AskPassword(n, k) => open_pwd_dialog(hwnd, n, k, dpi),
         ClickEffect::Disconnect(n) => spawn_disconnect(n),
         ClickEffect::Launch(which, arg) => {
-            super::flyouts::hide();
+            flyouts::hide();
             launch_network_target(which, &arg);
         }
         ClickEffect::ToggleChars(edit, show) => unsafe {
@@ -1451,10 +1841,23 @@ fn submit_pwd(hwnd: HWND) {
     }
 }
 
-/// Footer / context-menu targets: `"settings"` (+ ms-settings URI), `"ncpa"`, `"troubleshoot"`.
+/// Footer / context-menu targets: `"native_wlan"`, `"location_privacy"`, `"settings"` (+ ms-settings URI), `"ncpa"`, `"troubleshoot"`.
 pub fn launch_network_target(which: &str, arg: &str) {
-    let sys32 = r"C:\Windows\System32";
     match which {
+        "native_wlan" => {
+            flyouts::hide();
+            windows_panel::toggle(flyouts::window());
+        }
+        "location_privacy" => {
+            if super::uses_rust_management() {
+                super::control_route::Setting::Network.open();
+            } else {
+                super::taskbar_pins::launch_async(
+                    "ms-settings:privacy-location".into(),
+                    String::new(),
+                );
+            }
+        }
         "settings" => {
             if super::uses_rust_management() {
                 super::control_route::Setting::Network.open();
@@ -1462,11 +1865,9 @@ pub fn launch_network_target(which: &str, arg: &str) {
                 super::taskbar_pins::launch_async(if arg.is_empty() { "ms-settings:network" } else { arg }.into(), String::new());
             }
         }
-        "ncpa" => super::taskbar_pins::launch_async(
-            format!(r"{sys32}\rundll32.exe"),
-            "shell32.dll,Control_RunDLL ncpa.cpl".into(),
-        ),
+        "ncpa" => flyouts::open_cpl("ncpa.cpl"),
         "troubleshoot" => {
+            let sys32 = r"C:\Windows\System32";
             if std::path::Path::new(&format!(r"{sys32}\ndfapi.dll")).exists() {
                 super::taskbar_pins::launch_async(
                     format!(r"{sys32}\rundll32.exe"),
@@ -1527,21 +1928,17 @@ pub fn paint(ctx: &PaintCtx, hits: &mut Vec<(RECT, NetHit)>) {
         let snap = ui.snap.clone();
 
         // ── Header: current connection + [刷新]
-        let glyph = if let Some(c) = snap.connected_wifi() {
-            NetGlyph::Wifi(match c.signal {
-                0..=24 => 1,
-                25..=49 => 2,
-                50..=74 => 3,
-                _ => 4,
-            })
-        } else if snap.eth == EthState::Connected {
-            NetGlyph::Ethernet
-        } else if snap.wlan == WlanState::Unknown {
+        let glyph = if snap.wlan == WlanState::Unknown {
             tray_glyph()
         } else {
-            NetGlyph::Offline(snap.wlan == WlanState::Ready)
+            snap.glyph()
         };
-        let ico_rc = RECT { left: s(dpi, 10), top: s(dpi, 12), right: s(dpi, 50), bottom: s(dpi, 52) };
+        let ico_rc = RECT {
+            left: s(dpi, 10),
+            top: s(dpi, 12),
+            right: s(dpi, 50),
+            bottom: s(dpi, 52),
+        };
         draw_tray_glyph(hdc, ico_rc, dpi + dpi / 3, glyph, accent, line, f_ico_big);
         draw_text_line(
             hdc,
@@ -1552,11 +1949,16 @@ pub fn paint(ctx: &PaintCtx, hits: &mut Vec<(RECT, NetHit)>) {
             DT_LEFT,
         );
         let mut primary = Vec::new();
-        if let Some(c) = snap.connected_wifi() {
-            primary.push(c.ssid.clone());
+        if let Some(name) = snap.connected_name() {
+            primary.push(name);
+        } else if snap.wifi_up {
+            primary.push(tr("r3t.net.wifi_connected_generic").to_owned());
         }
         if snap.eth == EthState::Connected {
             primary.push(tr("r3t.net.ethernet").to_owned());
+        }
+        if snap.other_net {
+            primary.push(tr("r3t.net.other").to_owned());
         }
         let primary = if primary.is_empty() { tr("r3t.net.none").to_owned() } else { primary.join("  ·  ") };
         draw_text_line(
@@ -1605,9 +2007,59 @@ pub fn paint(ctx: &PaintCtx, hits: &mut Vec<(RECT, NetHit)>) {
 
         let list_top = s(dpi, HEADER_DIP) + s(dpi, 6);
         match snap.wlan {
+            WlanState::LocationDenied => {
+                ui.max_scroll = 0;
+                let buttons = [
+                    (NetHit::OpenLocationPrivacy, tr("r3t.net.location_open")),
+                    (NetHit::OpenNativeWlan, tr("r3t.net.native_panel")),
+                ];
+                let buttons = &buttons[..if ui.native_wlan_ready { 2 } else { 1 }];
+                let card_r = RECT {
+                    left: s(dpi, 10),
+                    top: list_top,
+                    right: w - s(dpi, 10),
+                    bottom: list_top + s(dpi, 98 + 36 * buttons.len() as i32),
+                };
+                fill_round_rect(hdc, card_r, s(dpi, 6), card, Some(line));
+                let title_text = if let Some(name) = snap.connected_name() {
+                    format!("{name} — {}", tr("r3t.net.connected"))
+                } else if snap.wifi_up {
+                    tr("r3t.net.wifi_connected_generic").to_owned()
+                } else {
+                    tr("r3t.net.wifi").to_owned()
+                };
+                let line_r = |top: i32, bottom: i32| RECT {
+                    left: card_r.left + s(dpi, 12),
+                    top: card_r.top + s(dpi, top),
+                    right: card_r.right - s(dpi, 12),
+                    bottom: card_r.top + s(dpi, bottom),
+                };
+                draw_text_line(hdc, &title_text, line_r(10, 32), ink, f_item_b, DT_LEFT);
+                draw_text_wrapped(
+                    hdc,
+                    tr("r3t.net.location_denied"),
+                    line_r(36, 88),
+                    ink2,
+                    f_sub,
+                    DT_LEFT,
+                );
+                for (i, (hit, label)) in (0..).zip(buttons) {
+                    let btn = line_r(92 + 36 * i, 122 + 36 * i);
+                    hits.push((btn, *hit));
+                    let fill = if is_hover(*hit) { hover } else { card };
+                    fill_round_rect(hdc, btn, s(dpi, 6), fill, Some(accent));
+                    draw_text_line(hdc, label, btn, accent, f_item, DT_CENTER);
+                }
+            }
             WlanState::Ready => {
                 if snap.networks.is_empty() {
-                    let key = if ui.scanning { "r3t.net.scanning" } else { "r3t.net.no_networks" };
+                    let key = if snap.radio_off {
+                        "r3t.net.radio_off"
+                    } else if ui.scanning {
+                        "r3t.net.scanning"
+                    } else {
+                        "r3t.net.no_networks"
+                    };
                     draw_text_line(
                         hdc,
                         tr(key),
@@ -1618,12 +2070,13 @@ pub fn paint(ctx: &PaintCtx, hits: &mut Vec<(RECT, NetHit)>) {
                     );
                 } else {
                     // Rows (scrollable)
-                    let sel = ui.selected.clone();
+                    ui.painted = snap.networks.iter().map(WifiNet::key).collect();
                     let mut y = list_top;
                     let mut last_visible = ui.scroll;
                     let start = ui.scroll.min(snap.networks.len().saturating_sub(1));
                     for (i, n) in snap.networks.iter().enumerate().skip(start) {
-                        let is_sel = sel.as_deref() == Some(n.ssid_bytes.as_slice());
+                        let security = ui.painted[i].security;
+                        let is_sel = ui.selected.as_ref() == Some(&ui.painted[i]);
                         let rh = s(dpi, if is_sel { ROW_SEL_DIP } else { ROW_DIP });
                         if y + rh > list_bottom && i > start {
                             break;
@@ -1662,7 +2115,11 @@ pub fn paint(ctx: &PaintCtx, hits: &mut Vec<(RECT, NetHit)>) {
                         } else if n.profile.is_some() {
                             sub.push(tr("r3t.net.saved"));
                         }
-                        sub.push(if n.secured { tr("r3t.net.secured") } else { tr("r3t.net.open") });
+                        sub.push(tr(match security {
+                            Security::Enterprise => "r3t.net.secured_enterprise",
+                            _ if n.secured => "r3t.net.secured",
+                            _ => "r3t.net.open",
+                        }));
                         draw_text_line(
                             hdc,
                             &sub.join(" · "),
@@ -1672,8 +2129,15 @@ pub fn paint(ctx: &PaintCtx, hits: &mut Vec<(RECT, NetHit)>) {
                             DT_LEFT,
                         );
                         if is_sel && row.bottom - y >= s(dpi, ROW_SEL_DIP) {
+                            let (label, width) = if n.connected {
+                                ("r3t.net.disconnect", 98)
+                            } else if signs_in_elsewhere(n) {
+                                ("r3t.net.connect_in_windows", 160)
+                            } else {
+                                ("r3t.net.connect", 98)
+                            };
                             let btn = RECT {
-                                left: row.right - s(dpi, 108),
+                                left: row.right - s(dpi, 10 + width),
                                 top: y + s(dpi, 48),
                                 right: row.right - s(dpi, 10),
                                 bottom: y + s(dpi, 76),
@@ -1682,8 +2146,14 @@ pub fn paint(ctx: &PaintCtx, hits: &mut Vec<(RECT, NetHit)>) {
                             let busy = ACTION_BUSY.load(Ordering::Acquire);
                             let fill = if is_hover(NetHit::Action(i)) && !busy { hover } else { card };
                             fill_round_rect(hdc, btn, s(dpi, 6), fill, Some(border));
-                            let label = if n.connected { tr("r3t.net.disconnect") } else { tr("r3t.net.connect") };
-                            draw_text_line(hdc, label, btn, if busy { ink2 } else { ink }, f_item, DT_CENTER);
+                            draw_text_line(
+                                hdc,
+                                tr(label),
+                                btn,
+                                if busy { ink2 } else { ink },
+                                f_item,
+                                DT_CENTER,
+                            );
                         }
                         y += rh + s(dpi, 2);
                     }
@@ -1854,8 +2324,7 @@ mod tests {
         assert!(xml.contains("<keyMaterial>p&amp;ss&lt;w&gt;rd&quot;&apos;</keyMaterial>"));
         assert!(xml.contains("<authentication>WPA2PSK</authentication><encryption>AES</encryption>"));
         assert!(xml.contains("<keyType>passPhrase</keyType>"));
-        let hex: String = ssid.bytes().map(|b| format!("{b:02X}")).collect();
-        assert!(xml.contains(&format!("<hex>{hex}</hex>")));
+        assert!(xml.contains("<SSID><hex>546F6D2026204A657272792773203C35473E</hex></SSID>"));
         assert!(!xml.contains("Tom & Jerry"), "raw ampersand must never leak");
 
         let sae = build_profile_xml(b"x", "x", ProfileAuth::Wpa3Sae, 4, Some("k"));
@@ -1865,6 +2334,20 @@ mod tests {
         assert!(!open.contains("sharedKey"));
         let tkip = build_profile_xml(b"x", "x", ProfileAuth::WpaPsk, 2, Some("12345678"));
         assert!(tkip.contains("<encryption>TKIP</encryption>"));
+
+        // 64 hex digits are the key itself, and no passphrase is that long; WPA3 knows no such key.
+        let hex_key = "0a".repeat(32);
+        for (kind, key_type) in [
+            (ProfileAuth::Wpa2Psk, "networkKey"),
+            (ProfileAuth::WpaPsk, "networkKey"),
+            (ProfileAuth::Wpa3Sae, "passPhrase"),
+        ] {
+            let xml = build_profile_xml(b"x", "x", kind, 4, Some(&hex_key));
+            assert!(
+                xml.contains(&format!("<keyType>{key_type}</keyType>")),
+                "{kind:?}"
+            );
+        }
     }
 
     #[test]
@@ -1886,6 +2369,62 @@ mod tests {
     }
 
     #[test]
+    fn only_personal_networks_ask_for_a_password() {
+        let asks = |auth| profile_auth_for(auth, 4, true).is_some_and(ProfileAuth::needs_key);
+        assert_eq!(
+            (3..=16).filter(|auth| asks(*auth)).collect::<Vec<_>>(),
+            [4, 7, 9]
+        );
+
+        // The rest signs in with an account, in Windows' own settings, unless it is set up already.
+        for auth in [3, 6, 8, 11] {
+            let mut office = net("Office", 80, false, None);
+            office.auth = auth;
+            assert_eq!(
+                signs_in_elsewhere(&office),
+                !super::super::uses_rust_management(),
+                "{auth}"
+            );
+            office.profile = Some("Office".into());
+            assert!(!signs_in_elsewhere(&office), "{auth}");
+        }
+        assert!(!signs_in_elsewhere(&net("Home", 80, false, None)));
+    }
+
+    #[test]
+    fn no_scan_starts_by_itself_while_an_adapter_is_connected() {
+        let scans = |ask, adapters: &[u32]| may_scan(ask, adapters.iter().copied());
+        assert!(scans(Ask::ScanWhenIdle, &[4]));
+        assert!(scans(Ask::ScanWhenIdle, &[0, 3, 4]));
+        // Connected, an ad-hoc host, associating, looking for the network, signing in.
+        for state in [1, 2, 5, 6, 7] {
+            assert!(!scans(Ask::ScanWhenIdle, &[state]), "{state}");
+            assert!(
+                !scans(Ask::ScanWhenIdle, &[4, state]),
+                "{state} on the second adapter"
+            );
+            assert!(!scans(Ask::Connection, &[state]) && !scans(Ask::List, &[state]));
+            assert!(scans(Ask::Scan, &[state]), "the user's refresh");
+        }
+        assert!(!scans(Ask::Connection, &[4]) && !scans(Ask::List, &[4]));
+    }
+
+    #[test]
+    fn a_click_is_for_the_network_that_was_painted() {
+        let mut ui = NetUi::default();
+        ui.snap.networks = vec![net("Home", 80, false, None), net("Cafe", 40, false, None)];
+        ui.painted = ui.snap.networks.iter().map(WifiNet::key).collect();
+        // A newer list came before the repaint, in another order and without Home.
+        ui.snap.networks = vec![net("Lab", 90, false, None), net("Cafe", 60, false, None)];
+        assert_eq!(
+            ui.painted(1).map(|n| (&*n.ssid, n.signal)),
+            Some(("Cafe", 60))
+        );
+        assert_eq!(ui.painted(0), None);
+        assert_eq!(ui.painted(2), None);
+    }
+
+    #[test]
     fn flyout_geometry_is_at_least_300x340_and_anchored_bottom_right_in_work_area() {
         for (work, dpi) in [
             (RECT { left: 0, top: 0, right: 1920, bottom: 1036 }, 96),
@@ -1904,5 +2443,98 @@ mod tests {
         }
         let r = flyout_rect(RECT { left: 0, top: 0, right: 1920, bottom: 1036 }, 96);
         assert_eq!((r.width(), r.height()), (332, 400));
+    }
+
+    #[test]
+    fn native_wlan_policy_respects_override_and_29716_vs_26100() {
+        // 29716 SV08 (uses_rust_mgmt=false) with its URI => native Windows WLAN panel, whichever
+        // programs of older builds (NetworkUXBroker.exe, ShellExperienceHost.exe) are missing.
+        assert!(decide_net_flyout_mode(None, false, true));
+        assert!(decide_net_flyout_mode(Some("auto"), false, true));
+        // 26100 ExtremeTrim (uses_rust_mgmt=true) => built-in flyout.
+        assert!(!decide_net_flyout_mode(None, true, true));
+        // Missing URI => safe fallback to built-in flyout.
+        assert!(!decide_net_flyout_mode(None, false, false));
+        // Explicit env overrides always win.
+        assert!(decide_net_flyout_mode(Some("native"), true, false));
+        assert!(!decide_net_flyout_mode(Some("builtin"), false, true));
+    }
+
+    #[test]
+    fn location_denied_while_wifi_up_preserves_connected_tray_glyph_and_struct_size() {
+        assert_eq!(std::mem::size_of::<WlanConnectionAttributes>(), 604);
+        assert_eq!(std::mem::size_of::<WlanRadioState>(), 772);
+        let snap = NetSnapshot {
+            wlan: WlanState::LocationDenied,
+            networks: Vec::new(),
+            eth: EthState::None,
+            wifi_up: true,
+            ..NetSnapshot::default()
+        };
+        record_tray_state(&snap);
+        assert_eq!(tray_glyph(), NetGlyph::Wifi(4));
+        assert_eq!(generation_of_phy(7), Some("Wi-Fi 4"));
+        assert_eq!(generation_of_phy(8), Some("Wi-Fi 5"));
+        assert_eq!(generation_of_phy(10), Some("Wi-Fi 6"));
+        assert_eq!(generation_of_phy(11), Some("Wi-Fi 7"));
+        assert_eq!(generation_of_phy(0), None);
+    }
+
+    #[test]
+    fn the_buttons_glyph_survives_its_encoding() {
+        let shown = |snap: NetSnapshot| NetGlyph::from_code(snap.glyph().code());
+        for (signal, arcs) in [(0, 1), (30, 2), (60, 3), (100, 4)] {
+            let networks = vec![net("Home", signal, true, None)];
+            let snap = NetSnapshot {
+                networks,
+                wifi_up: true,
+                ..NetSnapshot::default()
+            };
+            assert_eq!(shown(snap), NetGlyph::Wifi(arcs));
+        }
+        let wlan = WlanState::NoAdapter;
+        for (snap, glyph) in [
+            (
+                NetSnapshot {
+                    wlan,
+                    eth: EthState::Connected,
+                    ..Default::default()
+                },
+                NetGlyph::Ethernet,
+            ),
+            // A phone or a modem: no red cross.
+            (
+                NetSnapshot {
+                    wlan,
+                    other_net: true,
+                    ..Default::default()
+                },
+                NetGlyph::Ethernet,
+            ),
+            (
+                NetSnapshot {
+                    wlan,
+                    eth: EthState::Unplugged,
+                    ..Default::default()
+                },
+                NetGlyph::Offline(false),
+            ),
+            (
+                NetSnapshot {
+                    wlan: WlanState::ServiceOff,
+                    ..Default::default()
+                },
+                NetGlyph::Offline(true),
+            ),
+            (
+                NetSnapshot {
+                    wlan: WlanState::Ready,
+                    ..Default::default()
+                },
+                NetGlyph::Offline(true),
+            ),
+        ] {
+            assert_eq!(shown(snap), glyph);
+        }
     }
 }

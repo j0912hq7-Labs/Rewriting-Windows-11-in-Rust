@@ -61,11 +61,6 @@
 //! Nothing is downloaded: the folder is only named, never opened or read. Its parent is opened
 //! only to be watched (like any folder Arke shows), never listed.
 
-#![expect(
-    clippy::missing_const_for_thread_local,
-    reason = "clippy 1.100 false positive on const thread_local! initializers"
-)]
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;

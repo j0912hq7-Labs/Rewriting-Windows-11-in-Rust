@@ -9,6 +9,23 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 #[path = "file_drop.rs"]
 mod file_drop;
+#[path = "file_picker.rs"]
+pub(crate) mod file_picker;
+
+fn attach_indicators(host: &Host, test: bool) {
+    if !test || crate::shell::test_tray_delay().is_some() {
+        let _ = crate::shell::build_tray(host);
+    }
+    crate::shell::apply_taskbar_monitor(host, &host.settings().get().taskbar_monitor);
+}
+
+/// Only an authenticated activation (or an ordinary second launch) turns
+/// the temporary, hidden owner into a normal desktop instance.
+pub(crate) fn promote_probe(host: &Host, test: bool) {
+    if crate::task_manager_start::promote(true) {
+        attach_indicators(host, test);
+    }
+}
 
 pub(crate) fn attach_window(host: &Host, options: &Options, window: &mut Window, cx: &mut App) {
     if let Ok(handle) = window.window_handle()
@@ -39,7 +56,12 @@ pub(crate) fn attach_window(host: &Host, options: &Options, window: &mut Window,
         if let Ok(hwnd) = native.hwnd() {
             crate::hotkey::install_key_context(hwnd);
             file_drop::install(host, hwnd);
-            argus_service::admin::window_relaunch(&host.config().identifier, hwnd);
+            {
+                let _stage = gpui_windows::ui_activity::enter(
+                    gpui_windows::ui_activity::Stage::WindowRelaunch,
+                );
+                argus_service::admin::window_relaunch(&host.config().identifier, hwnd);
+            }
             crate::window_motion::install(hwnd, crate::shell::resync_visibility);
             crate::activation::install(hwnd);
             if !options.test {
@@ -57,33 +79,53 @@ pub(crate) fn attach_window(host: &Host, options: &Options, window: &mut Window,
         if !options.test {
             crate::shell::hotkey::init(host, &native);
         }
-        if !options.test || crate::shell::test_tray_delay().is_some() {
-            let _ = crate::shell::build_tray(host);
+        if !crate::task_manager_start::is_probe() {
+            attach_indicators(host, options.test);
         }
-        crate::shell::apply_taskbar_monitor(host, &host.settings().get().taskbar_monitor);
         if options.hidden {
             crate::shell::started_hidden(host.app().task_manager_start);
         }
-    }
-    if let Err(error) = crate::instance::install(host, |app, args| {
-        // An administrator start's verified handoff replaces this process.
-        if !argus_core::privilege::is_elevated()
-            && argus_service::admin::trusted_handoff(&app.config().identifier, &args)
+        if options.minimized
+            && let Ok(hwnd) = native.hwnd()
         {
-            app.exit(0);
-            return;
+            crate::window_state::show_minimized(hwnd);
         }
-        argus_service::admin::acknowledge(&args);
-        if argus_service::taskmgr::ready::queue(&args) {
-            app.emit(HostEvent::TaskManagerReady);
-        } else if !args.iter().any(|arg| arg == "--hidden") {
-            if let Some(page) = crate::s2c_shim::NativeCli::reactivation_page(&args) {
-                app.emit(HostEvent::TaskManagerPage(page));
-            }
-            crate::shell::show_main(app);
-        }
-    }) {
+    }
+    let test = options.test;
+    if let Err(error) =
+        crate::instance::install(host, move |app, args| started_again(app, &args, test))
+    {
         log::error!("instance receiver failed: code={}", error.code().0);
+    }
+}
+/// A later start with `args` found this instance running.
+pub(crate) fn started_again(app: &Host, args: &[String], test: bool) {
+    let _work = gpui_windows::ui_activity::enter(gpui_windows::ui_activity::Stage::Dispatch);
+    // An administrator start's verified handoff replaces this process.
+    if !argus_core::privilege::is_elevated()
+        && argus_service::admin::trusted_handoff(&app.config().identifier, args)
+    {
+        log::info!("exiting: handed over to an administrator start");
+        app.exit(0);
+        return;
+    }
+    argus_service::admin::acknowledge(args);
+    if argus_service::taskmgr::ready::queue(args) {
+        app.emit(HostEvent::TaskManagerReady);
+        return;
+    }
+    // A sign-in launch also needs a persistent owner and indicators.
+    if crate::task_manager_start::promote(false) {
+        attach_indicators(app, test);
+    }
+    if !args.iter().any(|arg| arg == "--hidden") {
+        if let Some(page) = crate::s2c_shim::NativeCli::reactivation_page(args) {
+            app.emit(HostEvent::TaskManagerPage(page));
+        }
+        crate::shell::show_main(app);
+        if crate::task_manager_start::is_probe() {
+            crate::startup_timeline::mark(crate::startup_timeline::Step::Shown);
+        }
     }
 }
 /// Keeps the main window above other windows (`on`), or returns it to the
@@ -130,6 +172,18 @@ pub(crate) fn cancel_window_picker(host: &Host) {
 pub(crate) fn double_click_time() -> std::time::Duration {
     let ms = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() };
     std::time::Duration::from_millis(u64::from(ms))
+}
+/// Device pixels on each side of the first press, as in GPUI's click counter.
+pub(crate) fn double_click_distance() -> (i32, i32) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SM_CXDOUBLECLK, SM_CYDOUBLECLK,
+    };
+    unsafe {
+        (
+            GetSystemMetrics(SM_CXDOUBLECLK),
+            GetSystemMetrics(SM_CYDOUBLECLK),
+        )
+    }
 }
 pub(crate) const KERNEL_SENSORS_SUPPORTED: bool = argus_service::driver::SUPPORTED;
 pub(crate) const INSTALLER_ARCH: &str = if cfg!(target_arch = "aarch64") {

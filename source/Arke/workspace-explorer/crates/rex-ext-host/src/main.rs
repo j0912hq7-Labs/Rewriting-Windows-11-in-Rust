@@ -5,17 +5,24 @@
 //! 2. `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` — zero CWD DLL hijacking.
 //! 3. Dual Blocked-CLSID Defense: rejects all 16 `S2C_BLOCKED_SHELL_EXT_CLSIDS` AND live
 //!    `HKLM`/`HKCU\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked`.
-//! 4. Win32 Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) with **500 ms hard timeout**
-//!    (`TerminateJobObject`) kills hanging extension trees cleanly.
-//! 5. Per-CLSID **2-crash 0 ms circuit breaker** (`ExtensionBreaker`) quarantines faulty DLLs.
+//! 4. Win32 Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`): an extension that doesn't answer in
+//!    time is ended with everything it started. Its time counts from `READY`, when the items are
+//!    open: a server that wakes up or the start of this process is not the extension's doing.
+//! 5. Per-CLSID **2-fault circuit breaker** (`ExtensionBreaker`) quarantines faulty DLLs.
+//!
+//! What the caller says (`menu/sandbox.rs` in `arke-platform`): `--worker` or `--invoke=<row>`,
+//! `--clsid={…}`, `--key=<registry key>`, `--extended`, and on stdin the paths of all items as
+//! UTF-16, each ended by a zero, until the pipe is closed. What it hears, line by line: `READY`,
+//! the rows, `END`; or for a command `DONE`, or `FAILED`, the step and its error. After a command
+//! the process stays while the command goes on (`stay.rs`).
 
 #![allow(clippy::upper_case_acronyms)]
 
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::io::AsRawHandle;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::ptr::{null, null_mut};
 use std::sync::mpsc;
@@ -23,11 +30,22 @@ use std::time::{Duration, Instant};
 
 use s2c_ipc_contract::{S2C_BLOCKED_SHELL_EXT_CLSIDS, is_builtin_blocked_clsid as is_blocked_shell_ext};
 
-pub const EXT_HOST_TIMEOUT_MS: u64 = 500;
-const WORKER_SOFT_BUDGET_MS: u64 = 360;
+mod items;
+#[cfg(test)]
+mod stand_in;
+mod stay;
+
+use items::Items;
+
+/// How long the items may take to open in the diagnostics below, and an extension after that.
+const OPEN_LIMIT: Duration = Duration::from_secs(5);
+const EXT_LIMIT: Duration = Duration::from_secs(3);
+/// With all extensions of an item in one process (`--probe`), none is started later than this.
+const ALL_BUDGET: Duration = Duration::from_millis(360);
 const CIRCUIT_FAULT_THRESHOLD: u32 = 2;
 const CIRCUIT_QUARANTINE_SECS: u64 = 300;
-const MAX_MENU_ITEMS_PER_HANDLER: usize = 32;
+/// As many as the caller reads of a whole menu. Version control tools add more than thirty.
+const MAX_MENU_ITEMS_PER_HANDLER: usize = 400;
 const ID_CMD_FIRST: u32 = 1;
 const ID_CMD_LAST: u32 = 0x7FFF;
 
@@ -45,9 +63,17 @@ const REG_EXPAND_SZ: u32 = 2;
 const ERROR_SUCCESS: i32 = 0;
 const ERROR_NO_MORE_ITEMS: i32 = 259;
 
-const COINIT_APARTMENTTHREADED: u32 = 0x2;
 const CLSCTX_INPROC_SERVER: u32 = 0x1;
-const CMF_NORMAL: u32 = 0x0;
+const CMF_EXPLORE: u32 = 0x4;
+const CMF_EXTENDEDVERBS: u32 = 0x100;
+const GCS_VERBW: u32 = 0x4;
+/// Any process may come to the front.
+const ASFW_ANY: u32 = u32::MAX;
+const E_POINTER: i32 = 0x8000_4003_u32 as i32;
+const E_NOINTERFACE: i32 = 0x8000_4002_u32 as i32;
+const E_FAIL: i32 = 0x8000_4005_u32 as i32;
+const E_ACCESSDENIED: i32 = 0x8007_0005_u32 as i32;
+const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
 #[cfg(test)]
 const CMIC_MASK_UNICODE: u32 = 0x0000_4000;
 const CP_ACP: u32 = 0;
@@ -73,6 +99,10 @@ struct GUID {
     data2: u16,
     data3: u16,
     data4: [u8; 8],
+}
+
+fn same_guid(a: &GUID, b: &GUID) -> bool {
+    (a.data1, a.data2, a.data3, a.data4) == (b.data1, b.data2, b.data3, b.data4)
 }
 
 const IID_ISHELLFOLDER: GUID = GUID {
@@ -230,7 +260,8 @@ struct IContextMenuVtbl {
     base: IUnknownVtbl,
     query_context_menu: unsafe extern "system" fn(*mut c_void, HMENU, u32, u32, u32, u32) -> i32,
     invoke_command: unsafe extern "system" fn(*mut c_void, *const CMINVOKECOMMANDINFOEX) -> i32,
-    get_command_string: usize,
+    get_command_string:
+        unsafe extern "system" fn(*mut c_void, usize, u32, *mut u32, *mut u8, u32) -> i32,
 }
 
 #[repr(C)]
@@ -294,8 +325,8 @@ unsafe extern "system" {
 
 #[link(name = "ole32")]
 unsafe extern "system" {
-    fn CoInitializeEx(reserved: *mut c_void, coinit: u32) -> i32;
-    fn CoUninitialize();
+    fn OleInitialize(reserved: *mut c_void) -> i32;
+    fn OleFlushClipboard() -> i32;
     fn CoCreateInstance(
         rclsid: *const GUID,
         outer: *mut c_void,
@@ -322,6 +353,8 @@ unsafe extern "system" {
         ppv: *mut *mut c_void,
         ppidl_last: *mut *const c_void,
     ) -> i32;
+    fn SHGetDesktopFolder(folder: *mut *mut c_void) -> i32;
+    fn ILFindLastID(pidl: *const c_void) -> *const c_void;
 }
 
 #[link(name = "user32")]
@@ -330,6 +363,7 @@ unsafe extern "system" {
     fn DestroyMenu(hmenu: HMENU) -> i32;
     fn GetMenuItemCount(hmenu: HMENU) -> i32;
     fn GetMenuItemInfoW(hmenu: HMENU, item: u32, by_pos: i32, lpmii: *mut MENUITEMINFOW) -> i32;
+    fn AllowSetForegroundWindow(pid: u32) -> i32;
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -401,11 +435,15 @@ impl ExtensionBreaker {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtMenuEntry {
+    /// Its text with the `&` marks, from which the caller reads the access key.
     pub label: String,
     pub clsid: String,
     pub cmd_offset: u32,
+    /// Its canonical verb ("openas", "copyaspath"), empty for most. The caller knows by it which
+    /// rows it has its own of, and what the row does.
+    pub verb: String,
 }
 
 #[derive(Clone, Debug)]
@@ -415,25 +453,39 @@ pub struct SandboxQueryResult {
     pub faulted: Option<String>,
 }
 
-/// Preserves literal `&&` -> `&`, strips single `&` mnemonic markers, and removes `\t<shortcut>`.
-fn sanitize_label(raw: &str) -> String {
-    let head = raw.split('\t').next().unwrap_or("");
-    let mut out = String::with_capacity(head.len());
-    let mut chars = head.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '&' {
-            if chars.peek() == Some(&'&') {
-                out.push('&');
-                chars.next();
-            }
-            // single '&' mnemonic stripped
-        } else if matches!(c, '\r' | '\n' | '\t') {
-            out.push(' ');
-        } else {
-            out.push(c);
-        }
+/// `raw` as one field of a line: up to a tab, after which a menu text names the shortcut, and
+/// without anything else that would end the field.
+fn field(raw: &str) -> String {
+    let text = raw.split('\t').next().unwrap_or_default();
+    let text: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    text.trim().to_owned()
+}
+
+/// The canonical verb of row `offset`; empty when the extension has none for it.
+fn verb_of(menu: *mut c_void, offset: u32) -> String {
+    let mut text = [0u16; 128];
+    // SAFETY: a COM object starts with the pointer to its table.
+    let table = unsafe { *menu.cast::<*const IContextMenuVtbl>() };
+    // SAFETY: the buffer lives during the call. The extension is told of one unit less than there
+    // is, so the text ends with a zero even if it leaves out its own.
+    let code = unsafe {
+        ((*table).get_command_string)(
+            menu,
+            offset as usize,
+            GCS_VERBW,
+            null_mut(),
+            text.as_mut_ptr().cast(),
+            text.len() as u32 - 1,
+        )
+    };
+    if code < 0 {
+        return String::new();
     }
-    out.trim().to_string()
+    let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
+    field(&String::from_utf16_lossy(&text[..end]))
 }
 
 /// Tree-structured wire output for cascading submenus (e.g., `7-Zip ▸`, `TortoiseGit ▸`).
@@ -454,9 +506,9 @@ fn emit_wire_nodes(nodes: &[WireNode], out: &mut impl Write) {
                 let _ = writeln!(out, "SEP");
             }
             WireNode::Submenu { label, children } => {
-                let clean = sanitize_label(label);
-                if !clean.is_empty() && !children.is_empty() {
-                    let _ = writeln!(out, "SUB_START\t{clean}");
+                let label = field(label);
+                if !label.is_empty() && !children.is_empty() {
+                    let _ = writeln!(out, "SUB_START\t{label}");
                     emit_wire_nodes(children, out);
                     let _ = writeln!(out, "SUB_END");
                 }
@@ -534,7 +586,7 @@ unsafe fn read_hmenu_tree(
         if (mii.f_state & MFS_DISABLED) != 0 {
             continue;
         }
-        let label = sanitize_label(&String::from_utf16_lossy(
+        let label = field(&String::from_utf16_lossy(
             &text_buf[..(mii.cch as usize).min(text_buf.len())],
         ));
         if label.is_empty() {
@@ -557,10 +609,12 @@ unsafe fn read_hmenu_tree(
             continue;
         }
         *budget = budget.saturating_sub(1);
+        let cmd_offset = mii.w_id - ID_CMD_FIRST;
         nodes.push(WireNode::Item(ExtMenuEntry {
             label,
             clsid: clsid.to_string(),
-            cmd_offset: mii.w_id - ID_CMD_FIRST,
+            cmd_offset,
+            verb: verb_of(icm, cmd_offset),
         }));
     }
     while matches!(nodes.last(), Some(WireNode::Separator)) {
@@ -570,18 +624,25 @@ unsafe fn read_hmenu_tree(
 }
 
 fn encode_entry(e: &ExtMenuEntry) -> String {
-    format!("ITEM\t{}\t{}\t{}", e.clsid, e.cmd_offset, sanitize_label(&e.label))
+    let (verb, label) = (field(&e.verb), field(&e.label));
+    format!("ITEM\t{}\t{}\t{verb}\t{label}", e.clsid, e.cmd_offset)
 }
 
 fn decode_entry(line: &str) -> Option<ExtMenuEntry> {
-    let mut parts = line.splitn(4, '\t');
+    let mut parts = line.splitn(5, '\t');
     if parts.next()? != "ITEM" {
         return None;
     }
     let clsid = parts.next()?.to_string();
     let cmd_offset = parts.next()?.parse::<u32>().ok()?;
+    let verb = parts.next()?.to_string();
     let label = parts.next()?.to_string();
-    Some(ExtMenuEntry { label, clsid, cmd_offset })
+    Some(ExtMenuEntry {
+        label,
+        clsid,
+        cmd_offset,
+        verb,
+    })
 }
 
 fn read_reg_sz(root: HKEY, subkey: &str, value_name: Option<&str>) -> Option<String> {
@@ -656,9 +717,8 @@ fn collect_hkcr_handlers(subkey: &str, out: &mut Vec<String>) {
     unsafe { RegCloseKey(hkey) };
 }
 
-pub fn discover_unblocked_clsids(target: &str) -> Vec<String> {
+pub fn discover_unblocked_clsids(p: &Path) -> Vec<String> {
     let mut out = Vec::new();
-    let p = Path::new(target);
     if p.is_dir() {
         collect_hkcr_handlers(r"Directory\shellex\ContextMenuHandlers", &mut out);
         collect_hkcr_handlers(r"Folder\shellex\ContextMenuHandlers", &mut out);
@@ -789,211 +849,228 @@ fn build_numeric_invoke_info(
     })
 }
 
-fn query_com_handlers_sta(
-    target: &str,
-    clsids: &[String],
-    started: Instant,
-    out: &mut Vec<WireNode>,
-) {
-    // SAFETY: STA COM initialization paired with CoUninitialize below.
-    let hr_init = unsafe { CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED) };
-    let need_uninit = hr_init >= 0;
+/// What the caller asks about.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Asked {
+    /// The extension's class; none stands for all that are registered for the items.
+    clsid: Option<String>,
+    /// The key below `HKEY_CLASSES_ROOT` it is registered under. It may read its settings there.
+    key: Option<String>,
+    /// Shift was held: rows for experts, too.
+    extended: bool,
+}
 
-    let wtarget = wide(target);
-    let mut pidl: *mut c_void = null_mut();
-    let mut sfgao = 0u32;
-    let hr_parse = unsafe { SHParseDisplayName(wtarget.as_ptr(), null_mut(), &mut pidl, 0, &mut sfgao) };
-    if hr_parse >= 0 && !pidl.is_null() {
-        let mut psf: *mut c_void = null_mut();
-        let mut pidl_child: *const c_void = null();
-        if unsafe { SHBindToParent(pidl, &IID_ISHELLFOLDER, &mut psf, &mut pidl_child) } >= 0
-            && !psf.is_null()
-            && !pidl_child.is_null()
-        {
-            let mut data_obj: *mut c_void = null_mut();
-            let psf_vtbl = unsafe { *(psf as *const *const IShellFolderVtbl) };
-            let child_arr = [pidl_child];
-            let hr_do = unsafe {
-                ((*psf_vtbl).get_ui_object_of)(
-                    psf,
-                    null_mut(),
-                    1,
-                    child_arr.as_ptr(),
-                    &IID_IDATAOBJECT,
-                    null_mut(),
-                    &mut data_obj,
-                )
-            };
-            if hr_do >= 0 && !data_obj.is_null() {
-                for clsid in clsids {
-                    if started.elapsed().as_millis() as u64 >= WORKER_SOFT_BUDGET_MS {
-                        break;
-                    }
-                    if is_clsid_blocked_dual(clsid) {
-                        continue;
-                    }
-                    let mut guid = GUID::default();
-                    let wclsid = wide(clsid);
-                    if unsafe { CLSIDFromString(wclsid.as_ptr(), &mut guid) } < 0 {
-                        continue;
-                    }
-                    let mut ext_init: *mut c_void = null_mut();
-                    let hr_ci = unsafe {
-                        CoCreateInstance(
-                            &guid,
-                            null_mut(),
-                            CLSCTX_INPROC_SERVER,
-                            &IID_ISHELLEXTINIT,
-                            &mut ext_init,
-                        )
-                    };
-                    if hr_ci < 0 || ext_init.is_null() {
-                        continue;
-                    }
-                    let ei_vtbl = unsafe { *(ext_init as *const *const IShellExtInitVtbl) };
-                    let hr_ei = unsafe { ((*ei_vtbl).initialize)(ext_init, null(), data_obj, null_mut()) };
-                    if hr_ei >= 0
-                        && let Some(icm) = unsafe { com_qi(ext_init, &IID_ICONTEXTMENU) }
-                    {
-                        let hmenu = unsafe { CreatePopupMenu() };
-                        if !hmenu.is_null() {
-                            let icm_vtbl = unsafe { *(icm as *const *const IContextMenuVtbl) };
-                            let hr_q = unsafe {
-                                ((*icm_vtbl).query_context_menu)(
-                                    icm,
-                                    hmenu,
-                                    0,
-                                    ID_CMD_FIRST,
-                                    ID_CMD_LAST,
-                                    CMF_NORMAL,
-                                )
-                            };
-                            if hr_q >= 0 {
-                                let mut budget = MAX_MENU_ITEMS_PER_HANDLER;
-                                let mut nodes = unsafe {
-                                    read_hmenu_tree(icm, hmenu, clsid, 0, &mut budget)
-                                };
-                                out.append(&mut nodes);
-                            }
-                            unsafe { DestroyMenu(hmenu) };
-                        }
-                        unsafe { com_release(icm) };
-                    }
-                    unsafe { com_release(ext_init) };
-                }
-                unsafe { com_release(data_obj) };
-            }
-            unsafe { com_release(psf) };
+impl Asked {
+    fn from_args(args: &[String]) -> Self {
+        let value = |name: &str| {
+            args.iter()
+                .find_map(|arg| arg.strip_prefix(name))
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+        };
+        Self {
+            clsid: value("--clsid="),
+            key: value("--key="),
+            extended: args.iter().any(|arg| arg == "--extended"),
         }
-        unsafe { CoTaskMemFree(pidl) };
     }
-    if need_uninit {
-        unsafe { CoUninitialize() };
+
+    /// File Explorer always passes `CMF_EXPLORE`. Without any flag some extensions add nothing
+    /// (FastCopy), and a command must be looked for in the menu its row was read from.
+    fn flags(&self) -> u32 {
+        if self.extended {
+            CMF_EXPLORE | CMF_EXTENDEDVERBS
+        } else {
+            CMF_EXPLORE
+        }
     }
 }
 
-fn invoke_com_handler_sta(clsid: &str, cmd_offset: u32, target: &str) -> i32 {
-    if !is_valid_clsid_braced(clsid) || is_clsid_blocked_dual(clsid) {
-        return 5;
+/// The step that failed, and with what.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Failed {
+    step: &'static str,
+    code: i32,
+}
+
+fn check(step: &'static str, code: i32) -> Result<(), Failed> {
+    if code < 0 {
+        Err(Failed { step, code })
+    } else {
+        Ok(())
     }
-    if cmd_offset > MAX_NUMERIC_VERB_U32 {
-        return 6;
+}
+
+/// A registry key below `HKEY_CLASSES_ROOT`, open.
+struct ClassKey(HKEY);
+
+impl ClassKey {
+    fn open(name: &str) -> Option<Self> {
+        let name = wide(name);
+        let mut key: HKEY = null_mut();
+        // SAFETY: the name ends with a zero; `key` takes the answer.
+        let opened =
+            unsafe { RegOpenKeyExW(HKEY_CLASSES_ROOT, name.as_ptr(), 0, KEY_READ, &raw mut key) };
+        (opened == ERROR_SUCCESS).then_some(Self(key))
     }
-    let hr_init = unsafe { CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED) };
-    let need_uninit = hr_init >= 0;
-    let mut exit_rc = 1;
-    let wtarget = wide(target);
-    let mut pidl: *mut c_void = null_mut();
-    let mut sfgao = 0u32;
-    if unsafe { SHParseDisplayName(wtarget.as_ptr(), null_mut(), &mut pidl, 0, &mut sfgao) } >= 0
-        && !pidl.is_null()
-    {
-        let mut psf: *mut c_void = null_mut();
-        let mut pidl_child: *const c_void = null();
-        if unsafe { SHBindToParent(pidl, &IID_ISHELLFOLDER, &mut psf, &mut pidl_child) } >= 0
-            && !psf.is_null()
-            && !pidl_child.is_null()
-        {
-            let mut data_obj: *mut c_void = null_mut();
-            let psf_vtbl = unsafe { *(psf as *const *const IShellFolderVtbl) };
-            let child_arr = [pidl_child];
-            if !psf_vtbl.is_null()
-                && unsafe {
-                    ((*psf_vtbl).get_ui_object_of)(
-                        psf,
-                        null_mut(),
-                        1,
-                        child_arr.as_ptr(),
-                        &IID_IDATAOBJECT,
-                        null_mut(),
-                        &mut data_obj,
-                    )
-                } >= 0
-                && !data_obj.is_null()
-            {
-                let mut guid = GUID::default();
-                let wclsid = wide(clsid);
-                let mut ext_init: *mut c_void = null_mut();
-                if unsafe { CLSIDFromString(wclsid.as_ptr(), &mut guid) } >= 0
-                    && unsafe {
-                        CoCreateInstance(
-                            &guid,
-                            null_mut(),
-                            CLSCTX_INPROC_SERVER,
-                            &IID_ISHELLEXTINIT,
-                            &mut ext_init,
-                        )
-                    } >= 0
-                    && !ext_init.is_null()
-                {
-                    let ei_vtbl = unsafe { *(ext_init as *const *const IShellExtInitVtbl) };
-                    if !ei_vtbl.is_null()
-                        && unsafe { ((*ei_vtbl).initialize)(ext_init, null(), data_obj, null_mut()) } >= 0
-                        && let Some(icm) = unsafe { com_qi(ext_init, &IID_ICONTEXTMENU) }
-                    {
-                        let hmenu = unsafe { CreatePopupMenu() };
-                        if !hmenu.is_null() {
-                            let icm_vtbl = unsafe { *(icm as *const *const IContextMenuVtbl) };
-                            if !icm_vtbl.is_null()
-                                && unsafe {
-                                    ((*icm_vtbl).query_context_menu)(
-                                        icm,
-                                        hmenu,
-                                        0,
-                                        ID_CMD_FIRST,
-                                        ID_CMD_LAST,
-                                        CMF_NORMAL,
-                                    )
-                                } >= 0
-                            {
-                                let ansi_dir = Path::new(target)
-                                    .parent()
-                                    .map(|p| wide(&p.to_string_lossy()))
-                                    .and_then(|w| wide_dir_to_acp_nul(&w));
-                                if let Some(info) =
-                                    build_numeric_invoke_info(cmd_offset, ansi_dir.as_deref())
-                                    && unsafe { ((*icm_vtbl).invoke_command)(icm, &info) } >= 0
-                                {
-                                    exit_rc = 0;
-                                }
-                                drop(ansi_dir);
-                            }
-                            unsafe { DestroyMenu(hmenu) };
-                        }
-                        unsafe { com_release(icm) };
-                    }
-                    unsafe { com_release(ext_init) };
-                }
-                unsafe { com_release(data_obj) };
-            }
-            unsafe { com_release(psf) };
+}
+
+impl Drop for ClassKey {
+    fn drop(&mut self) {
+        // SAFETY: opened above, closed once.
+        unsafe { RegCloseKey(self.0) };
+    }
+}
+
+/// An extension that was given the items, and its rows in a menu of their own.
+struct Extension {
+    menu: *mut c_void,
+    rows: HMENU,
+}
+
+impl Extension {
+    /// Loads it the way File Explorer does: all items, no folder, and the key it is registered
+    /// under.
+    fn load(clsid: &str, asked: &Asked, items: &Items) -> Result<Self, Failed> {
+        if !is_valid_clsid_braced(clsid) || is_clsid_blocked_dual(clsid) {
+            return Err(Failed {
+                step: "allow",
+                code: E_ACCESSDENIED,
+            });
         }
-        unsafe { CoTaskMemFree(pidl) };
+        let name = wide(clsid);
+        let mut class = GUID::default();
+        // SAFETY: the name ends with a zero; `class` takes the answer.
+        check("class", unsafe {
+            CLSIDFromString(name.as_ptr(), &raw mut class)
+        })?;
+        let mut object: *mut c_void = null_mut();
+        // SAFETY: valid IDs; `object` takes the answer.
+        check("create", unsafe {
+            CoCreateInstance(
+                &raw const class,
+                null_mut(),
+                CLSCTX_INPROC_SERVER,
+                &IID_ISHELLEXTINIT,
+                &raw mut object,
+            )
+        })?;
+        let key = asked.key.as_deref().and_then(ClassKey::open);
+        // SAFETY: a COM object starts with the pointer to its table.
+        let table = unsafe { *object.cast::<*const IShellExtInitVtbl>() };
+        // SAFETY: the items and the key live during the call; an extension that wants more of
+        // them keeps its own.
+        let given = unsafe {
+            ((*table).initialize)(
+                object,
+                null(),
+                items.data(),
+                key.as_ref().map_or(null_mut(), |key| key.0),
+            )
+        };
+        drop(key);
+        // SAFETY: a live COM object.
+        let menu = unsafe { com_qi(object, &IID_ICONTEXTMENU) };
+        // SAFETY: the reference from above, let go of once.
+        unsafe { com_release(object) };
+        let loaded = Self {
+            menu: menu.unwrap_or(null_mut()),
+            // SAFETY: a plain call. The menu is destroyed with `loaded`.
+            rows: unsafe { CreatePopupMenu() },
+        };
+        check("initialize", given)?;
+        if loaded.menu.is_null() {
+            return Err(Failed {
+                step: "menu",
+                code: E_NOINTERFACE,
+            });
+        }
+        if loaded.rows.is_null() {
+            return Err(Failed {
+                step: "rows",
+                code: E_FAIL,
+            });
+        }
+        // SAFETY: as above.
+        let table = unsafe { *loaded.menu.cast::<*const IContextMenuVtbl>() };
+        // SAFETY: a live extension and an empty menu.
+        check("rows", unsafe {
+            ((*table).query_context_menu)(
+                loaded.menu,
+                loaded.rows,
+                0,
+                ID_CMD_FIRST,
+                ID_CMD_LAST,
+                asked.flags(),
+            )
+        })?;
+        Ok(loaded)
     }
-    if need_uninit {
-        unsafe { CoUninitialize() };
+
+    fn read(&self, clsid: &str) -> Vec<WireNode> {
+        let mut budget = MAX_MENU_ITEMS_PER_HANDLER;
+        // SAFETY: a live extension and its own menu.
+        unsafe { read_hmenu_tree(self.menu, self.rows, clsid, 0, &mut budget) }
     }
-    exit_rc
+
+    /// Runs row `offset` for items in `folder`.
+    fn run(&self, offset: u32, folder: Option<&Path>) -> Result<(), Failed> {
+        let folder = folder.and_then(|folder| wide_dir_to_acp_nul(&items::wide(folder)));
+        let command = build_numeric_invoke_info(offset, folder.as_deref()).ok_or(Failed {
+            step: "row",
+            code: E_INVALIDARG,
+        })?;
+        // The user has just clicked, so what the command opens may come to the front. Refused when
+        // the caller had not that right either.
+        // SAFETY: a plain call.
+        unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+        // SAFETY: a COM object starts with the pointer to its table.
+        let table = unsafe { *self.menu.cast::<*const IContextMenuVtbl>() };
+        // SAFETY: a live extension; the command and the folder's name live during the call.
+        check(RUN, unsafe {
+            ((*table).invoke_command)(self.menu, &raw const command)
+        })
+    }
+}
+
+impl Drop for Extension {
+    fn drop(&mut self) {
+        // SAFETY: made in `load`, destroyed once.
+        unsafe { DestroyMenu(self.rows) };
+        // SAFETY: the reference from `load`, or null, which is left alone.
+        unsafe { com_release(self.menu) };
+    }
+}
+
+/// The step in which the extension itself is at work.
+const RUN: &str = "run";
+
+/// Runs row `offset` of the extension.
+fn run_command(asked: &Asked, offset: u32, paths: &[PathBuf]) -> Result<(), Failed> {
+    let clsid = asked.clsid.as_deref().ok_or(Failed {
+        step: "class",
+        code: E_INVALIDARG,
+    })?;
+    let items = Items::open(paths).map_err(|code| Failed {
+        step: "items",
+        code,
+    })?;
+    Extension::load(clsid, asked, &items)?.run(offset, paths.first().and_then(|p| p.parent()))
+}
+
+/// The items' paths, from the caller.
+fn given_paths() -> std::io::Result<Vec<PathBuf>> {
+    let mut bytes = Vec::new();
+    std::io::stdin().lock().read_to_end(&mut bytes)?;
+    Ok(items::decode(&bytes))
+}
+
+fn encoded(paths: &[PathBuf]) -> Vec<u8> {
+    paths
+        .iter()
+        .flat_map(|path| items::wide(path))
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 pub fn query_sandboxed(
@@ -1056,97 +1133,157 @@ pub fn query_sandboxed(
     }
 
     if let Some(mut stdin) = child.stdin.take() {
-        let _ = writeln!(stdin, "{target_path}");
-        let _ = stdin.flush();
+        let _ = stdin.write_all(&encoded(&[PathBuf::from(target_path)]));
     }
 
-    let (tx, rx) = mpsc::sync_channel::<Result<Vec<ExtMenuEntry>, String>>(1);
+    let (tx, rx) = mpsc::channel::<String>();
     if let Some(stdout) = child.stdout.take() {
-        let _ = std::thread::Builder::new().name("rex-ext-reader".into()).spawn(move || {
-            let reader = BufReader::new(stdout);
-            let mut items = Vec::new();
-            let mut saw_end = false;
-            for line in reader.lines().map_while(Result::ok) {
-                if line == "END" {
-                    saw_end = true;
-                    break;
+        let _ = std::thread::Builder::new()
+            .name("rex-ext-reader".into())
+            .spawn(move || {
+                for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                    if tx.send(line).is_err() {
+                        return;
+                    }
                 }
-                if let Some(e) = decode_entry(&line) {
-                    items.push(e);
-                }
-            }
-            let _ = tx.send(if saw_end { Ok(items) } else { Err("ext-host-crashed-eof".into()) });
-        });
+            });
     }
 
-    let outcome = rx.recv_timeout(Duration::from_millis(EXT_HOST_TIMEOUT_MS));
-    let elapsed_ms = start.elapsed().as_millis() as u64;
-    let res = match outcome {
-        Ok(Ok(items)) => {
-            breaker.record_success(clsid_tag);
-            SandboxQueryResult { items, elapsed_ms, faulted: None }
-        }
-        Ok(Err(reason)) => {
-            breaker.record_fault(clsid_tag);
-            SandboxQueryResult { items: Vec::new(), elapsed_ms, faulted: Some(reason) }
-        }
-        Err(_) => {
-            if !job.is_null() {
-                unsafe { let _ = TerminateJobObject(job, 1); }
-            }
-            let _ = child.kill();
-            breaker.record_fault(clsid_tag);
-            SandboxQueryResult {
-                items: Vec::new(),
-                elapsed_ms,
-                faulted: Some("timeout-500ms-killed".into()),
-            }
+    let mut items = Vec::new();
+    let mut limit = Instant::now() + OPEN_LIMIT;
+    let faulted = loop {
+        match rx.recv_timeout(limit.saturating_duration_since(Instant::now())) {
+            Ok(line) if line == "READY" => limit = Instant::now() + EXT_LIMIT,
+            Ok(line) if line == "END" => break None,
+            Ok(line) => items.extend(decode_entry(&line)),
+            Err(mpsc::RecvTimeoutError::Disconnected) => break Some("ended-early".to_owned()),
+            Err(mpsc::RecvTimeoutError::Timeout) => break Some("too-slow-killed".to_owned()),
         }
     };
+    let elapsed_ms = start.elapsed().as_millis() as u64;
+    if faulted.is_some() {
+        items.clear();
+        breaker.record_fault(clsid_tag);
+        if !job.is_null() {
+            unsafe {
+                let _ = TerminateJobObject(job, 1);
+            }
+        }
+        let _ = child.kill();
+    } else {
+        breaker.record_success(clsid_tag);
+    }
     let _ = child.wait();
     if !job.is_null() {
         unsafe { let _ = CloseHandle(job); }
     }
-    res
+    SandboxQueryResult {
+        items,
+        elapsed_ms,
+        faulted,
+    }
 }
 
-fn run_worker(fault_mode: Option<&str>, filter_clsid: Option<&str>) -> i32 {
-    if let Some(mode) = fault_mode {
-        if mode == "hang" {
-            std::thread::sleep(Duration::from_secs(10));
-            return 0;
-        }
-        if mode == "crash" {
-            return -1073741819; // STATUS_ACCESS_VIOLATION
-        }
-    }
-    let started = Instant::now();
-    let mut line = String::new();
-    if std::io::stdin().read_line(&mut line).is_err() {
-        return 1;
-    }
-    let target = line.trim();
-    let clsids = match filter_clsid {
-        Some(c) if is_valid_clsid_braced(c) && !is_clsid_blocked_dual(c) => vec![c.to_string()],
-        Some(_) => Vec::new(),
-        None => discover_unblocked_clsids(target),
-    };
-    let mut entries = Vec::new();
-    if !clsids.is_empty() && Path::new(target).exists() {
-        query_com_handlers_sta(target, &clsids, started, &mut entries);
-    }
+/// Reads the rows of one extension, or of all for the first item (`--probe`).
+fn run_worker(fault_mode: Option<&str>, asked: &Asked) -> i32 {
     let mut out = std::io::stdout().lock();
-    emit_wire_nodes(&entries, &mut out);
+    let Ok(paths) = given_paths() else {
+        return 1;
+    };
+    if fault_mode == Some("slow-items") {
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    // SAFETY: the first COM call of this thread. COM ends with the process, which ends with this
+    // work: what an extension does while it is unloaded is waited for by nobody.
+    unsafe { OleInitialize(null_mut()) };
+    let items = match Items::open(&paths) {
+        Ok(items) => items,
+        Err(code) => {
+            let _ = writeln!(out, "FAILED\titems\t{code:#010x}\nEND");
+            return 1;
+        }
+    };
+    let _ = writeln!(out, "READY");
+    let _ = out.flush();
+    match fault_mode {
+        Some("hang") => std::thread::sleep(Duration::from_secs(10)),
+        Some("crash") => return -1073741819, // STATUS_ACCESS_VIOLATION
+        _ => {}
+    }
+    let ready = Instant::now();
+    let all = asked.clsid.is_none();
+    let clsids = asked.clsid.clone().map_or_else(
+        || {
+            paths
+                .first()
+                .map_or_else(Vec::new, |first| discover_unblocked_clsids(first))
+        },
+        |clsid| vec![clsid],
+    );
+    for clsid in &clsids {
+        if all && ready.elapsed() >= ALL_BUDGET {
+            break;
+        }
+        match Extension::load(clsid, asked, &items) {
+            Ok(extension) => emit_wire_nodes(&extension.read(clsid), &mut out),
+            // Most say that they have nothing for these items this way.
+            Err(Failed { step, code }) => {
+                let _ = writeln!(out, "NOTE\t{clsid}\t{step}\t{code:#010x}");
+            }
+        }
+    }
     let _ = writeln!(out, "END");
     let _ = out.flush();
     0
 }
 
+/// Runs a row, says how that went and stays while the command goes on.
+fn run_invoke(asked: &Asked, offset: Option<u32>) -> i32 {
+    // SAFETY: the first COM call of this thread; COM ends with the process.
+    unsafe { OleInitialize(null_mut()) };
+    stay::hold();
+    let ran = match (given_paths(), offset) {
+        (Ok(paths), Some(offset)) => run_command(asked, offset, &paths),
+        _ => Err(Failed {
+            step: "row",
+            code: E_INVALIDARG,
+        }),
+    };
+    // Whether the extension got to work. What it does then may go on whatever it says.
+    let (began, answer) = match ran {
+        Ok(()) => (true, "DONE".to_owned()),
+        Err(Failed { step, code }) => (step == RUN, format!("FAILED\t{step}\t{code:#010x}")),
+    };
+    {
+        let mut out = std::io::stdout().lock();
+        // The caller may be gone by now, the command goes on all the same.
+        let _ = writeln!(out, "{answer}");
+        let _ = out.flush();
+    }
+    if began {
+        stay::while_it_goes_on(stay::QUIET, stay::UNSEEN);
+        // What the command copied lives in this process until it is handed to the system.
+        // SAFETY: OLE is running on this thread.
+        unsafe { OleFlushClipboard() };
+    }
+    i32::from(ran.is_err())
+}
+
 fn run_selftest(out_path: Option<&str>) -> i32 {
     let mut breaker = ExtensionBreaker::default();
-    // 1. 10s hang killed by 500ms JobObject
+    // 1. An extension that hangs is ended when its time is up
     let hang = query_sandboxed(r"C:\Windows\notepad.exe", "{HANG-TEST}", Some("hang"), None, &mut breaker);
-    let hang_ok = hang.faulted.as_deref() == Some("timeout-500ms-killed") && hang.elapsed_ms < 1500;
+    let hang_ok = hang.faulted.as_deref() == Some("too-slow-killed")
+        && u128::from(hang.elapsed_ms) < (EXT_LIMIT + OPEN_LIMIT).as_millis();
+    // Items that take a while to open are not held against it
+    let slow = query_sandboxed(
+        r"C:\Windows\notepad.exe",
+        "{SLOW-ITEMS}",
+        Some("slow-items"),
+        None,
+        &mut breaker,
+    );
+    let slow_ok = slow.faulted.is_none() && slow.elapsed_ms >= 1000;
 
     // 2. 2 crashes -> 3rd call 0ms circuit-open
     let c1 = query_sandboxed(r"C:\Windows\notepad.exe", "{CRASH-TEST}", Some("crash"), None, &mut breaker);
@@ -1170,9 +1307,13 @@ fn run_selftest(out_path: Option<&str>) -> i32 {
     let real = query_sandboxed(r"C:\Windows\notepad.exe", "{REAL-PROBE}", None, None, &mut breaker);
     let real_ok = real.faulted.is_none();
 
-    let all_ok = hang_ok && breaker_ok && blocked_ok == S2C_BLOCKED_SHELL_EXT_CLSIDS.len() && real_ok;
+    let all_ok = hang_ok
+        && slow_ok
+        && breaker_ok
+        && blocked_ok == S2C_BLOCKED_SHELL_EXT_CLSIDS.len()
+        && real_ok;
     let report = format!(
-        "REX_EXT_HOST_SELFTEST all_ok={all_ok} hang_ok={hang_ok} hang_ms={} breaker_ok={breaker_ok} breaker_3rd_ms={} blocked={}/{} real_ok={real_ok} real_items={} real_ms={}\n",
+        "REX_EXT_HOST_SELFTEST all_ok={all_ok} hang_ok={hang_ok} hang_ms={} slow_items_ok={slow_ok} breaker_ok={breaker_ok} breaker_3rd_ms={} blocked={}/{} real_ok={real_ok} real_items={} real_ms={}\n",
         hang.elapsed_ms,
         c3.elapsed_ms,
         blocked_ok,
@@ -1201,16 +1342,10 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--worker") {
         let fault = args.iter().find_map(|a| a.strip_prefix("--fault="));
-        let clsid = args.iter().find_map(|a| a.strip_prefix("--clsid="));
-        std::process::exit(run_worker(fault, clsid));
+        std::process::exit(run_worker(fault, &Asked::from_args(&args)));
     }
-    if let Some(pos) = args.iter().position(|a| a == "--invoke")
-        && args.len() > pos + 3
-    {
-        let clsid = &args[pos + 1];
-        let offset = args[pos + 2].parse::<u32>().unwrap_or(0);
-        let target = &args[pos + 3];
-        std::process::exit(invoke_com_handler_sta(clsid, offset, target));
+    if let Some(row) = args.iter().find_map(|a| a.strip_prefix("--invoke=")) {
+        std::process::exit(run_invoke(&Asked::from_args(&args), row.parse().ok()));
     }
     if let Some(pos) = args.iter().position(|a| a == "--probe")
         && let Some(target) = args.get(pos + 1)
@@ -1231,7 +1366,9 @@ fn main() {
             .map(String::as_str);
         std::process::exit(run_selftest(out_path));
     }
-    println!("rex-ext-host: S2C out-of-process STA COM shell extension sandbox (--selftest | --probe <path> | --worker | --invoke)");
+    println!(
+        "rex-ext-host: S2C out-of-process STA COM shell extension sandbox (--selftest | --probe <path> | --worker | --invoke=<row>)"
+    );
 }
 
 #[cfg(test)]
@@ -1255,11 +1392,22 @@ mod tests {
             label: "7-Zip &Extract && Delete\tCtrl+E".into(),
             clsid: "{23170F69-40C1-278A-1000-000100020000}".into(),
             cmd_offset: 3,
+            verb: "SevenZip\nExtract".into(),
         };
         let dec = decode_entry(&encode_entry(&e)).unwrap();
-        assert_eq!(dec.clsid, e.clsid);
-        assert_eq!(dec.cmd_offset, 3);
-        assert_eq!(dec.label, "7-Zip Extract & Delete");
+        assert_eq!(
+            dec,
+            ExtMenuEntry {
+                // The marks stay: the access key is read from them.
+                label: "7-Zip &Extract && Delete".into(),
+                verb: "SevenZip Extract".into(),
+                ..e
+            }
+        );
+        let plain = "ITEM\t{A}\t0\t\tRow";
+        let row = decode_entry(plain).unwrap();
+        assert!(row.verb.is_empty() && row.label == "Row");
+        assert_eq!(encode_entry(&row), plain);
     }
 
     #[test]

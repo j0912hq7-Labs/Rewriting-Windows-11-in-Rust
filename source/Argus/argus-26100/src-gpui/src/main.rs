@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[global_allocator]
+static ALLOCATOR: argus_native::CountingAllocator = argus_native::CountingAllocator::new();
+
 fn main() -> anyhow::Result<()> {
     #[cfg(all(windows, target_arch = "x86_64"))]
     s2c_pe_runtime::anchor();
@@ -16,5 +19,6 @@ fn main() -> anyhow::Result<()> {
             let _ = SetThreadErrorMode(0x8003, std::ptr::null_mut());
         }
     }
+    ALLOCATOR.register();
     argus_native::run()
 }

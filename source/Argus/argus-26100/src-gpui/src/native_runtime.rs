@@ -37,33 +37,69 @@ impl Paths {
 /// Test identities may keep their folders below a root of their own, so that a
 /// sandbox without access to the real application-data folders can run them.
 const TEST_DATA_ROOT: &str = "ARGUS_TEST_DATA_ROOT";
+/// A folder of this account's application data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AppData {
+    Roaming,
+    Local,
+}
+impl AppData {
+    /// The environment variable that names it, and the test folder's name.
+    fn variable(self) -> &'static str {
+        match self {
+            Self::Roaming => "APPDATA",
+            Self::Local => "LOCALAPPDATA",
+        }
+    }
+    /// The folder as Windows knows it, for a start whose environment lacks the
+    /// variable: a program is free to start another with any environment.
+    fn known(self) -> Option<PathBuf> {
+        use std::os::windows::ffi::OsStringExt;
+        use windows::Win32::System::Com::CoTaskMemFree;
+        use windows::Win32::UI::Shell::{
+            FOLDERID_LocalAppData, FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+        };
+        let id = match self {
+            Self::Roaming => &FOLDERID_RoamingAppData,
+            Self::Local => &FOLDERID_LocalAppData,
+        };
+        unsafe {
+            let raw = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
+            let path = std::ffi::OsString::from_wide(raw.as_wide());
+            CoTaskMemFree(Some(raw.0.cast()));
+            Some(path.into())
+        }
+    }
+}
 impl Paths {
-    fn directory(&self, base: &str) -> Result<PathBuf> {
-        self.directory_in(base, |name| std::env::var_os(name))
+    fn directory(&self, base: AppData) -> Result<PathBuf> {
+        self.directory_in(base, |name| std::env::var_os(name), AppData::known)
     }
     /// `<base>\<identifier>`, or `<ARGUS_TEST_DATA_ROOT>\<base>\<identifier>`
     /// for a test identity when that root is set; other identities never move.
     fn directory_in(
         &self,
-        base: &str,
+        base: AppData,
         variable: impl Fn(&str) -> Option<std::ffi::OsString>,
+        known: impl Fn(AppData) -> Option<PathBuf>,
     ) -> Result<PathBuf> {
         if self.id.starts_with("dev.argus.taskmanager.test.")
             && let Some(root) = variable(TEST_DATA_ROOT).filter(|root| !root.is_empty())
         {
-            return Ok(PathBuf::from(root).join(base).join(&self.id));
+            return Ok(PathBuf::from(root).join(base.variable()).join(&self.id));
         }
-        Ok(PathBuf::from(
-            variable(base)
-                .ok_or_else(|| anyhow::anyhow!("application data directory unavailable"))?,
-        )
-        .join(&self.id))
+        variable(base.variable())
+            .filter(|folder| !folder.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| known(base))
+            .map(|folder| folder.join(&self.id))
+            .ok_or_else(|| anyhow::anyhow!("application data directory unavailable"))
     }
     pub fn app_config_dir(&self) -> Result<PathBuf> {
-        self.directory("APPDATA")
+        self.directory(AppData::Roaming)
     }
     pub fn app_local_data_dir(&self) -> Result<PathBuf> {
-        self.directory("LOCALAPPDATA")
+        self.directory(AppData::Local)
     }
     pub fn app_log_dir(&self) -> Result<PathBuf> {
         Ok(self.app_local_data_dir()?.join("logs"))
@@ -84,6 +120,7 @@ pub enum DeskMenuAction {
 pub struct RestoredInfo {
     pub from: String,
     pub away_ms: u64,
+    pub background_interval_ms: Option<u64>,
     pub first_show: Option<bool>,
 }
 
@@ -118,6 +155,10 @@ pub enum HostEvent {
     Restored(RestoredInfo),
     HotkeyChanged,
     ShowUpdate,
+    /// The main window was closed while that exits Argus and takes these
+    /// monitors with it (`Settings::closing_takes`): the interface asks
+    /// first.
+    CloseQuits(crate::settings::ShownMonitors),
     TrayPanel(crate::tray_anchor::Anchor),
     TrayCard {
         open: bool,
@@ -173,6 +214,7 @@ impl HostEvent {
             Self::Restored(_) => "argus-restored",
             Self::HotkeyChanged => "argus-hotkey-changed",
             Self::ShowUpdate => "argus-show-update",
+            Self::CloseQuits(_) => "argus-close-quits",
             Self::TrayPanel(_) => "argus-tray-panel",
             Self::TrayCard { .. } => "argus-tray-card",
             Self::TrayDismiss => "argus-tray-dismiss",
@@ -200,6 +242,7 @@ impl HostEvent {
             (Self::UpdateStatus(_), Self::UpdateStatus(_))
                 | (Self::ThemeChanged { .. }, Self::ThemeChanged { .. })
                 | (Self::LanguageChanged, Self::LanguageChanged)
+                | (Self::CloseQuits(_), Self::CloseQuits(_))
                 | (Self::TaskbarCut, Self::TaskbarCut)
                 | (Self::TaskbarReach, Self::TaskbarReach)
                 | (Self::TaskbarAdjust, Self::TaskbarAdjust)
@@ -276,6 +319,8 @@ impl HostServices {
             elevated: false,
             task_manager_start: false,
             meta: argus_core::meta::MetaStore::inactive(),
+            signatures: argus_core::SignatureStore::inactive(),
+            signature_checks: false,
             services: argus_core::services::ServiceCatalog::default(),
             rules: Arc::new(argus_service::RuleRunner::inactive()),
         };
@@ -383,6 +428,10 @@ impl HostServices {
     pub fn exit(&self, code: i32) {
         self.0.exit.store(code, Ordering::Release);
         self.wake();
+        // The next start waits for the end of this one: it must come.
+        if crate::system_image::MANAGED {
+            crate::leaving::begin(code);
+        }
     }
     pub fn exit_code(&self) -> Option<i32> {
         let code = self.0.exit.load(Ordering::Acquire);
@@ -446,7 +495,7 @@ impl NativeWindow {
 }
 #[cfg(test)]
 mod tests {
-    use super::Paths;
+    use super::{AppData, Paths};
     use std::{ffi::OsString, path::PathBuf};
 
     fn lookup(root: Option<&str>) -> impl Fn(&str) -> Option<OsString> {
@@ -458,6 +507,10 @@ mod tests {
         }
     }
 
+    fn unknown(_: AppData) -> Option<PathBuf> {
+        None
+    }
+
     #[test]
     fn only_test_identities_follow_the_test_data_root() {
         let test = Paths {
@@ -466,22 +519,48 @@ mod tests {
         let real = Paths {
             id: "dev.argus.taskmanager".into(),
         };
+        let roaming = |paths: &Paths, root| {
+            paths
+                .directory_in(AppData::Roaming, lookup(root), unknown)
+                .unwrap()
+        };
         assert_eq!(
-            test.directory_in("APPDATA", lookup(Some(r"D:\work\target\test-profiles")))
-                .unwrap(),
+            roaming(&test, Some(r"D:\work\target\test-profiles")),
             PathBuf::from(r"D:\work\target\test-profiles\APPDATA\dev.argus.taskmanager.test.shots")
         );
         assert_eq!(
-            real.directory_in("APPDATA", lookup(Some(r"D:\work\target\test-profiles")))
-                .unwrap(),
+            roaming(&real, Some(r"D:\work\target\test-profiles")),
             PathBuf::from(r"C:\Users\a\AppData\Roaming\dev.argus.taskmanager")
         );
         for root in [None, Some("")] {
             assert_eq!(
-                test.directory_in("APPDATA", lookup(root)).unwrap(),
+                roaming(&test, root),
                 PathBuf::from(r"C:\Users\a\AppData\Roaming\dev.argus.taskmanager.test.shots")
             );
         }
-        assert!(test.directory_in("LOCALAPPDATA", lookup(None)).is_err());
+    }
+
+    #[test]
+    fn a_start_without_the_variables_asks_windows_for_the_folders() {
+        let real = Paths {
+            id: "dev.argus.taskmanager".into(),
+        };
+        let known = |folder: AppData| {
+            Some(PathBuf::from(r"C:\Users\a\AppData").join(match folder {
+                AppData::Roaming => "Roaming",
+                AppData::Local => "Local",
+            }))
+        };
+        for folder in [AppData::Roaming, AppData::Local] {
+            let expected = known(folder).unwrap().join("dev.argus.taskmanager");
+            // Missing, or there without a value.
+            for value in [None, Some(OsString::new())] {
+                let found = real.directory_in(folder, |_| value.clone(), known).unwrap();
+                assert_eq!(found, expected);
+            }
+            assert!(real.directory_in(folder, |_| None, unknown).is_err());
+            // Windows knows them for the account the tests run in as well.
+            assert!(folder.known().is_some_and(|path| path.is_absolute()));
+        }
     }
 }

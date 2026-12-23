@@ -28,6 +28,8 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::core::{HSTRING, Owned, PWSTR};
 
+use crate::s2c_shell::desktop_actor;
+
 pub(super) const LIMIT: u64 = 256 * 1024;
 
 fn invalid() -> io::Error {
@@ -60,7 +62,43 @@ pub(in crate::s2c_shell) fn sid_text(sid: PSID) -> io::Result<String> {
     unsafe { name.to_string() }.map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-pub(super) fn current_user() -> io::Result<String> {
+/// Who this shell runs for, and who gets the files it makes: the user, or with an administrator's
+/// full rights often the group Administrators.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Account {
+    pub(super) user: String,
+    pub(super) files: String,
+}
+
+/// The account the shortcuts of this shell belong to. With full rights only the administrator this
+/// desktop was found to belong to; without them, the user of this process.
+pub(super) fn current_account() -> io::Result<Account> {
+    let desktop = || {
+        let (user, files) = desktop_actor::accounts()?;
+        Some(Account {
+            user: user.to_owned(),
+            files: files.to_owned(),
+        })
+    };
+    of_the_shell(process_user()?, desktop)
+}
+
+/// `user`: this process's, `None` with full rights.
+fn of_the_shell(
+    user: Option<String>,
+    desktop: impl FnOnce() -> Option<Account>,
+) -> io::Result<Account> {
+    match user {
+        Some(user) => Ok(Account {
+            files: user.clone(),
+            user,
+        }),
+        None => desktop().ok_or_else(invalid),
+    }
+}
+
+/// The user of this process, `None` when it has full rights.
+fn process_user() -> io::Result<Option<String>> {
     let mut token = HANDLE::default();
     // SAFETY: query the primary token of this shell process only.
     unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }?;
@@ -68,8 +106,8 @@ pub(super) fn current_user() -> io::Result<String> {
     let token = unsafe { Owned::new(token) };
     let mut elevation = TOKEN_ELEVATION::default();
     let mut returned = 0;
-    // SAFETY: TokenElevation is fixed-size. An API failure, unexpected
-    // structure or elevated process means that this actor is ineligible.
+    // SAFETY: TokenElevation is fixed-size. An API failure or unexpected
+    // structure means that this actor is ineligible.
     unsafe {
         GetTokenInformation(
             *token,
@@ -79,8 +117,11 @@ pub(super) fn current_user() -> io::Result<String> {
             &mut returned,
         )
     }?;
-    if returned as usize != size_of_val(&elevation) || elevation.TokenIsElevated != 0 {
+    if returned as usize != size_of_val(&elevation) {
         return Err(invalid());
+    }
+    if elevation.TokenIsElevated != 0 {
+        return Ok(None);
     }
     for class in [TokenUIAccess, TokenSessionId] {
         let mut value = 0u32;
@@ -119,7 +160,7 @@ pub(super) fn current_user() -> io::Result<String> {
     }
     // SAFETY: TokenUser returned a complete TOKEN_USER with a live inline SID.
     let user = unsafe { &*data.as_ptr().cast::<TOKEN_USER>() };
-    sid_text(user.User.Sid)
+    sid_text(user.User.Sid).map(Some)
 }
 
 pub(in crate::s2c_shell) fn owner(file: &File) -> io::Result<String> {
@@ -285,8 +326,9 @@ pub(super) struct Stamp {
 }
 
 impl Stamp {
-    pub(super) fn same_owner(&self, user: &str) -> bool {
-        self.user == user
+    /// `owner`: of the file, see [`Account::files`].
+    pub(super) fn same_owner(&self, owner: &str) -> bool {
+        self.user == owner
     }
 }
 
@@ -330,9 +372,9 @@ pub(super) fn read(file: &File) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn stamp(file: &File, user: &str) -> io::Result<Stamp> {
+fn stamp(file: &File, expected: &str) -> io::Result<Stamp> {
     let account = owner(file)?;
-    if account != user {
+    if account != expected {
         return Err(invalid());
     }
     let mut basic = FILE_BASIC_INFO::default();
@@ -360,7 +402,7 @@ fn stamp(file: &File, user: &str) -> io::Result<Stamp> {
 /// The first handle is exclusive. Windows can finalize timestamps only after
 /// it closes. Reopen, check the NTFS identity again and compare every byte.
 /// An unconfirmed write must never create a receipt or trigger a second copy.
-pub(super) fn create(path: &Path, content: &[u8], user: &str) -> io::Result<Option<Stamp>> {
+pub(super) fn create(path: &Path, content: &[u8], owner: &str) -> io::Result<Option<Stamp>> {
     if content.is_empty() || content.len() as u64 > LIMIT {
         return Err(invalid());
     }
@@ -379,22 +421,22 @@ pub(super) fn create(path: &Path, content: &[u8], user: &str) -> io::Result<Opti
     let Ok(check) = open(path, false, LIMIT) else {
         return Ok(None);
     };
-    let Ok(observed) = stamp(&check, user) else {
+    let Ok(observed) = stamp(&check, owner) else {
         return Ok(None);
     };
     Ok((observed.id == id && observed.sha256 == hash(content)).then_some(observed))
 }
 
-pub(super) fn unchanged(path: &Path, user: &str, expected: &Stamp) -> bool {
+pub(super) fn unchanged(path: &Path, owner: &str, expected: &Stamp) -> bool {
     let Ok(file) = open(path, false, LIMIT) else {
         return false;
     };
-    stamp(&file, user).ok().as_ref() == Some(expected)
+    stamp(&file, owner).ok().as_ref() == Some(expected)
 }
 
-pub(super) fn checked(path: &Path, user: &str, expected: &Stamp) -> io::Result<File> {
+pub(super) fn checked(path: &Path, owner: &str, expected: &Stamp) -> io::Result<File> {
     let file = open(path, true, LIMIT)?;
-    if stamp(&file, user)? != *expected {
+    if stamp(&file, owner)? != *expected {
         return Err(invalid());
     }
     Ok(file)
@@ -431,4 +473,33 @@ pub(super) fn archive(file: &File, path: &Path) -> io::Result<()> {
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Full rights alone are no reason to refuse: with the prompt switched off every administrator
+    /// has them. They have to be those of the one this desktop belongs to.
+    #[test]
+    fn full_rights_are_accepted_from_the_owner_of_the_desktop_only() {
+        let admin = || Account {
+            user: "S-1-5-21-20-30-40-500".into(),
+            files: "S-1-5-32-544".into(),
+        };
+        assert_eq!(of_the_shell(None, || Some(admin())).unwrap(), admin());
+        assert!(of_the_shell(None, || None).is_err());
+        let me = of_the_shell(Some("S-1-5-21-20-30-40-1001".into()), || Some(admin())).unwrap();
+        assert_eq!(me.user, "S-1-5-21-20-30-40-1001");
+        assert_eq!(me.files, me.user);
+    }
+
+    /// A test is not the shell of any desktop, whatever its rights are.
+    #[test]
+    fn a_program_that_isnt_the_shell_has_only_its_own_user() {
+        match process_user().unwrap() {
+            Some(user) => assert_eq!(current_account().unwrap().user, user),
+            None => assert!(current_account().is_err()),
+        }
+    }
 }

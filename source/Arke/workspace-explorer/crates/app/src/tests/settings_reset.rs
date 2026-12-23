@@ -181,6 +181,8 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
     let favorites = Some(vec![PathBuf::from(r"C:\r")]);
     let kept = favorites.clone();
     let (_ws, cx) = settings_with(cx, move |s| {
+        // As the image has it (S2C), not as the tests start: one more setting changed otherwise.
+        s.expand_more_options = Settings::default().expand_more_options;
         s.show_hidden = true;
         s.sort_by = SortBy::Size;
         s.theme = ThemeMode::Dark;

@@ -4,6 +4,9 @@ pub(super) const RESULT_MS: u64 = 960;
 pub(super) const SHOW_MS: u64 = 175;
 pub(super) const GRACE_MS: u64 = 135;
 pub(super) const VERIFY_MS: u64 = 720;
+/// The timer looks every 32 ms. After a longer pause the desktop thread was busy, the user has
+/// typed on, and a switch would change the layout in the middle of other text (issue #1337).
+const LATE_MS: u64 = 1500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum View {
@@ -35,11 +38,13 @@ pub(super) struct Selection {
     pub(super) origin: usize,
     len: usize,
     since: u64,
+    seen: u64,
     phase: Phase,
 }
 
 impl Selection {
-    pub(super) fn new(len: usize, current: usize, now: u64, menu: bool) -> Option<Self> {
+    /// `asked` is the time of the chord or the click, not the time its message was handled.
+    pub(super) fn new(len: usize, current: usize, asked: u64, menu: bool) -> Option<Self> {
         if !(1..=4096).contains(&len) || current >= len || (len == 1 && !menu) {
             return None;
         }
@@ -55,9 +60,13 @@ impl Selection {
             selected: if menu { current } else { (current + 1) % len },
             origin: current,
             len,
-            since: now,
+            since: asked,
+            seen: asked,
             phase,
         })
+    }
+    pub(super) fn late(self, now: u64) -> bool {
+        now.saturating_sub(self.seen) >= LATE_MS
     }
     pub(super) fn menu(self) -> bool {
         self.phase == Phase::Browse
@@ -84,7 +93,7 @@ impl Selection {
         }
     }
     pub(super) fn choose(&mut self, index: usize, now: u64, actual: usize) -> Action {
-        if !self.menu() || index >= self.len || actual != self.origin {
+        if !self.menu() || index >= self.len || actual != self.origin || self.late(now) {
             return Action::Hide;
         }
         self.selected = index;
@@ -105,9 +114,10 @@ impl Selection {
         Action::Post(self.selected)
     }
     pub(super) fn poll(&mut self, now: u64, held: bool, actual: usize, cancel: bool) -> Action {
-        if cancel || now < self.since || actual >= self.len {
+        if cancel || now < self.since || actual >= self.len || self.late(now) {
             return Action::Hide;
         }
+        self.seen = now;
         let elapsed = now - self.since;
         match self.phase {
             Phase::Browse => {
@@ -188,13 +198,70 @@ pub(super) fn unique(ids: &[usize]) -> Vec<usize> {
         .collect()
 }
 
-pub(super) fn place(ids: &[usize], actual: usize) -> Option<usize> {
-    ids.iter().position(|v| identity(*v) == identity(actual))
-}
-
 pub(super) fn page(len: usize, slots: usize, selected: usize) -> usize {
     if slots == 0 || len <= slots {
         return 0;
     }
     (selected.min(len - 1) / slots) * slots
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Win+Space at 0 with two layouts, the first one active.
+    fn chord() -> Selection {
+        Selection::new(2, 0, 0, false).unwrap()
+    }
+
+    #[test]
+    fn a_chord_sends_one_switch_after_its_release() {
+        let mut s = chord();
+        assert_eq!(s.poll(10, true, 0, false), Action::Wait);
+        assert_eq!(s.poll(SHOW_MS, true, 0, false), Action::Show(View::Preview));
+        assert_eq!(s.poll(300, false, 0, false), Action::Wait);
+        assert_eq!(s.poll(300 + GRACE_MS, false, 0, false), Action::Post(1));
+        assert_eq!(s.poll(500, false, 0, false), Action::Wait);
+        assert_eq!(s.poll(520, false, 1, false), Action::Show(View::Confirmed));
+    }
+
+    #[test]
+    fn a_switch_is_never_sent_late() {
+        // The message of the chord waited behind other work.
+        let mut s = chord();
+        assert_eq!(s.poll(LATE_MS, false, 0, false), Action::Hide);
+        // The desktop thread stopped while the key was held.
+        let mut s = chord();
+        assert_eq!(s.poll(32, true, 0, false), Action::Wait);
+        assert_eq!(s.poll(32 + LATE_MS, false, 0, false), Action::Hide);
+        // The click on an entry waited.
+        let mut s = Selection::new(2, 0, 0, true).unwrap();
+        assert_eq!(s.poll(32, false, 0, false), Action::Show(View::Menu));
+        assert_eq!(s.choose(1, 32 + LATE_MS, 0), Action::Hide);
+        assert_eq!(s.choose(1, 31 + LATE_MS, 0), Action::Post(1));
+    }
+
+    #[test]
+    fn a_long_hold_is_not_late() {
+        let mut s = chord();
+        for tick in 1..100 {
+            assert_ne!(s.poll(tick * 32, true, 0, false), Action::Hide);
+        }
+        assert_eq!(s.poll(3200, false, 0, false), Action::Wait);
+        assert_eq!(s.poll(3200 + GRACE_MS, false, 0, false), Action::Post(1));
+    }
+
+    #[test]
+    fn a_layout_that_changed_by_itself_gets_no_second_switch() {
+        let mut s = chord();
+        assert_eq!(s.poll(10, true, 1, false), Action::Wait);
+        assert_eq!(s.poll(40, false, 1, false), Action::Wait);
+        assert_eq!(
+            s.poll(40 + GRACE_MS, false, 1, false),
+            Action::Show(View::Confirmed)
+        );
+        // Another window came in front: the adapter reports it as cancelled.
+        let mut s = chord();
+        assert_eq!(s.poll(10, false, 0, true), Action::Hide);
+    }
 }

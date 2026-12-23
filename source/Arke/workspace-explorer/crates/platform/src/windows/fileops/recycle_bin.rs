@@ -10,7 +10,7 @@ use crate::windows::{fast_recycle, purge};
 /// Whether `path` is a top-level Recycle Bin item: `X:/$Recycle.Bin/<SID>/$R...` on NTFS, or
 /// `X:/$Recycle.Bin/$R...` on exFAT and FAT drives, whose bin has no folder per user (#330).
 /// Neither the bin folders themselves nor anything nested inside an item matches.
-pub(crate) fn in_recycle_bin(path: &Path) -> bool {
+pub fn in_recycle_bin(path: &Path) -> bool {
     use std::path::Component;
     let mut parts = path.components();
     let in_bin = matches!(parts.next(), Some(Component::Prefix(_)))
@@ -54,7 +54,9 @@ pub fn purge_recycled(
             shown: item.from.join(&item.name),
         })
         .collect();
+    let started = std::time::Instant::now();
     let result = purge::purge_bin(&entries, progress);
+    super::perform::summarize(items.len(), started, progress, &result);
     let mut bins: Vec<&Path> = entries.iter().filter_map(|e| e.data.parent()).collect();
     bins.sort_unstable();
     bins.dedup();

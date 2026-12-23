@@ -81,6 +81,7 @@ pub(crate) mod folder_options;
 mod folder_options_dialog;
 pub mod gpu_probe;
 mod fm_recovery;
+mod fm_requests;
 mod fm_scroll;
 mod fm_view;
 pub mod immersive;
@@ -89,24 +90,29 @@ mod l10n_ko;
 pub mod l10n_r3_desktop;
 pub mod l10n_r3_misc;
 pub mod l10n_r3_taskbar;
+mod launch;
 pub mod net_flyout;
+pub mod open_rules;
 pub mod open_with_dialog;
 pub mod security_cli;
 mod startup_gate;
+mod logon_items;
 mod machine_once;
 mod managed_shortcut;
 mod control_route;
+mod named_places;
 mod power_flyout;
 mod menu_icons;
+mod menu_letters;
 pub(crate) mod product_entries;
 mod keyboard;
 mod start_ime;
 mod start_focus;
-mod start_handoff;
 mod shell_surface;
 mod minimize_keys;
 mod start_keys;
 mod restore_stack;
+mod shell_loop;
 mod chord_release;
 mod foreground;
 mod package_link;
@@ -116,6 +122,7 @@ mod session;
 mod session_lifecycle;
 mod installation;
 pub(crate) mod user_folders;
+mod type_icon;
 mod update_entries;
 
 /// Only the 26100 line ships Rust settings/control/feature management.
@@ -132,6 +139,7 @@ pub mod wallpaper_com;
 mod window_cycle;
 pub mod winlogon;
 
+use std::ffi::OsString;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
@@ -139,16 +147,17 @@ use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use parking_lot::Mutex;
+use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 
 use crate::cli::Args;
 use crate::instance::{self, OpenRequest, Page, Request, SendOutcome};
+use crate::platform;
 use ffi::{
     COPYDATASTRUCT, ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow,
-    DispatchMessageW, FindWindowW, GetMessageW, GetModuleHandleW, GetShellWindow, GetSystemMetrics,
+    FindWindowW, GetMessageW, GetModuleHandleW, GetShellWindow, GetSystemMetrics,
     HWND, HWND_MESSAGE, LPARAM, LRESULT, MSG, RECT, RegisterClassExW,
     SM_CLEANBOOT, SPI_GETWORKAREA, SendMessageTimeoutW, SendMessageW, SMTO_ABORTIFHUNG,
-    SystemParametersInfoW, TranslateMessage, WM_APP_S2C_OPEN_START, WM_APP_S2C_PROBE_TRAY_COUNT,
+    SystemParametersInfoW, WM_APP_S2C_OPEN_START, WM_APP_S2C_PROBE_TRAY_COUNT,
     WM_APP_S2C_REFRESH_DESKTOP, WM_APP_S2C_TOGGLE_START, WM_APP_S2C_TOGGLE_THEME, WM_COPYDATA,
     WNDCLASSEXW, WPARAM, wide,
 };
@@ -169,14 +178,14 @@ fn start_window_ownership(desktop: u32, tray: u32, start: u32) -> &'static str {
 static SHELL_OWNER: AtomicBool = AtomicBool::new(false);
 static SHELL_QUITTING: AtomicBool = AtomicBool::new(false);
 static FORCE_WIN32_FALLBACK: AtomicBool = AtomicBool::new(false);
-static WORKER_SUPERVISOR_ACTIVE: AtomicBool = AtomicBool::new(false);
 static COM_MTA_SERVER_CLAIMED: AtomicBool = AtomicBool::new(false);
-static LAST_FM_SPEC: Mutex<Option<FmLaunchSpec>> = Mutex::new(None);
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const MSGFLT_ALLOW: u32 = 1;
 const S2C_FM_SUPERVISOR_CLASS: &str = "S2C_FmSupervisorWnd";
 const S2C_FM_LAUNCH_COPYDATA_MAGIC: usize = 0x5332_4346;
+/// Two paths of the greatest length Windows knows and the rest.
+const FM_REQUEST_LIMIT: u32 = 4 * 65_536;
 
 /// Target specification for launching or forwarding a File Manager request to Tier-2
 /// (`C:\Windows\explorer.exe --s2c-fm-worker`).
@@ -462,6 +471,11 @@ fn write_or_print(args: &[String], text: &str) {
     }
 }
 
+/// Whether this plain `explorer.exe` was started for the shell and opens no window
+pub(crate) fn sent_for_the_shell() -> bool {
+    immersive::sent_for_the_shell()
+}
+
 /// Attempts to claim Tier-1 Desktop Shell ownership when `explorer.exe` is started with no folder/page args.
 /// Returns `Some(guard)` if this process should run as the pure-Win32 GDI Tier-1 Desktop Shell!
 pub fn try_claim_desktop_shell(has_explicit_args: bool) -> Option<winlogon::ShellMutexGuard> {
@@ -483,13 +497,12 @@ unsafe extern "system" fn fm_supervisor_wnd_proc(
         let cds = unsafe { &*(l as *const COPYDATASTRUCT) };
         if cds.dw_data == S2C_FM_LAUNCH_COPYDATA_MAGIC
             && !cds.lp_data.is_null()
-            && cds.cb_data <= 65_536
+            && cds.cb_data <= FM_REQUEST_LIMIT
         {
             let bytes =
                 unsafe { std::slice::from_raw_parts(cds.lp_data.cast::<u8>(), cds.cb_data as usize) };
             if let Some(spec) = decode_fm_launch_spec(bytes) {
-                dispatch_fm_spec_async(spec);
-                return 1;
+                return LRESULT::from(fm_requests::put(spec));
             }
         }
     }
@@ -572,11 +585,17 @@ pub fn run_tier1_desktop_shell(guard: winlogon::ShellMutexGuard) {
                 | windows::Win32::System::Com::COINIT_DISABLE_OLE1DDE,
         )
     };
+    // SAFETY: a plain call on this thread. Without OLE nothing can be dropped on the desktop.
+    let ole = unsafe { windows::Win32::System::Ole::OleInitialize(None) }
+        .inspect_err(|e| log::warn!("s2c-shell: no OLE on the thread of the desktop: {e}"));
 
     // ShellAppRuntime needs the first opportunity to publish ImmersiveShell.
     // Publishing our Progman first broke both native settings and AppX activation
     // on cold logon. Bound the wait so a damaged runtime cannot block Winlogon.
     let before = std::time::Instant::now();
+    if !logon_items::claim() {
+        immersive::settle();
+    }
     let immersive_hr = immersive::prepare_before_desktop();
     log::info!(
         "s2c-shell: pre-desktop immersive runtime hr=0x{:08X} elapsed_ms={}",
@@ -592,11 +611,15 @@ pub fn run_tier1_desktop_shell(guard: winlogon::ShellMutexGuard) {
     if owner_retry.is_some() && desktop_actor::eligible() {
         owner_retry = None;
     }
+    if owner_retry.is_none() {
+        user_folders::owner_known();
+    }
     log::info!("s2c-boot: desktop elapsed_ms={}", elapsed());
     let h_tray = taskbar::create_taskbar_window();
     session_lifecycle::observe(h_tray);
     log::info!("s2c-boot: taskbar elapsed_ms={} immersive_hr=0x{:08X}",
         elapsed(), immersive::last_start_hr() as u32);
+    desktop::show_files();
     log::info!(
         "s2c-shell: Tier-1 GDI windows ready (desk=0x{:X}, tray=0x{:X}, sup=0x{:X})",
         h_desk as usize,
@@ -608,13 +631,14 @@ pub fn run_tier1_desktop_shell(guard: winlogon::ShellMutexGuard) {
     winlogon::signal_winlogon_ready();
     winlogon::broadcast_taskbar_created();
     taskbar::reassert_taskman_ownership();
-    winlogon::run_session_startup_once();
+    logon_items::start();
     let package_subscription = package_events::observe();
     package_events::prepare_local_pinyin();
     // Settings search uses the preselected 29716 catalog on first use.
     log::info!("s2c-boot: message loop elapsed_ms={} immersive_hr=0x{:08X}",
         elapsed(), immersive::last_start_hr() as u32);
 
+    shell_loop::watch();
     let mut msg: MSG = unsafe { std::mem::zeroed() };
     while unsafe { GetMessageW(&mut msg, null_mut(), 0, 0) } > 0 {
         if owner_retry.is_some()
@@ -630,24 +654,16 @@ pub fn run_tier1_desktop_shell(guard: winlogon::ShellMutexGuard) {
             // logon, autoruns, RunOnce, consent or readiness notifications.
             log::info!("s2c-shell: OOBE complete, rechecking interactive owner");
             desktop_actor::initialize();
+            user_folders::owner_known();
             if desktop_actor::eligible() {
-                taskbar::refresh_logo_registration(h_tray);
                 package_events::prepare_local_pinyin();
             }
         }
-        taskbar::route_thread_hotkey(&mut msg, h_tray);
-        let dispatched = std::time::Instant::now();
-        unsafe {
-            let _ = TranslateMessage(&msg);
-            let _ = DispatchMessageW(&msg);
-        }
-        if dispatched.elapsed().as_millis() >= 750 {
-            log::warn!("s2c-shell: slow dispatch hwnd={:#x} message={:#x} elapsed_ms={}",
-                msg.hwnd as usize,msg.message,dispatched.elapsed().as_millis());
-        }
+        shell_loop::dispatch(&msg);
     }
 
     log::info!("s2c-desktop: loop ended message={:#x} quit_requested={}", msg.message, is_quitting());
+    immersive::let_go();
     session_lifecycle::release(h_tray);
     let _ = crate::crashlog::flush(Duration::from_millis(100));
     drop(package_subscription);
@@ -661,6 +677,10 @@ pub fn run_tier1_desktop_shell(guard: winlogon::ShellMutexGuard) {
     taskbar::destroy_taskbar();
     desktop::destroy_desktop();
 
+    if ole.is_ok() {
+        // SAFETY: pairs with the successful OleInitialize above; no window takes drops any more.
+        unsafe { windows::Win32::System::Ole::OleUninitialize() };
+    }
     if com.is_ok() {
         unsafe {
             windows::Win32::System::Com::CoUninitialize();
@@ -697,103 +717,104 @@ pub fn is_hw_only_fail_simulated() -> bool {
 }
 
 /// Builds the command-line arguments for spawning a Tier-2 `explorer.exe --s2c-fm-worker` process.
-pub fn build_fm_worker_args(spec: &FmLaunchSpec, backend: RenderBackend) -> Vec<String> {
-    let mut out = vec!["--s2c-fm-worker".to_owned()];
+pub fn build_fm_worker_args(spec: &FmLaunchSpec, backend: RenderBackend) -> Vec<OsString> {
+    let mut out: Vec<OsString> = vec!["--s2c-fm-worker".into()];
     match backend {
         RenderBackend::Hardware => {}
-        RenderBackend::Warp => out.push("--s2c-force-warp".to_owned()),
-        RenderBackend::Win32 => out.push("--s2c-win32-fallback".to_owned()),
+        RenderBackend::Warp => out.push("--s2c-force-warp".into()),
+        RenderBackend::Win32 => out.push("--s2c-win32-fallback".into()),
     }
     if spec.simulate_dx_fail && backend != RenderBackend::Win32 {
-        out.push("--s2c-simulate-dx-fail".to_owned());
+        out.push("--s2c-simulate-dx-fail".into());
     }
     if spec.background {
-        out.push("--background".to_owned());
+        out.push("--background".into());
     }
     if spec.new_window {
-        out.push("--new-window".to_owned());
+        out.push("--new-window".into());
     }
     if let Some(ref query) = spec.search {
-        out.push("--search".to_owned());
-        out.push(query.clone());
+        out.push("--search".into());
+        out.push(query.into());
     } else if let Some(ref sel) = spec.select {
-        out.push(format!("/select,{}", sel.display()));
+        let mut arg = OsString::from("/select,");
+        arg.push(sel);
+        out.push(arg);
     } else if let Some(page) = spec.page {
         match page {
-            Page::Home => out.push("--s2c-this-pc".to_owned()),
-            Page::RecycleBin => out.push("--s2c-recycle-bin".to_owned()),
+            Page::Home => out.push("--s2c-this-pc".into()),
+            Page::RecycleBin => out.push("--s2c-recycle-bin".into()),
         }
     } else if let Some(ref dir) = spec.path {
-        out.push(dir.to_string_lossy().into_owned());
+        out.push(dir.into());
     }
     out
 }
 
-pub fn encode_fm_launch_spec(spec: &FmLaunchSpec) -> Vec<u8> {
-    let mut fields: Vec<String> = Vec::with_capacity(9);
-    fields.push("s2c_fm_v1".into());
-    fields.push(
-        spec.path
-            .as_ref()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-    );
-    fields.push(
-        spec.select
-            .as_ref()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-    );
-    fields.push(match spec.page {
-        None => String::new(),
-        Some(Page::Home) => "home".into(),
-        Some(Page::RecycleBin) => "recycle".into(),
-    });
-    fields.push(spec.search.clone().unwrap_or_default());
-    fields.push(if spec.new_window { "1" } else { "0" }.into());
-    fields.push(if spec.background { "1" } else { "0" }.into());
-    fields.push(spec.force_env.clone().unwrap_or_default());
-    fields.push(if spec.simulate_dx_fail { "1" } else { "0" }.into());
+const FM_SPEC_FORMAT: &str = "s2c_fm_v2";
 
-    let mut bytes = Vec::new();
-    for f in fields {
-        bytes.extend_from_slice(f.as_bytes());
-        bytes.push(0);
-    }
-    bytes
+/// The request as another `explorer.exe` hands it to the shell: fields in UTF-16, each ended by a
+/// zero, so that a path keeps every unit it has.
+pub fn encode_fm_launch_spec(spec: &FmLaunchSpec) -> Vec<u8> {
+    let text = |text: &str| -> Vec<u16> { text.encode_utf16().collect() };
+    let path = |path: &Option<PathBuf>| {
+        path.as_ref()
+            .map_or_default(|path| platform::sys::os_str_to_wide(path.as_os_str()))
+    };
+    let flag = |on: bool| text(if on { "1" } else { "0" });
+    let fields = [
+        text(FM_SPEC_FORMAT),
+        path(&spec.path),
+        path(&spec.select),
+        text(match spec.page {
+            None => "",
+            Some(Page::Home) => "home",
+            Some(Page::RecycleBin) => "recycle",
+        }),
+        text(spec.search.as_deref().unwrap_or_default()),
+        flag(spec.new_window),
+        flag(spec.background),
+        text(spec.force_env.as_deref().unwrap_or_default()),
+        flag(spec.simulate_dx_fail),
+    ];
+    fields
+        .into_iter()
+        .flat_map(|field| field.into_iter().chain([0]))
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 pub fn decode_fm_launch_spec(bytes: &[u8]) -> Option<FmLaunchSpec> {
-    let mut it = bytes.split(|&b| b == 0);
-    if std::str::from_utf8(it.next()?).ok()? != "s2c_fm_v1" {
+    let (units, []) = bytes.as_chunks::<2>() else {
+        return None;
+    };
+    let units: Vec<u16> = units.iter().map(|&unit| u16::from_le_bytes(unit)).collect();
+    let mut fields = units.split(|&unit| unit == 0);
+    let mut field = || fields.next();
+    let text = |field: &[u16]| String::from_utf16(field).ok();
+    let path = |field: &[u16]| {
+        (!field.is_empty()).then(|| PathBuf::from(platform::sys::os_string_from_wide(field)))
+    };
+    if text(field()?)? != FM_SPEC_FORMAT {
         return None;
     }
-    let next_str = |it: &mut std::slice::Split<'_, u8, _>| -> Option<String> {
-        Some(std::str::from_utf8(it.next()?).ok()?.to_owned())
-    };
-    let path_s = next_str(&mut it)?;
-    let sel_s = next_str(&mut it)?;
-    let page_s = next_str(&mut it)?;
-    let search_s = next_str(&mut it)?;
-    let new_win_s = next_str(&mut it)?;
-    let bg_s = next_str(&mut it)?;
-    let env_s = next_str(&mut it)?;
-    let sim_s = next_str(&mut it)?;
-
-    Some(FmLaunchSpec {
-        path: (!path_s.is_empty()).then(|| PathBuf::from(path_s)),
-        select: (!sel_s.is_empty()).then(|| PathBuf::from(sel_s)),
-        page: match page_s.as_str() {
+    let spec = FmLaunchSpec {
+        path: path(field()?),
+        select: path(field()?),
+        page: match text(field()?)?.as_str() {
             "home" => Some(Page::Home),
             "recycle" => Some(Page::RecycleBin),
             _ => None,
         },
-        search: (!search_s.is_empty()).then_some(search_s),
-        new_window: new_win_s == "1",
-        background: bg_s == "1",
-        force_env: (!env_s.is_empty()).then_some(env_s),
-        simulate_dx_fail: sim_s == "1",
-    })
+        search: Some(text(field()?)?).filter(|text| !text.is_empty()),
+        new_window: text(field()?)? == "1",
+        background: text(field()?)? == "1",
+        force_env: Some(text(field()?)?).filter(|text| !text.is_empty()),
+        simulate_dx_fail: text(field()?)? == "1",
+    };
+    // The end of the last field: a message that was cut has none.
+    field()?;
+    Some(spec)
 }
 
 fn spec_from_cli_args(args: &Args) -> FmLaunchSpec {
@@ -822,19 +843,24 @@ fn spec_from_cli_args(args: &Args) -> FmLaunchSpec {
     }
 }
 
-fn try_deliver_to_live_worker(spec: &FmLaunchSpec) -> bool {
+/// Hands `spec` to the worker that runs, if one does.
+fn give_to_live_worker(spec: &FmLaunchSpec) -> SendOutcome {
+    let resident = instance::resident_exists();
     if spec.simulate_dx_fail || spec.force_env.is_some() {
-        if instance::resident_exists() {
+        if resident {
             let _ = instance::send(&Request::Quit, Duration::from_secs(2));
             let deadline = Instant::now() + Duration::from_millis(800);
             while instance::resident_exists() && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(25));
             }
         }
-        return false;
+        return SendOutcome::NoServer;
+    }
+    if !resident {
+        return SendOutcome::NoServer;
     }
     if spec.background {
-        return instance::resident_exists();
+        return SendOutcome::Delivered;
     }
     let req = if let Some(ref text) = spec.search {
         Request::Search(text.clone())
@@ -846,22 +872,23 @@ fn try_deliver_to_live_worker(spec: &FmLaunchSpec) -> bool {
             launched_unix_ms: crate::open_request::unix_ms_now(),
             page: spec.page,
             new_window: spec.new_window,
+            from_handler: false,
         })
     };
-    if instance::send(&req, instance::OPEN_TIMEOUT) == SendOutcome::Delivered {
-        if let (Some(folder), Some(item)) = (&spec.path, &spec.select) {
-            let _ = instance::send(
-                &Request::Select {
-                    folder: folder.clone(),
-                    items: vec![item.clone()],
-                },
-                instance::OPEN_TIMEOUT,
-            );
+    let opened = instance::send(&req, instance::OPEN_TIMEOUT);
+    if opened == SendOutcome::Delivered
+        && let (Some(folder), Some(item)) = (&spec.path, &spec.select)
+    {
+        let request = Request::Select {
+            folder: folder.clone(),
+            items: vec![item.clone()],
+        };
+        let selected = instance::send(&request, instance::OPEN_TIMEOUT);
+        if selected != SendOutcome::Delivered {
+            log::warn!("s2c-shell: {} not selected: {selected:?}", item.display());
         }
-        *LAST_FM_SPEC.lock() = Some(spec.clone());
-        return true;
     }
-    false
+    opened
 }
 
 fn try_delegate_to_tier1_supervisor(spec: &FmLaunchSpec) -> bool {
@@ -873,6 +900,10 @@ fn try_delegate_to_tier1_supervisor(spec: &FmLaunchSpec) -> bool {
         return false;
     }
     let payload = encode_fm_launch_spec(spec);
+    // The shell starts the worker or hands the request on. The window that comes of it may take
+    // the place in front that this process has from whoever started it.
+    // SAFETY: a plain request without pointers. Refused, the window opens behind.
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
     let cds = COPYDATASTRUCT {
         dw_data: S2C_FM_LAUNCH_COPYDATA_MAGIC,
         cb_data: payload.len() as u32,
@@ -893,18 +924,18 @@ fn try_delegate_to_tier1_supervisor(spec: &FmLaunchSpec) -> bool {
     ok != 0 && res == 1
 }
 
-fn build_fm_worker_command(spec: &FmLaunchSpec, backend: RenderBackend) -> Option<Command> {
+fn build_fm_worker_command(
+    spec: &FmLaunchSpec,
+    backend: RenderBackend,
+) -> std::io::Result<Command> {
     environment::before_launch();
-    let exe = std::env::current_exe().ok()?;
-    let mut cmd = Command::new(exe);
-    for arg in build_fm_worker_args(spec, backend) {
-        cmd.arg(arg);
-    }
+    let mut cmd = Command::new(std::env::current_exe()?);
+    cmd.args(build_fm_worker_args(spec, backend));
     if let Some(ref val) = spec.force_env {
         cmd.env(gpu_probe::ENV_FORCE_RENDER_BACKEND, val);
     }
     cmd.creation_flags(CREATE_NO_WINDOW);
-    Some(cmd)
+    Ok(cmd)
 }
 
 /// A user stop is final. Retry an unexplained startup failure in memory only.
@@ -928,115 +959,24 @@ fn diagnostic_render_override(spec: &FmLaunchSpec) -> bool {
     spec.simulate_dx_fail || spec.force_env.is_some() || gpu_probe::current_force_env().is_some()
 }
 
-/// Lifetime supervisor for the desktop's file-manager child.
-fn supervise_fm_worker_lifetime(initial_spec: FmLaunchSpec) {
-    *LAST_FM_SPEC.lock() = Some(initial_spec.clone());
-    if WORKER_SUPERVISOR_ACTIVE
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
-        // A supervisor is already starting `--s2c-fm-worker`; wait briefly for its pipe and deliver.
-        let deadline = Instant::now() + Duration::from_secs(4);
-        while Instant::now() < deadline && !is_quitting() {
-            if instance::resident_exists() && try_deliver_to_live_worker(&initial_spec) {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(35));
-        }
-        return;
-    }
-
-    let mut backend = if is_safe_mode() {
+fn worker_backend(spec: &FmLaunchSpec) -> RenderBackend {
+    if is_safe_mode() {
         RenderBackend::Win32
     } else {
-        gpu_probe::resolve_render_backend(
-            initial_spec.force_env.as_deref(),
-            initial_spec.simulate_dx_fail,
-        )
-    };
-    let mut consecutive_crashes = 0u32;
-
-    loop {
-        if is_quitting() {
-            break;
-        }
-        let mut active_spec = LAST_FM_SPEC
-            .lock()
-            .clone()
-            .unwrap_or_else(|| initial_spec.clone());
-        if consecutive_crashes > 0 && active_spec.background {
-            // If a background worker crashed after receiving an open request, restore Home/path visibly.
-            if active_spec.path.is_none() && active_spec.page.is_none() {
-                active_spec.page = Some(Page::Home);
-            }
-            active_spec.background = false;
-        }
-
-        let Some(mut cmd) = build_fm_worker_command(&active_spec, backend) else {
-            break;
-        };
-        let started = Instant::now();
-        let exit_code = match cmd.spawn() {
-            Ok(mut child) => {
-                fm_recovery::watching(child.id());
-                let result = child.wait();
-                fm_recovery::watching(0);
-                match result {
-                    Ok(status) => status.code(),
-                    Err(err) => {
-                        log::warn!("s2c-shell: file worker wait failed ({err})");
-                        None
-                    }
-                }
-            }
-            Err(err) => {
-                log::error!("s2c-shell: failed to spawn --s2c-fm-worker: {err}");
-                break;
-            }
-        };
-
-        if is_quitting() {
-            break;
-        }
-
-        let elapsed = started.elapsed();
-        let reason = fm_recovery::failure(exit_code, elapsed);
-        log::info!(
-            "s2c-shell: --s2c-fm-worker (backend={}) exit={exit_code:?} elapsed_ms={} action={reason:?}",
-            backend.as_reg_str(), elapsed.as_millis()
-        );
-        if reason == fm_recovery::Failure::Stop {
-            break;
-        }
-        consecutive_crashes += 1;
-        let overridden = diagnostic_render_override(&initial_spec)
-            || diagnostic_render_override(&active_spec);
-        if let Some(next) = next_backend(backend, reason, overridden) {
-            backend = next;
-            continue;
-        }
-        log::warn!("s2c-shell: no lower file-worker backend available");
-        break;
+        gpu_probe::resolve_render_backend(spec.force_env.as_deref(), spec.simulate_dx_fail)
     }
-
-    WORKER_SUPERVISOR_ACTIVE.store(false, Ordering::Release);
 }
 
 /// Standalone CLI startup supervisor used only when Tier-1 Desktop Shell's `S2C_FmSupervisorWnd`
 /// is not present in the session: spawns `--s2c-fm-worker`, downgrading `Hardware -> Warp -> Win32`
 /// if it crashes during startup, and returns once the worker pipe is up and stable.
 fn spawn_fm_worker_from_standalone_cli(spec: &FmLaunchSpec) {
-    let mut backend = if is_safe_mode() {
-        RenderBackend::Win32
-    } else {
-        gpu_probe::resolve_render_backend(spec.force_env.as_deref(), spec.simulate_dx_fail)
-    };
+    let mut backend = worker_backend(spec);
     for _attempt in 0..3 {
-        let Some(mut cmd) = build_fm_worker_command(spec, backend) else {
-            return;
-        };
-        let Ok(mut child) = cmd.spawn() else {
-            return;
+        let started = build_fm_worker_command(spec, backend).and_then(|mut cmd| cmd.spawn());
+        let mut child = match started {
+            Ok(child) => child,
+            Err(err) => return log::error!("s2c-shell: file manager not started: {err}"),
         };
         let started = Instant::now();
         let deadline = started + Duration::from_millis(2500);
@@ -1072,34 +1012,14 @@ fn spawn_fm_worker_from_standalone_cli(spec: &FmLaunchSpec) {
     }
 }
 
-// True means the dispatch thread owns this request. Never replay it.
-fn dispatch_fm_spec_async(spec: FmLaunchSpec) -> bool {
-    std::thread::Builder::new()
-        .name("s2c-shell-dispatch".into())
-        .spawn(move || {
-            if try_deliver_to_live_worker(&spec) {
-                return;
-            }
-            if is_shell_owner() {
-                supervise_fm_worker_lifetime(spec);
-            } else if try_delegate_to_tier1_supervisor(&spec) {
-                let deadline = Instant::now() + Duration::from_secs(4);
-                while !instance::resident_exists() && Instant::now() < deadline {
-                    std::thread::sleep(Duration::from_millis(25));
-                }
-            } else {
-                spawn_fm_worker_from_standalone_cli(&spec);
-            }
-        })
-        .is_ok()
-}
-
-fn dispatch_fm_spec_sync(spec: FmLaunchSpec) {
-    if try_deliver_to_live_worker(&spec) {
+/// Opens a folder window: in the shell's own process at once by its line of requests, in any other
+/// one before this returns, since the process then ends.
+fn dispatch_fm_spec(spec: FmLaunchSpec) {
+    if is_shell_owner() {
+        fm_requests::put(spec);
         return;
     }
-    if is_shell_owner() {
-        dispatch_fm_spec_async(spec);
+    if give_to_live_worker(&spec) == SendOutcome::Delivered {
         return;
     }
     if try_delegate_to_tier1_supervisor(&spec) {
@@ -1116,7 +1036,7 @@ fn dispatch_fm_spec_sync(spec: FmLaunchSpec) {
 /// `explorer.exe --s2c-fm-worker` process.
 pub(crate) fn dispatch_cli_args_to_fm_worker(args: &Args) {
     let spec = spec_from_cli_args(args);
-    dispatch_fm_spec_sync(spec);
+    dispatch_fm_spec(spec);
 }
 
 /// Ensures a background Tier-2 `--s2c-fm-worker --background` is running to service COM `-Embedding`
@@ -1130,7 +1050,7 @@ pub fn ensure_background_fm_worker() {
         force_env: gpu_probe::current_force_env(),
         ..FmLaunchSpec::default()
     };
-    dispatch_fm_spec_sync(spec);
+    dispatch_fm_spec(spec);
 }
 
 pub fn try_claim_com_mta_server() -> bool {
@@ -1139,17 +1059,20 @@ pub fn try_claim_com_mta_server() -> bool {
         .is_ok()
 }
 
-pub(crate) fn dispatch_folder_com_open(path: Option<PathBuf>, page: Option<Page>) {
+/// A folder the shell asked for through the folder verbs' COM class; `new_window` for "Open in new
+/// window".
+pub(crate) fn dispatch_folder_com_open(
+    path: Option<PathBuf>,
+    page: Option<Page>,
+    new_window: bool,
+) {
     let spec = FmLaunchSpec {
         path,
         page,
+        new_window,
         ..FmLaunchSpec::default()
     };
-    if is_shell_owner() {
-        dispatch_fm_spec_async(spec);
-    } else {
-        dispatch_fm_spec_sync(spec);
-    }
+    dispatch_fm_spec(spec);
 }
 
 pub(crate) fn dispatch_folder_com_select(folder: PathBuf, items: Vec<PathBuf>) {
@@ -1160,16 +1083,18 @@ pub(crate) fn dispatch_folder_com_select(folder: PathBuf, items: Vec<PathBuf>) {
     }
 }
 
+/// This PC's properties for Arke's own windows: the classic System page in Control Panel. On a
+/// background thread.
+pub(crate) fn show_system_properties() -> std::io::Result<()> {
+    control_route::show_system()
+}
+
 pub fn open_arke_home() {
     let spec = FmLaunchSpec {
         page: Some(Page::Home),
         ..FmLaunchSpec::default()
     };
-    if is_shell_owner() {
-        dispatch_fm_spec_async(spec);
-    } else {
-        dispatch_fm_spec_sync(spec);
-    }
+    dispatch_fm_spec(spec);
 }
 
 pub fn open_arke_recycle_bin() {
@@ -1177,11 +1102,7 @@ pub fn open_arke_recycle_bin() {
         page: Some(Page::RecycleBin),
         ..FmLaunchSpec::default()
     };
-    if is_shell_owner() {
-        dispatch_fm_spec_async(spec);
-    } else {
-        dispatch_fm_spec_sync(spec);
-    }
+    dispatch_fm_spec(spec);
 }
 
 pub fn open_arke_path(path: PathBuf) {
@@ -1189,11 +1110,7 @@ pub fn open_arke_path(path: PathBuf) {
         path: Some(path),
         ..FmLaunchSpec::default()
     };
-    if is_shell_owner() {
-        dispatch_fm_spec_async(spec);
-    } else {
-        dispatch_fm_spec_sync(spec);
-    }
+    dispatch_fm_spec(spec);
 }
 
 pub fn open_arke_select(folder: PathBuf, item: PathBuf) {
@@ -1202,11 +1119,7 @@ pub fn open_arke_select(folder: PathBuf, item: PathBuf) {
         select: Some(item),
         ..FmLaunchSpec::default()
     };
-    if is_shell_owner() {
-        dispatch_fm_spec_async(spec);
-    } else {
-        dispatch_fm_spec_sync(spec);
-    }
+    dispatch_fm_spec(spec);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1222,10 +1135,14 @@ pub enum VirtualRoute {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum VirtualAction {
     Folder(PathBuf),
+    /// A phone or a camera, by its device path.
+    Device(String),
     OpenHome,
     OpenRecycleBin,
     AppsFolder,
     ActivatePackage(String),
+    /// A place on no disk that Arke has no page for: Windows' own window shows it.
+    Native(String),
     Launch { app: String, args: String },
     Blocked,
 }
@@ -1259,6 +1176,17 @@ fn classify_virtual_target(target: &str) -> VirtualAction {
         };
     }
 
+    // A Control Panel page is named by its last part, whatever folder the path starts from
+    // (`::{20D04FE0-...}\::{21EC2020-...}` is Control Panel, not This PC).
+    if let Some(route) = control_route::route(trimmed) {
+        return route;
+    }
+    // A phone is under This PC too: "Open device to view files" of the notice for a new one.
+    if let Some(id) = arke_core::takeover::portable_device(trimmed)
+        && arke_remote::mtp::is_portable(&arke_remote::mtp::DeviceInfo { pnp_id: id.into() })
+    {
+        return VirtualAction::Device(id.into());
+    }
     // "此电脑" / MyComputerFolder
     if lower.contains("20d04fe0-3aea-1069-a2d8-08002b30309d")
         || lower.contains("mycomputerfolder")
@@ -1286,9 +1214,6 @@ fn classify_virtual_target(target: &str) -> VirtualAction {
         return VirtualAction::Folder(PathBuf::from(userprofile));
     }
 
-    if let Some(route) = control_route::route(trimmed) {
-        return route;
-    }
     // Specific Control Panel sub-applets MUST be matched BEFORE generic Control Panel CLSIDs
     // (`::{26EE0668-...}\0\::{A8A91A66-...}`) so Printers/Devices routes to `ms-settings:bluetooth`
     // and never triggers `shell:::{A8A91A66-...}` `"没有注册类"`!
@@ -1324,83 +1249,15 @@ fn classify_virtual_target(target: &str) -> VirtualAction {
         return control_route::home();
     }
 
-    if let Some(rest) = lower.strip_prefix("shell:") {
-        let appdata =
-            std::env::var("APPDATA").unwrap_or_else(|_| format!(r"{userprofile}\AppData\Roaming"));
-        let local = std::env::var("LOCALAPPDATA")
-            .unwrap_or_else(|_| format!(r"{userprofile}\AppData\Local"));
-        let progdata = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
-        let public_dir = std::env::var("PUBLIC").unwrap_or_else(|_| r"C:\Users\Public".into());
-        let sysroot = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        let progfiles =
-            std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into());
-        let progfiles_x86 =
-            std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into());
-
-        let mapped = match rest.trim() {
-            "profile" | "usersfilesfolder" => Some(PathBuf::from(&userprofile)),
-            "desktop" => Some(PathBuf::from(format!(r"{userprofile}\Desktop"))),
-            "common desktop" => Some(PathBuf::from(format!(r"{public_dir}\Desktop"))),
-            "documents" | "personal" => Some(PathBuf::from(format!(r"{userprofile}\Documents"))),
-            "common documents" => Some(PathBuf::from(format!(r"{public_dir}\Documents"))),
-            "downloads" => Some(PathBuf::from(format!(r"{userprofile}\Downloads"))),
-            "my pictures" | "pictures" => Some(PathBuf::from(format!(r"{userprofile}\Pictures"))),
-            "my music" | "music" => Some(PathBuf::from(format!(r"{userprofile}\Music"))),
-            "my video" | "videos" => Some(PathBuf::from(format!(r"{userprofile}\Videos"))),
-            "savedgames" | "saved games" => {
-                Some(PathBuf::from(format!(r"{userprofile}\Saved Games")))
-            }
-            "startup" => Some(PathBuf::from(format!(
-                r"{appdata}\Microsoft\Windows\Start Menu\Programs\Startup"
-            ))),
-            "common startup" => Some(PathBuf::from(format!(
-                r"{progdata}\Microsoft\Windows\Start Menu\Programs\Startup"
-            ))),
-            "programs" => Some(PathBuf::from(format!(
-                r"{appdata}\Microsoft\Windows\Start Menu\Programs"
-            ))),
-            "common programs" => Some(PathBuf::from(format!(
-                r"{progdata}\Microsoft\Windows\Start Menu\Programs"
-            ))),
-            "start menu" => Some(PathBuf::from(format!(
-                r"{appdata}\Microsoft\Windows\Start Menu"
-            ))),
-            "common start menu" => Some(PathBuf::from(format!(
-                r"{progdata}\Microsoft\Windows\Start Menu"
-            ))),
-            "administrative tools" => Some(PathBuf::from(format!(
-                r"{appdata}\Microsoft\Windows\Start Menu\Programs\Administrative Tools"
-            ))),
-            "common administrative tools" => Some(PathBuf::from(format!(
-                r"{progdata}\Microsoft\Windows\Start Menu\Programs\Administrative Tools"
-            ))),
-            "appdata" => Some(PathBuf::from(appdata)),
-            "local appdata" | "localappdata" => Some(PathBuf::from(&local)),
-            "cache" => Some(PathBuf::from(format!(
-                r"{local}\Microsoft\Windows\INetCache"
-            ))),
-            "sendto" => Some(PathBuf::from(format!(r"{appdata}\Microsoft\Windows\SendTo"))),
-            "recent" => Some(PathBuf::from(format!(r"{appdata}\Microsoft\Windows\Recent"))),
-            "programfiles" | "program files" => Some(PathBuf::from(progfiles)),
-            "programfilesx86" | "program files x86" => Some(PathBuf::from(progfiles_x86)),
-            "windows" => Some(PathBuf::from(&sysroot)),
-            "system" => Some(PathBuf::from(format!(r"{sysroot}\System32"))),
-            "systemx86" => {
-                let wow = PathBuf::from(format!(r"{sysroot}\SysWOW64"));
-                if wow.exists() {
-                    Some(wow)
-                } else {
-                    Some(PathBuf::from(format!(r"{sysroot}\System32")))
-                }
-            }
-            _ => None,
+    if lower.starts_with("shell:") || lower.starts_with("::") {
+        return match named_places::find(trimmed) {
+            Some(named_places::Place::Folder(dir)) => VirtualAction::Folder(dir),
+            Some(named_places::Place::Virtual(name)) => VirtualAction::Native(name),
+            None => VirtualAction::Blocked,
         };
-        if let Some(dir) = mapped {
-            return VirtualAction::Folder(dir);
-        }
     }
 
-    // Never recursively spawn C:\Windows\explorer.exe on unhandled `shell:` / `::` targets.
+    // Never recursively spawn C:\Windows\explorer.exe on anything else.
     if lower.starts_with("http://") || lower.starts_with("https://") {
         return VirtualAction::Launch {
             app: trimmed.to_owned(),
@@ -1410,12 +1267,33 @@ fn classify_virtual_target(target: &str) -> VirtualAction {
     VirtualAction::Blocked
 }
 
+/// The phone with the device path `id`, as Arke names it. The list of phones when Windows does not
+/// have it (it was pulled out again) or takes too long to say so.
+fn phone_folder(id: &str) -> PathBuf {
+    use arke_remote::mtp::Portable as _;
+    /// Windows answers this from its own list, no phone is asked.
+    const LONGEST: Duration = Duration::from_secs(10);
+    let connected = arke_remote::wpd::Wpd::patient(LONGEST)
+        .devices()
+        .unwrap_or_else(|error| {
+            log::warn!("s2c-shell: portable devices are not listed: {error}");
+            Vec::new()
+        });
+    let key = connected
+        .into_iter()
+        .map(|phone| phone.key)
+        .find(|key| arke_remote::mtp::is_key_of(key, id))
+        .unwrap_or_default();
+    PathBuf::from(format!("mtp://{key}"))
+}
+
 /// Resolves virtual shell namespaces (`shell:startup`, `shell:::{CLSID}`, `ms-settings:*`,
 /// Control Panel, etc.) without recursively spawning `C:\Windows\explorer.exe` or triggering
 /// `"没有注册类"` (`REGDB_E_CLASSNOTREG`).
 pub fn resolve_virtual_target(target: &str) -> VirtualRoute {
     match classify_virtual_target(target) {
         VirtualAction::Folder(dir) => VirtualRoute::Folder(dir),
+        VirtualAction::Device(id) => VirtualRoute::Folder(phone_folder(&id)),
         VirtualAction::OpenHome => {
             open_arke_home();
             VirtualRoute::Handled
@@ -1425,20 +1303,12 @@ pub fn resolve_virtual_target(target: &str) -> VirtualRoute {
             VirtualRoute::Handled
         }
         VirtualAction::Launch { app, args } => {
-            ffi::shell_launch(&app, &args);
+            // Here and not on a thread of its own: this process may end as soon as it is answered.
+            launch::run(&launch::Order::new(app, args));
             VirtualRoute::Handled
         }
-        VirtualAction::AppsFolder => {
-            let target = "shell:AppsFolder";
-            if matches!(crate::open_request::hand_back(target), arke_core::takeover::Repeat::Go)
-                && crate::platform::windows::open_in_explorer(target)
-            {
-                VirtualRoute::Handled
-            } else {
-                log::warn!("folder COM: native AppsFolder binding unavailable");
-                VirtualRoute::Failed
-            }
-        }
+        VirtualAction::AppsFolder => native_window("shell:AppsFolder"),
+        VirtualAction::Native(name) => native_window(&name),
         VirtualAction::ActivatePackage(target) => {
             if activation::launch_package(&target) == Some(true) {
                 VirtualRoute::Handled
@@ -1448,6 +1318,32 @@ pub fn resolve_virtual_target(target: &str) -> VirtualRoute {
         }
         VirtualAction::Blocked => VirtualRoute::Failed,
     }
+}
+
+/// Shows a place in Windows' own window, unless it keeps coming back from there.
+fn native_window(target: &str) -> VirtualRoute {
+    if matches!(
+        crate::open_request::hand_back(target),
+        arke_core::takeover::Repeat::Go
+    ) && crate::platform::windows::open_in_explorer(target)
+    {
+        VirtualRoute::Handled
+    } else {
+        log::warn!("folder COM: no native window for {target}");
+        VirtualRoute::Failed
+    }
+}
+
+/// Says in a box that nothing opens under `target`, a name somebody asked for. Waits until the box
+/// is closed: for a process that ends then.
+pub(crate) fn tell_nothing_opens(target: &str) {
+    launch::tell(std::path::Path::new(target), &launch::not_found());
+}
+
+/// [`tell_nothing_opens`] that returns at once.
+pub(crate) fn say_nothing_opens(target: &str) {
+    let target = target.to_owned();
+    launch::hand_over(move || tell_nothing_opens(&target));
 }
 
 pub fn request_shell_quit() {
@@ -1464,6 +1360,35 @@ pub fn request_shell_quit() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phone_named_by_windows_is_opened_and_not_this_pc() {
+        const PC: &str = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
+        const PHONE: &str =
+            r"\\?\usb#vid_04e8&pid_6860#r58m#{6ac27878-a6fa-4155-ba85-f98f491d4f33}";
+        for name in [
+            format!(r"{PC}\{PHONE}"),
+            format!(r"shell:{PC}\{PHONE}\SID-{{10001,x,1}}"),
+        ] {
+            assert_eq!(
+                classify_virtual_target(&name),
+                VirtualAction::Device(PHONE.into()),
+                "{name}"
+            );
+        }
+        // Drives are portable devices of a kind too, and Home shows them.
+        let drive =
+            r"\\?\swd#wpdbusenum#{a1}#0000000000100000#{6ac27878-a6fa-4155-ba85-f98f491d4f33}";
+        assert_eq!(
+            classify_virtual_target(&format!(r"{PC}\{drive}")),
+            VirtualAction::OpenHome
+        );
+        // One that isn't there (anymore): the list of those that are.
+        assert_eq!(
+            phone_folder(PHONE),
+            arke_core::remote::RemoteUrl::devices().to_path()
+        );
+    }
 
     #[test]
     #[ignore = "requires the matching in-place Argus PE"]
@@ -1524,6 +1449,42 @@ mod tests {
             "shell:NotAnActualWindowsFolder"] {
             assert_eq!(classify_virtual_target(target), VirtualAction::Blocked);
         }
+    }
+
+    /// 此电脑 → 属性 and every spelling of the page's own name open the classic System page, not
+    /// Control Panel's front page, This PC or `ms-settings:about` (BRIEF 6.2).
+    #[test]
+    fn the_classic_system_page_is_reached_by_every_virtual_name() {
+        let page = control_route::route("shell:::{BB06C0E4-D293-4f75-8A90-CB05B6477EEE}").unwrap();
+        if !uses_rust_management() {
+            let system = session::system_directory().unwrap();
+            assert_eq!(
+                page,
+                VirtualAction::Launch {
+                    app: format!(r"{system}\control.exe"),
+                    args: "/name Microsoft.System".into(),
+                }
+            );
+        }
+        for target in [
+            "shell:::{BB06C0E4-D293-4f75-8A90-CB05B6477EEE}",
+            r"::{26EE0668-A00A-44D7-9371-BEB064C98683}\0\::{BB06C0E4-D293-4F75-8A90-CB05B6477EEE}",
+            r"shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}\5\::{BB06C0E4-D293-4F75-8A90-CB05B6477EEE}",
+            r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\::{21EC2020-3AEA-1069-A2DD-08002B30309D}\::{BB06C0E4-D293-4F75-8A90-CB05B6477EEE}",
+        ] {
+            assert_eq!(classify_virtual_target(target), page, "{target}");
+        }
+        // The folders around it keep their own meaning.
+        assert_eq!(
+            classify_virtual_target("::{26EE0668-A00A-44D7-9371-BEB064C98683}"),
+            control_route::home()
+        );
+        assert_eq!(
+            classify_virtual_target(
+                r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\::{21EC2020-3AEA-1069-A2DD-08002B30309D}"
+            ),
+            control_route::home()
+        );
     }
 
     #[test]
@@ -1593,12 +1554,23 @@ mod tests {
             "shell:common administrative tools",
             "shell:savedgames",
             "shell:cache",
+            "shell:Contacts",
+            "shell:Links",
+            r"shell:Downloads\Music",
         ] {
             assert!(
                 matches!(classify_virtual_target(name), VirtualAction::Folder(_)),
                 "expected Folder route for {name}"
             );
         }
+        assert!(matches!(
+            classify_virtual_target("shell:Libraries"),
+            VirtualAction::Native(_)
+        ));
+        assert_eq!(
+            classify_virtual_target("shell:nonsense"),
+            VirtualAction::Blocked
+        );
     }
 
     #[test]
@@ -1617,22 +1589,51 @@ mod tests {
         let decoded = decode_fm_launch_spec(&wire).unwrap();
         assert_eq!(decoded, spec);
 
+        let has = |args: &[OsString], arg: &str| args.iter().any(|given| given == arg);
         let hw_args = build_fm_worker_args(&spec, RenderBackend::Hardware);
-        assert!(hw_args.contains(&"--s2c-fm-worker".to_owned()));
-        assert!(hw_args.contains(&"--s2c-simulate-dx-fail".to_owned()));
-        assert!(hw_args.contains(&"/select,C:\\Windows\\System32\\notepad.exe".to_owned()));
-        assert!(!hw_args.contains(&"--s2c-win32-fallback".to_owned()));
+        assert!(has(&hw_args, "--s2c-fm-worker"));
+        assert!(has(&hw_args, "--s2c-simulate-dx-fail"));
+        assert!(has(&hw_args, r"/select,C:\Windows\System32\notepad.exe"));
+        assert!(!has(&hw_args, "--s2c-win32-fallback"));
 
         let warp_args = build_fm_worker_args(&spec, RenderBackend::Warp);
-        assert!(warp_args.contains(&"--s2c-force-warp".to_owned()));
+        assert!(has(&warp_args, "--s2c-force-warp"));
 
         let win32_args = build_fm_worker_args(&spec, RenderBackend::Win32);
-        assert!(win32_args.contains(&"--s2c-win32-fallback".to_owned()));
-        assert!(!win32_args.contains(&"--s2c-simulate-dx-fail".to_owned()));
+        assert!(has(&win32_args, "--s2c-win32-fallback"));
+        assert!(!has(&win32_args, "--s2c-simulate-dx-fail"));
 
         assert_eq!(
             winlogon::owner_pid_mutex_name(4242),
             r"Local\S2CShellOwnerPid_4242"
         );
+    }
+
+    /// NTFS takes names that are no valid Unicode, and a name may be nearly as long as Windows'
+    /// longest path. Such a folder used to arrive as another one, or not at all.
+    #[test]
+    fn a_folder_window_is_asked_for_with_the_very_name() {
+        let mut units: Vec<u16> = r"\\?\D:\照片 ".encode_utf16().collect();
+        units.push(0xD800);
+        units.extend(std::iter::repeat_n(u16::from(b'x'), 32_000));
+        let odd = PathBuf::from(platform::sys::os_string_from_wide(&units));
+        let spec = FmLaunchSpec {
+            path: Some(odd.clone()),
+            select: Some(odd.join("文件.txt")),
+            search: Some("tax, 2026".into()),
+            ..FmLaunchSpec::default()
+        };
+        let wire = encode_fm_launch_spec(&spec);
+        assert!(wire.len() < FM_REQUEST_LIMIT as usize);
+        assert_eq!(decode_fm_launch_spec(&wire), Some(spec));
+        for cut in [1, 2, wire.len() / 2, wire.len() - 1] {
+            assert_eq!(decode_fm_launch_spec(&wire[..wire.len() - cut]), None);
+        }
+        let folder = FmLaunchSpec {
+            path: Some(odd.clone()),
+            ..FmLaunchSpec::default()
+        };
+        let args = build_fm_worker_args(&folder, RenderBackend::Hardware);
+        assert_eq!(args.last().map(OsString::as_os_str), Some(odd.as_os_str()));
     }
 }

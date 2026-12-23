@@ -6,7 +6,7 @@ pub(super) mod local_file;
 mod origin;
 pub(super) mod program_events;
 
-use local_file::{Directory, FileId, Stamp, hash};
+use local_file::{Account, Directory, FileId, Stamp, hash};
 use origin::Origin;
 use parking_lot::Mutex;
 use s2c_app_catalog::InstalledApp;
@@ -89,12 +89,12 @@ fn shortcut_leaf(name: &str) -> bool {
 
 struct Store {
     dir: PathBuf,
-    user: String,
+    account: Account,
     _guard: Directory,
 }
 impl Store {
     fn open(create: bool) -> Option<Self> {
-        let user = local_file::current_user().ok()?;
+        let account = local_file::current_account().ok()?;
         let profile = known(&FOLDERID_Profile)?;
         let base = known(&FOLDERID_LocalAppData)?;
         if base != profile.join(r"AppData\Local") {
@@ -111,7 +111,7 @@ impl Store {
         let guard = Directory::open(&dir).ok()?;
         Some(Self {
             dir,
-            user,
+            account,
             _guard: guard,
         })
     }
@@ -123,7 +123,7 @@ impl Store {
         }
         let id = hash(&bytes);
         let path = self.dir.join(format!("{id}.json"));
-        let written = local_file::create(&path, &bytes, &self.user).ok()??;
+        let written = local_file::create(&path, &bytes, &self.account.files).ok()??;
         (written.sha256 == id).then_some(id)
     }
 
@@ -133,7 +133,7 @@ impl Store {
         }
         let path = self.dir.join(format!("{id}.json"));
         let fd = local_file::open(&path, false, 65536).ok()?;
-        if local_file::owner(&fd).ok()? != self.user {
+        if local_file::owner(&fd).ok()? != self.account.files {
             return None;
         }
         let bytes = local_file::read(&fd).ok()?;
@@ -142,8 +142,8 @@ impl Store {
         }
         let receipt: Receipt = serde_json::from_slice(&bytes).ok()?;
         (receipt.product == PRODUCT
-            && receipt.created_by == self.user
-            && receipt.output.same_owner(&self.user)
+            && receipt.created_by == self.account.user
+            && receipt.output.same_owner(&self.account.files)
             && receipt.shell_pid != 0
             && receipt.shell_build == env!("S2C_WINDOWS_BUILD")
             && receipt.source_id == source_id()
@@ -152,8 +152,8 @@ impl Store {
     }
 }
 
-// A standalone file manager, an installer or an elevated helper can never
-// issue or retire a receipt. Unfrozen developer builds cannot issue one.
+// A standalone file manager, an installer or a helper can never issue or
+// retire a receipt. Unfrozen developer builds cannot issue one.
 fn shell_ready() -> bool {
     let id = source_id();
     super::is_shell_owner()
@@ -189,7 +189,7 @@ pub(super) fn create(slot: Slot, source: &Path, path: &Path) -> Option<Result<()
         return None;
     };
     let dir = parent.identity().ok()?;
-    let output = match local_file::create(path, &bytes, &store.user) {
+    let output = match local_file::create(path, &bytes, &store.account.files) {
         Err(error) => return Some(Err(format!("create shortcut: {error}"))),
         Ok(None) => {
             log::warn!("s2c-shortcut: {slot:?} identity unavailable, preserving");
@@ -199,7 +199,7 @@ pub(super) fn create(slot: Slot, source: &Path, path: &Path) -> Option<Result<()
     };
     let receipt = Receipt {
         product: PRODUCT.to_owned(),
-        created_by: store.user.clone(),
+        created_by: store.account.user.clone(),
         shell_pid: std::process::id(),
         shell_build: env!("S2C_WINDOWS_BUILD").into(),
         source_id: source_id().into(),
@@ -237,7 +237,7 @@ pub(super) fn confirmation_due() -> bool {
     })
 }
 
-fn unchanged(record: &Receipt, user: &str) -> bool {
+fn unchanged(record: &Receipt, owner: &str) -> bool {
     let Some(folder) = record.slot.folder() else {
         return false;
     };
@@ -247,7 +247,7 @@ fn unchanged(record: &Receipt, user: &str) -> bool {
     if held.identity().ok().as_ref() != Some(&record.parent) {
         return false;
     }
-    local_file::unchanged(&folder.join(&record.name), user, &record.output)
+    local_file::unchanged(&folder.join(&record.name), owner, &record.output)
 }
 
 fn retire(
@@ -268,7 +268,7 @@ fn retire(
         return false;
     }
     let path = folder.join(&record.name);
-    let Ok(mut file) = local_file::checked(&path, &store.user, &record.output) else {
+    let Ok(mut file) = local_file::checked(&path, &store.account.files, &record.output) else {
         return false;
     };
     // Verify the encoded target against the receipt while holding this
@@ -335,7 +335,9 @@ pub(super) fn reconcile(packages: &HashMap<String, InstalledApp>, complete: bool
         {
             continue;
         }
-        if !unchanged(&record, &store.user) || !pending.observe(id, &previous, Instant::now()) {
+        if !unchanged(&record, &store.account.files)
+            || !pending.observe(id, &previous, Instant::now())
+        {
             continue;
         }
         pending.0.remove(id);

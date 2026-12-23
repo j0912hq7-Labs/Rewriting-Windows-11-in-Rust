@@ -1,16 +1,17 @@
-//! R3 (Bug 8): pure-Rust Win7-style "Open with" dialog (`explorer.exe --s2c-open-with "<path>"`).
-//! OWNER: arke-menus team. API CONTRACT (other teams call this; keep signature stable):
-//!   - `spawn_open_with(path, set_default)`: launches `explorer.exe --s2c-open-with "<path>"
-//!     [--set-default]` as a separate process and returns immediately.
+//! "Open with": who asks the user which program opens a file.
 //!
-//! Why: on 26100 `OpenWith.exe`, `SHOpenWithDialog` and the `openas` verb all go through
-//! `ShowImmersiveOpenWith`. Without the stock immersive XAML host that leaves a 0x0 stub window at
-//! (0,0), so "Open with › Choose another app" seemed to do nothing. This dialog is plain Win32
-//! (user32 controls, no comctl32, no XAML): PerMonitorV2 aware, always centered on the work area
-//! of the monitor under the cursor, never smaller than 440x480 px.
+//! Windows' own window asks first ([`native`]): only what is chosen there counts for every
+//! program. Where it can't be shown Arke's own dialog asks. That is plain Win32 (user32 controls,
+//! no comctl32, no XAML), per-monitor DPI aware, centered on the work area of the monitor under
+//! the cursor, never smaller than 440x480 px, and runs in a process of its own:
+//! `explorer.exe --s2c-open-with "<path>" [--set-default]`. What "always" can keep there is in
+//! [`register`].
 //!
 //! The process is also accepted as the IFEO debugger of `OpenWith.exe`:
 //! `explorer.exe [--s2c-open-with] C:\Windows\System32\OpenWith.exe [-override] "<path>"`.
+
+pub(crate) mod native;
+mod register;
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -20,14 +21,34 @@ use std::path::{Path, PathBuf};
 pub const OPEN_WITH_FLAG: &str = "--s2c-open-with";
 /// Ticks "Always use the selected program" (Properties › Change..., "set default").
 pub const SET_DEFAULT_FLAG: &str = "--set-default";
+/// Leaves "Always use the selected program" unticked for a one-off launch.
+pub const ONCE_FLAG: &str = "--once";
 
 /// Design size of the window, in DIPs.
 const WANT_DIP: (i32, i32) = (480, 540);
 /// Smallest window, in DIPs (never below 440x480 physical pixels either).
 const MIN_DIP: (i32, i32) = (440, 480);
 
-/// Spawns the Open-With dialog process for `path` and returns at once.
+/// Exit codes of the dialog's process: a program was picked, the window was closed without one,
+/// or there was no window.
+const PICKED: u8 = 0;
+const CLOSED: u8 = 1;
+const NO_FILE: u8 = 2;
+const NO_WINDOW: u8 = 3;
+
+/// Asks which program opens `path`, or with `set_default` only which one opens its type from now
+/// on, on a thread of its own: the shell's threads have windows to look after. Returns at once;
+/// what fails later is told in a message box.
 pub fn spawn_open_with(path: &Path, set_default: bool) -> Result<(), String> {
+    spawn_from(None, path, set_default)
+}
+
+/// [`spawn_open_with`] from `owner`, a window of this process.
+pub(super) fn spawn_from(
+    owner: Option<super::ffi::HWND>,
+    path: &Path,
+    set_default: bool,
+) -> Result<(), String> {
     if path.as_os_str().is_empty() {
         return Err("spawn_open_with: empty path".into());
     }
@@ -38,29 +59,44 @@ pub fn spawn_open_with(path: &Path, set_default: bool) -> Result<(), String> {
     } else {
         path.to_path_buf()
     };
-    let exe = std::env::current_exe().map_err(|e| format!("spawn_open_with: {e}"))?;
+    let owner = owner.map(|hwnd| hwnd as usize);
+    std::thread::Builder::new()
+        .name("open-with".to_owned())
+        .spawn(move || {
+            let owner = owner.map(|hwnd| windows::Win32::Foundation::HWND(hwnd as *mut c_void));
+            if let Err(err) = native::choose(&path, owner, set_default) {
+                log::error!("open with: {}: {err}", path.display());
+                win::message(owner, &err);
+            }
+        })
+        .map(drop)
+        .map_err(|err| format!("spawn_open_with: {err}"))
+}
+
+/// Arke's own dialog for `path`, in a process of its own. Blocks until it closes.
+fn own_dialog(path: &Path, set_default: bool) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    // Debug builds are console programs: no console window for the dialog process.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let failed = |err: String| format!("{}{err}", super::l10n::tr("r3m.ow.no_window"));
+    let exe = std::env::current_exe().map_err(|err| failed(err.to_string()))?;
+    super::environment::before_launch();
     let mut command = std::process::Command::new(exe);
-    command.arg(OPEN_WITH_FLAG).arg(&path);
+    command
+        .arg(OPEN_WITH_FLAG)
+        .arg(path)
+        .creation_flags(CREATE_NO_WINDOW);
     if set_default {
         command.arg(SET_DEFAULT_FLAG);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // Debug builds are console programs: no console window for the dialog process.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    let child = command
-        .spawn()
-        .map_err(|e| format!("spawn_open_with: {e}"))?;
-    #[cfg(windows)]
+    let mut child = command.spawn().map_err(|err| failed(err.to_string()))?;
     // SAFETY: plain Win32 call; lets the dialog take the foreground from the clicking process.
-    unsafe {
-        super::ffi::AllowSetForegroundWindow(child.id());
+    unsafe { super::ffi::AllowSetForegroundWindow(child.id()) };
+    let ended = child.wait().map_err(|err| failed(err.to_string()))?;
+    match ended.code().and_then(|code| u8::try_from(code).ok()) {
+        Some(PICKED | CLOSED) => Ok(()),
+        _ => Err(failed(ended.to_string())),
     }
-    drop(child);
-    Ok(())
 }
 
 /// What the dialog was asked for.
@@ -68,8 +104,10 @@ pub fn spawn_open_with(path: &Path, set_default: bool) -> Result<(), String> {
 pub struct OpenWithRequest {
     /// The file to open (empty when the command line named none, e.g. `OpenWith.exe -Embedding`).
     pub path: PathBuf,
-    /// "Always use the selected program" ticked from the start.
+    /// "Always use the selected program" ticked explicitly from the command line (`--set-default`).
     pub set_default: bool,
+    /// Explicitly requested one-shot open (`--once`), leaving the checkbox unchecked initially.
+    pub once: bool,
 }
 
 /// Whether `token` names `OpenWith.exe` (any directory, any case, quoted or not).
@@ -90,6 +128,7 @@ pub fn parse_open_with_args(args: &[String]) -> Option<OpenWithRequest> {
         return None;
     }
     let mut set_default = false;
+    let mut once = false;
     let mut dropped_exe = false;
     let mut rest: Vec<&str> = Vec::new();
     for token in tokens {
@@ -100,6 +139,10 @@ pub fn parse_open_with_args(args: &[String]) -> Option<OpenWithRequest> {
         }
         if t == SET_DEFAULT_FLAG {
             set_default = true;
+            continue;
+        }
+        if t == ONCE_FLAG {
+            once = true;
             continue;
         }
         if !dropped_exe && rest.is_empty() && is_open_with_exe(t) {
@@ -122,7 +165,44 @@ pub fn parse_open_with_args(args: &[String]) -> Option<OpenWithRequest> {
     Some(OpenWithRequest {
         path: PathBuf::from(path),
         set_default,
+        once,
     })
+}
+
+/// Whether the "Always use the selected program" checkbox starts checked.
+/// Matches classic Win7 expectations: choosing another app for a normal document/image
+/// defaults to persisting the choice unless `--once` was passed or the file runs by itself
+/// (`.exe`, `.bat`, `.lnk`, etc.).
+#[must_use]
+pub fn initial_always_checked(request: &OpenWithRequest, ext: &str) -> bool {
+    if request.set_default {
+        return true;
+    }
+    if request.once || ext.trim().is_empty() {
+        return false;
+    }
+    !super::open_rules::runs_by_itself(ext)
+}
+
+/// Whether a Start Menu shortcut target is a user-facing app (excludes uninstallers/installers).
+/// Inherited from `The-Rustceeans/WinRust` (`plugins/rust-explorer/src/appchooser.rs::is_app_target`,
+/// MIT License, Copyright (c) 2026 Lemxy).
+#[must_use]
+pub fn is_start_app_target(name: &str, target: &str) -> bool {
+    let target_low = target.to_ascii_lowercase();
+    let Some(stem) = target_low
+        .rsplit(['\\', '/'])
+        .next()
+        .and_then(|f| f.strip_suffix(".exe"))
+    else {
+        return false;
+    };
+    let name_low = name.to_ascii_lowercase();
+    !(stem.starts_with("unins")
+        || stem.contains("uninstall")
+        || matches!(stem, "setup" | "install" | "installer" | "msiexec")
+        || name_low.contains("uninstall")
+        || name.contains("卸载"))
 }
 
 /// The window's place: `want` (outer size, px) grown to at least `min`, centered on `work`
@@ -145,77 +225,9 @@ pub fn centered_rect(
 
 /// Splits a registry command line into the program and the rest (`"C:\a b\x.exe" %1`,
 /// `C:\Windows\x.exe /p "%1"`, `C:\Program Files\x\y.exe %1` unquoted).
+/// Delegates to [`super::open_rules::split_command`] to keep command parsing single-sourced.
 fn split_command(command: &str) -> (String, String) {
-    let c = command.trim();
-    if let Some(stripped) = c.strip_prefix('"') {
-        if let Some(end) = stripped.find('"') {
-            return (
-                stripped[..end].to_owned(),
-                stripped[end + 1..].trim_start().to_owned(),
-            );
-        }
-        return (stripped.to_owned(), String::new());
-    }
-    let lower = c.to_ascii_lowercase();
-    for ext in [".exe", ".com", ".bat", ".cmd"] {
-        if let Some(at) = lower.find(ext) {
-            let end = at + ext.len();
-            if c[end..].is_empty() || c[end..].starts_with(' ') {
-                return (c[..end].to_owned(), c[end..].trim_start().to_owned());
-            }
-        }
-    }
-    match c.split_once(' ') {
-        Some((exe, rest)) => (exe.to_owned(), rest.trim_start().to_owned()),
-        None => (c.to_owned(), String::new()),
-    }
-}
-
-/// The arguments of a registry command for `file`: `%1` / `%L` / `%V` become the file (quoted
-/// unless the command quotes them), `%*` and the item id placeholders go. A command without a
-/// placeholder gets the file appended, as the shell does.
-fn fill_arguments(args: &str, file: &str) -> String {
-    let mut out = String::new();
-    let mut found = false;
-    let chars: Vec<char> = args.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c == '%' && i + 1 < chars.len() {
-            let n = chars[i + 1];
-            match n.to_ascii_lowercase() {
-                '1' | 'l' | 'v' => {
-                    found = true;
-                    let quoted = out.ends_with('"');
-                    if quoted {
-                        out.push_str(file);
-                    } else {
-                        out.push('"');
-                        out.push_str(file);
-                        out.push('"');
-                    }
-                    i += 2;
-                    continue;
-                }
-                '*' | 'i' | 'd' | 'w' | 'h' | 'u' | '2'..='9' => {
-                    i += 2;
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        out.push(c);
-        i += 1;
-    }
-    if !found {
-        if !out.is_empty() && !out.ends_with(' ') {
-            out.push(' ');
-        }
-        out.push('"');
-        out.push_str(file);
-        out.push('"');
-    }
-    out.trim().to_owned()
+    super::open_rules::split_command(command)
 }
 
 /// The per-user ProgID written for "always use": `S2C.OpenWith.<app>` from the program's file
@@ -267,7 +279,6 @@ fn file_kind(ext: &str) -> FileKind {
 }
 
 /// Handles the Open-With command line, before anything else of the shell starts.
-#[cfg(windows)]
 pub fn try_handle_cli(args: &[String]) -> Option<std::process::ExitCode> {
     if let Some(code) = try_handle_shell_action_cli(args) {
         return Some(code);
@@ -297,7 +308,6 @@ fn shell_action(args: &[String]) -> Option<(&'static str, PathBuf)> {
 }
 
 /// `--s2c-send-to-desktop` / `--s2c-pin-taskbar` / `--s2c-unpin-taskbar` `"<path>"`.
-#[cfg(windows)]
 fn try_handle_shell_action_cli(args: &[String]) -> Option<std::process::ExitCode> {
     let (flag, path) = shell_action(args)?;
     if path.as_os_str().is_empty() {
@@ -327,17 +337,20 @@ fn try_handle_shell_action_cli(args: &[String]) -> Option<std::process::ExitCode
     })
 }
 
-#[cfg(windows)]
 mod win {
+    use super::register::{Kept, Program, keep};
     use super::{
-        FileKind, MIN_DIP, OpenWithRequest, RefCell, WANT_DIP, c_void, centered_rect,
-        fill_arguments, file_kind, mru_with_front, progid_for, split_command,
+        CLOSED, FileKind, MIN_DIP, NO_FILE, NO_WINDOW, OpenWithRequest, PICKED, RefCell, WANT_DIP,
+        c_void, centered_rect, file_kind, initial_always_checked, is_start_app_target,
+        split_command,
     };
+    use crate::s2c_shell::open_rules::programs::{Places, Registered};
+    use crate::s2c_shell::open_rules::{self, registry};
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
     use windows::Win32::Foundation::{
-        COLORREF, ERROR_SUCCESS, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+        COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
     };
     use windows::Win32::Graphics::Gdi::{
         BACKGROUND_MODE, BeginPaint, COLOR_BTNFACE, COLOR_GRAYTEXT, COLOR_HIGHLIGHT,
@@ -346,29 +359,28 @@ mod win {
         GetSysColorBrush, HDC, HFONT, HGDIOBJ, MONITOR_DEFAULTTONEAREST, MONITORINFO,
         MonitorFromPoint, PAINTSTRUCT, SelectObject, SetBkMode, SetTextColor,
     };
+    use windows::Win32::Storage::FileSystem::WIN32_FIND_DATAW;
     use windows::Win32::System::Com::{
-        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, IDataObject,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
+        CoInitializeEx, IDataObject, IPersistFile, STGM_READ,
     };
-    use windows::Win32::System::Registry::{
-        HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_NONE,
-        REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegCloseKey,
-        RegCreateKeyExW, RegDeleteKeyW, RegEnumValueW, RegGetValueW, RegOpenKeyExW, RegSetValueExW,
-    };
+    use windows::Win32::System::Registry::{HKEY_CLASSES_ROOT, HKEY_CURRENT_USER};
+    use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
     use windows::Win32::UI::Shell::{
         ASSOC_FILTER, ASSOC_FILTER_NONE, ASSOC_FILTER_RECOMMENDED, BHID_DataObject, IAssocHandler,
-        IShellItem, SHAssocEnumHandlers, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify,
-        SHCreateItemFromParsingName, SHDefExtractIconW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON,
-        SHGetFileInfoW,
+        IShellItem, IShellLinkW, SHAssocEnumHandlers, SHCreateItemFromParsingName,
+        SHDefExtractIconW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGetFileInfoW, ShellLink,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DI_NORMAL, DefWindowProcW, DestroyIcon, DestroyWindow, DispatchMessageW,
         DrawIconEx, GetClientRect, GetCursorPos, GetMessageW, HICON, HMENU, IDC_ARROW,
-        IDI_APPLICATION, IsDialogMessageW, LoadCursorW, LoadIconW, MB_ICONWARNING, MB_OK, MINMAXINFO,
-        MSG, MessageBoxW, MoveWindow, NONCLIENTMETRICSW, PostQuitMessage, RegisterClassExW,
-        SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetForegroundWindow,
-        SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW,
+        IDI_APPLICATION, IsDialogMessageW, LoadCursorW, LoadIconW, MB_ICONWARNING, MB_OK,
+        MB_SETFOREGROUND, MINMAXINFO, MSG, MessageBoxW, MoveWindow, NONCLIENTMETRICSW,
+        PostQuitMessage, RegisterClassExW, SW_HIDE, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOZORDER,
+        SendMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, TranslateMessage,
+        WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW,
     };
-    use windows::core::{PCWSTR, PWSTR};
+    use windows::core::{Interface, PCWSTR, PWSTR};
 
     #[link(name = "user32")]
     unsafe extern "system" {
@@ -433,6 +445,7 @@ mod win {
     const ID_LIST: i32 = 100;
     const ID_ALWAYS: i32 = 101;
     const ID_BROWSE: i32 = 102;
+    const ID_ONCE: i32 = 103;
     const DT_VCENTER: u32 = 0x0004;
     const DT_SINGLELINE: u32 = 0x0020;
     const DT_NOPREFIX: u32 = 0x0800;
@@ -533,10 +546,27 @@ mod win {
         program: String,
         /// Command line used for "always use": `None` when it can't be written (packaged apps).
         command: Option<String>,
+        /// Genuine registered Windows ProgId when discovered (e.g. `360Pic.jpg`), else `None`.
+        progid: Option<String>,
         icon_source: Option<(String, i32)>,
         recommended: bool,
         launch: Launch,
         icon: Option<(HICON, bool)>,
+    }
+
+    impl App {
+        fn as_program(&self) -> Program<'_> {
+            Program {
+                name: &self.name,
+                file: &self.program,
+                command: self.command.as_deref(),
+                progid: self.progid.as_deref(),
+                icon: self
+                    .icon_source
+                    .as_ref()
+                    .map(|(file, index)| (file.as_str(), *index)),
+            }
+        }
     }
 
     enum Row {
@@ -547,12 +577,8 @@ mod win {
 
     /// The registry command of `Applications\<exe file name>` (how OpenWith registers apps).
     fn application_command(program: &str) -> Option<String> {
-        let name = Path::new(program).file_name()?.to_string_lossy().into_owned();
-        reg_string(
-            HKEY_CLASSES_ROOT,
-            &format!(r"Applications\{name}\shell\open\command"),
-            None,
-        )
+        let name = Path::new(program).file_name()?.to_string_lossy();
+        Places::windows().application_command(&name)
     }
 
     /// Command line for an exe picked as a plain program.
@@ -629,6 +655,7 @@ mod win {
             out.push(App {
                 name: display,
                 command: handler_command(&program),
+                progid: None,
                 program: key,
                 icon_source,
                 recommended,
@@ -638,48 +665,140 @@ mod win {
         }
     }
 
-    /// `OpenWithList` (the per-user MRU of programs) and `OpenWithProgids` of the type.
+    /// `OpenWithList` (the per-user MRU of programs), `OpenWithProgids`, and the `Capabilities`
+    /// of registered programs, 32-bit ones included (keeps the ProgIds of programs like 360看图,
+    /// IrfanView and VS Code).
     fn registry_programs(ext: &str, out: &mut Vec<App>) {
-        let file_exts = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}");
-        for (name, exe) in reg_values(HKEY_CURRENT_USER, &format!(r"{file_exts}\OpenWithList")) {
+        let places = Places::windows();
+        let file_exts =
+            format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}");
+        for (name, exe) in
+            registry::values(HKEY_CURRENT_USER, &format!(r"{file_exts}\OpenWithList"))
+        {
             if name.eq_ignore_ascii_case("MRUList") || exe.is_empty() {
                 continue;
             }
-            let Some(cmd) = application_command(&exe) else {
-                continue;
-            };
-            push_command_app(out, &cmd, None, true);
-        }
-        for root in [HKEY_CURRENT_USER, HKEY_CLASSES_ROOT] {
-            let sub = if root == HKEY_CURRENT_USER {
-                format!(r"Software\Classes\{ext}\OpenWithProgids")
-            } else {
-                format!(r"{ext}\OpenWithProgids")
-            };
-            for (progid, _) in reg_values(root, &sub) {
-                let Some(cmd) = reg_string(
-                    HKEY_CLASSES_ROOT,
-                    &format!(r"{progid}\shell\open\command"),
-                    None,
-                ) else {
-                    continue;
-                };
-                let name = reg_string(HKEY_CLASSES_ROOT, &progid, Some("FriendlyAppName"))
-                    .filter(|n| !n.starts_with('@'));
-                push_command_app(out, &cmd, name, false);
+            if let Some(command) = places.command_of(&exe) {
+                push_command_app(out, &command, None, None, true);
             }
+        }
+        let mut add = |program: Registered, recommended: bool| {
+            push_command_app(
+                out,
+                &program.command,
+                program.name,
+                Some(program.progid),
+                recommended,
+            );
+        };
+        for (root, sub) in [
+            (HKEY_CURRENT_USER, format!(r"{file_exts}\OpenWithProgids")),
+            (
+                HKEY_CURRENT_USER,
+                format!(r"Software\Classes\{ext}\OpenWithProgids"),
+            ),
+            (HKEY_CLASSES_ROOT, format!(r"{ext}\OpenWithProgids")),
+        ] {
+            for (progid, _) in registry::values(root, &sub) {
+                if let Some(program) = places.progid(&progid) {
+                    add(program, false);
+                }
+            }
+        }
+        for program in places.capable_of(ext) {
+            add(program, true);
+        }
+    }
+
+    /// Walks Start Menu `.lnk` shortcuts via `IShellLinkW` so desktop apps without shell handler
+    /// registration are still pickable without manually browsing.
+    /// Adapted from `The-Rustceeans/WinRust` (`plugins/rust-explorer/src/appchooser.rs::start_apps`,
+    /// MIT / Apache-2.0 License, Copyright (c) 2026 Lemxy).
+    fn start_menu_programs(out: &mut Vec<App>) {
+        fn walk_lnk(dir: &Path, acc: &mut Vec<PathBuf>, depth: u32) {
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in rd.flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    if depth < 4 {
+                        walk_lnk(&p, acc, depth + 1);
+                    }
+                } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+                    acc.push(p);
+                }
+            }
+        }
+        let mut links = Vec::new();
+        for env_key in ["ProgramData", "APPDATA"] {
+            if let Some(base) = std::env::var_os(env_key) {
+                walk_lnk(
+                    &PathBuf::from(base).join(r"Microsoft\Windows\Start Menu\Programs"),
+                    &mut links,
+                    0,
+                );
+            }
+        }
+        // SAFETY: STA COM is initialized in `run()`; standard ShellLink activation.
+        let Ok(link) = (unsafe { CoCreateInstance::<_, IShellLinkW>(&ShellLink, None, CLSCTX_INPROC_SERVER) }) else {
+            return;
+        };
+        let Ok(file) = link.cast::<IPersistFile>() else {
+            return;
+        };
+        for lnk in links.into_iter().take(256) {
+            let lnk_w = wide(&lnk.to_string_lossy());
+            // SAFETY: lnk_w outlives Load.
+            if unsafe { file.Load(PCWSTR(lnk_w.as_ptr()), STGM_READ) }.is_err() {
+                continue;
+            }
+            let mut target_buf = [0u16; 520];
+            let mut fd = WIN32_FIND_DATAW::default();
+            // SAFETY: target_buf and fd are valid out buffers.
+            if unsafe { link.GetPath(&mut target_buf, &raw mut fd, 0) }.is_err() {
+                continue;
+            }
+            let end = target_buf.iter().position(|&c| c == 0).unwrap_or(target_buf.len());
+            let target = String::from_utf16_lossy(&target_buf[..end]);
+            let name = lnk
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if name.is_empty() || !is_start_app_target(&name, &target) || !Path::new(&target).is_file() {
+                continue;
+            }
+            let cmd = application_command(&target).unwrap_or_else(|| exe_command(&target));
+            push_command_app(out, &cmd, Some(name), None, false);
         }
     }
 
     /// Adds the program of `command` unless it is listed already or missing on disk.
-    fn push_command_app(out: &mut Vec<App>, command: &str, name: Option<String>, recommended: bool) {
+    /// If already listed without a `progid`, enriches the existing entry with `progid`.
+    fn push_command_app(
+        out: &mut Vec<App>,
+        command: &str,
+        name: Option<String>,
+        progid: Option<String>,
+        recommended: bool,
+    ) {
         let command = expand(command);
         let (program, _) = split_command(&command);
         if program.is_empty() || !Path::new(&program).is_file() {
             return;
         }
         let key = program.to_ascii_lowercase();
-        if key.ends_with("rundll32.exe") || out.iter().any(|a| a.program == key) {
+        if key.ends_with("rundll32.exe") {
+            return;
+        }
+        if let Some(existing) = out.iter_mut().find(|a| a.program == key) {
+            if existing.progid.is_none() && progid.is_some() {
+                existing.progid = progid;
+            }
+            if existing.command.is_none() {
+                existing.command = Some(command);
+            }
+            existing.recommended |= recommended;
             return;
         }
         let name = name.unwrap_or_else(|| {
@@ -692,6 +811,7 @@ mod win {
             icon_source: Some((program, 0)),
             program: key,
             command: Some(command.clone()),
+            progid,
             recommended,
             launch: Launch::Command(command),
             icon: None,
@@ -710,6 +830,7 @@ mod win {
                 icon_source: Some((program, 0)),
                 program: key,
                 command: Some(command.clone()),
+                progid: None,
                 recommended,
                 launch: Launch::Command(command),
                 icon: None,
@@ -757,6 +878,7 @@ mod win {
             registry_programs(&ext, &mut apps);
         }
         builtin_programs(file_kind(ext.trim_start_matches('.')), &mut apps);
+        start_menu_programs(&mut apps);
         apps
     }
 
@@ -781,260 +903,12 @@ mod win {
         rows
     }
 
-    // ───────────────────────── Registry ─────────────────────────
-
-    struct Key(HKEY);
-
-    impl Drop for Key {
-        fn drop(&mut self) {
-            // SAFETY: a key this code opened, closed once.
-            let _ = unsafe { RegCloseKey(self.0) };
-        }
-    }
-
-    fn open_key(root: HKEY, sub: &str) -> Option<Key> {
-        let sub_w = wide(sub);
-        let mut key = HKEY::default();
-        // SAFETY: sub_w outlives the call; key is a valid out pointer.
-        let rc = unsafe { RegOpenKeyExW(root, PCWSTR(sub_w.as_ptr()), None, KEY_READ, &raw mut key) };
-        (rc == ERROR_SUCCESS).then_some(Key(key))
-    }
-
-    fn create_key(root: HKEY, sub: &str) -> Result<Key, String> {
-        let sub_w = wide(sub);
-        let mut key = HKEY::default();
-        // SAFETY: sub_w outlives the call; key is a valid out pointer.
-        let rc = unsafe {
-            RegCreateKeyExW(
-                root,
-                PCWSTR(sub_w.as_ptr()),
-                None,
-                PCWSTR::null(),
-                REG_OPTION_NON_VOLATILE,
-                KEY_READ | KEY_WRITE,
-                None,
-                &raw mut key,
-                None,
-            )
-        };
-        if rc == ERROR_SUCCESS {
-            Ok(Key(key))
-        } else {
-            Err(format!("HKCU\\{sub}: error {}", rc.0))
-        }
-    }
-
-    fn set_string(key: &Key, name: Option<&str>, value: &str) -> Result<(), String> {
-        let name_w = name.map(wide);
-        let data: Vec<u8> = wide(value).iter().flat_map(|c| c.to_le_bytes()).collect();
-        // SAFETY: the key is open for writing; the name and data outlive the call.
-        let rc = unsafe {
-            RegSetValueExW(
-                key.0,
-                name_w.as_ref().map_or(PCWSTR::null(), |n| PCWSTR(n.as_ptr())),
-                None,
-                REG_SZ,
-                Some(&data),
-            )
-        };
-        if rc == ERROR_SUCCESS {
-            Ok(())
-        } else {
-            Err(format!("set {}: error {}", name.unwrap_or("(default)"), rc.0))
-        }
-    }
-
-    fn set_none(key: &Key, name: &str) -> Result<(), String> {
-        let name_w = wide(name);
-        // SAFETY: the key is open for writing; the name outlives the call.
-        let rc = unsafe { RegSetValueExW(key.0, PCWSTR(name_w.as_ptr()), None, REG_NONE, Some(&[])) };
-        if rc == ERROR_SUCCESS {
-            Ok(())
-        } else {
-            Err(format!("set {name}: error {}", rc.0))
-        }
-    }
-
-    fn reg_string(root: HKEY, sub: &str, name: Option<&str>) -> Option<String> {
-        let sub_w = wide(sub);
-        let name_w = name.map(wide);
-        let name_p = name_w.as_ref().map_or(PCWSTR::null(), |n| PCWSTR(n.as_ptr()));
-        let mut size = 0u32;
-        // SAFETY: sizing call; the strings outlive it.
-        let rc = unsafe {
-            RegGetValueW(
-                root,
-                PCWSTR(sub_w.as_ptr()),
-                name_p,
-                RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
-                None,
-                None,
-                Some(&raw mut size),
-            )
-        };
-        if rc != ERROR_SUCCESS || size < 2 {
-            return None;
-        }
-        let mut buf = vec![0u16; (size as usize).div_ceil(2) + 1];
-        let mut bytes = (buf.len() * 2) as u32;
-        // SAFETY: buf holds `bytes` bytes; the strings outlive the call.
-        let rc = unsafe {
-            RegGetValueW(
-                root,
-                PCWSTR(sub_w.as_ptr()),
-                name_p,
-                RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
-                None,
-                Some(buf.as_mut_ptr().cast()),
-                Some(&raw mut bytes),
-            )
-        };
-        if rc != ERROR_SUCCESS {
-            return None;
-        }
-        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-        let s = String::from_utf16_lossy(&buf[..len]);
-        (!s.trim().is_empty()).then_some(s)
-    }
-
-    /// A key's values: name, and the text of string values (empty for others).
-    fn reg_values(root: HKEY, sub: &str) -> Vec<(String, String)> {
-        let Some(key) = open_key(root, sub) else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for index in 0..512u32 {
-            let mut name = vec![0u16; 512];
-            let mut name_len = name.len() as u32;
-            let mut data = vec![0u8; 4096];
-            let mut data_len = data.len() as u32;
-            let mut kind = 0u32;
-            // SAFETY: buffers and lengths are ours and match.
-            let rc = unsafe {
-                RegEnumValueW(
-                    key.0,
-                    index,
-                    Some(PWSTR(name.as_mut_ptr())),
-                    &raw mut name_len,
-                    None,
-                    Some(&raw mut kind),
-                    Some(data.as_mut_ptr()),
-                    Some(&raw mut data_len),
-                )
-            };
-            if rc != ERROR_SUCCESS {
-                break;
-            }
-            let name = String::from_utf16_lossy(&name[..name_len as usize]);
-            let text = if kind == REG_SZ.0 || kind == 2 {
-                let units: Vec<u16> = data[..data_len as usize]
-                    .chunks_exact(2)
-                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
-                    .take_while(|&c| c != 0)
-                    .collect();
-                String::from_utf16_lossy(&units)
-            } else {
-                String::new()
-            };
-            out.push((name, text));
-        }
-        out
-    }
-
-    /// "Always use": the per-user association of `ext` (with its dot) to `app`.
-    fn register_default(ext: &str, app: &App) -> Result<(), String> {
-        let command = app
-            .command
-            .clone()
-            .ok_or_else(|| tr("r3m.ow.assoc_unsupported").to_owned())?;
-        let (program, _) = split_command(&command);
-        let progid = progid_for(if app.program.ends_with("photoviewer.dll") {
-            "PhotoViewer"
-        } else {
-            &program
-        });
-        let classes = r"Software\Classes";
-        let prog = create_key(HKEY_CURRENT_USER, &format!(r"{classes}\{progid}"))?;
-        set_string(&prog, None, &app.name)?;
-        set_string(&prog, Some("FriendlyAppName"), &app.name)?;
-        if let Some((icon, index)) = &app.icon_source {
-            let icon_key = create_key(HKEY_CURRENT_USER, &format!(r"{classes}\{progid}\DefaultIcon"))?;
-            set_string(&icon_key, None, &format!("\"{icon}\",{index}"))?;
-        }
-        let cmd_key = create_key(
-            HKEY_CURRENT_USER,
-            &format!(r"{classes}\{progid}\shell\open\command"),
-        )?;
-        set_string(&cmd_key, None, &command)?;
-        let ext_key = create_key(HKEY_CURRENT_USER, &format!(r"{classes}\{ext}"))?;
-        set_string(&ext_key, None, &progid)?;
-        let progids = create_key(HKEY_CURRENT_USER, &format!(r"{classes}\{ext}\OpenWithProgids"))?;
-        set_none(&progids, &progid)?;
-
-        let file_exts = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}");
-        let fe_progids = create_key(HKEY_CURRENT_USER, &format!(r"{file_exts}\OpenWithProgids"))?;
-        set_none(&fe_progids, &progid)?;
-        // OpenWithList holds program file names (`Applications\<name>`): register the program
-        // there too so the list resolves it.
-        if let Some(file_name) = Path::new(&program).file_name().map(|n| n.to_string_lossy().into_owned())
-            && !app.program.ends_with("photoviewer.dll")
-        {
-            let apps_cmd = create_key(
-                HKEY_CURRENT_USER,
-                &format!(r"{classes}\Applications\{file_name}\shell\open\command"),
-            )?;
-            if reg_string(
-                HKEY_CURRENT_USER,
-                &format!(r"{classes}\Applications\{file_name}\shell\open\command"),
-                None,
-            )
-            .is_none()
-            {
-                set_string(&apps_cmd, None, &command)?;
-            }
-            add_to_open_with_list(&file_exts, &file_name)?;
-        }
-        // A UserChoice (or 24H2's UserChoiceLatest) wins over HKCU\Software\Classes: drop a stale
-        // one. Protected types answer "access denied", which is left as it is.
-        let fe = create_key(HKEY_CURRENT_USER, &file_exts)?;
-        for sub in ["UserChoice", "UserChoiceLatest"] {
-            let sub_w = wide(sub);
-            // SAFETY: the key is open; sub_w outlives the call.
-            let rc = unsafe { RegDeleteKeyW(fe.0, PCWSTR(sub_w.as_ptr())) };
-            if rc != ERROR_SUCCESS && rc.0 != 2 {
-                log::info!("open with: {ext}\\{sub} not removed (error {})", rc.0);
-            }
-        }
-        // SAFETY: plain notification, no item pointers.
-        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
-        Ok(())
-    }
-
-    fn add_to_open_with_list(file_exts: &str, file_name: &str) -> Result<(), String> {
-        let sub = format!(r"{file_exts}\OpenWithList");
-        let existing = reg_values(HKEY_CURRENT_USER, &sub);
-        let mru = existing
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case("MRUList"))
-            .map(|(_, v)| v.clone())
-            .unwrap_or_default();
-        let key = create_key(HKEY_CURRENT_USER, &sub)?;
-        let letter = existing
-            .iter()
-            .find(|(n, v)| n.len() == 1 && v.eq_ignore_ascii_case(file_name))
-            .and_then(|(n, _)| n.chars().next())
-            .or_else(|| {
-                ('a'..='z').find(|c| !existing.iter().any(|(n, _)| n.len() == 1 && n.starts_with(*c)))
-            })
-            .unwrap_or('z');
-        set_string(&key, Some(&letter.to_string()), file_name)?;
-        set_string(&key, Some("MRUList"), &mru_with_front(&mru, letter))
-    }
-
     // ───────────────────────── Launching ─────────────────────────
 
     fn invoke_handler(handler: &IAssocHandler, path: &Path) -> Result<(), String> {
-        let path_w = wide(&path.to_string_lossy());
+        // Past `MAX_PATH`, by a form short enough: the shell can't take the path itself.
+        let shown = arke_platform::windows::long_path::shell_form(path);
+        let path_w = wide(&shown.to_string_lossy());
         // SAFETY: plain COM calls on this STA thread; path_w outlives them.
         let item: IShellItem = unsafe { SHCreateItemFromParsingName(PCWSTR(path_w.as_ptr()), None) }
             .map_err(|e| e.message())?;
@@ -1045,24 +919,14 @@ mod win {
         unsafe { handler.Invoke(&data) }.map_err(|e| e.message())
     }
 
-    fn run_command(command: &str, path: &Path) -> Result<(), String> {
-        use std::os::windows::process::CommandExt;
-        let (program, args) = split_command(&expand(command));
-        let args = fill_arguments(&args, &path.to_string_lossy());
-        let mut cmd = std::process::Command::new(&program);
-        cmd.raw_arg(&args);
-        if let Some(dir) = path.parent().filter(|d| d.is_dir()) {
-            cmd.current_dir(dir);
-        }
-        cmd.spawn().map(drop).map_err(|e| format!("{program}: {e}"))
-    }
-
     // ───────────────────────── Window ─────────────────────────
 
     struct State {
         hwnd: HWND,
         path: PathBuf,
         ext: String,
+        /// Only the type's program is asked for: the file isn't opened.
+        set_default: bool,
         apps: Vec<App>,
         rows: Vec<Row>,
         last_sel: Option<usize>,
@@ -1074,9 +938,10 @@ mod win {
         list: HWND,
         always: HWND,
         browse: HWND,
+        once_btn: HWND,
         ok: HWND,
         cancel: HWND,
-        launched: bool,
+        picked: bool,
     }
 
     impl State {
@@ -1245,7 +1110,7 @@ mod win {
     }
 
     fn apply_fonts(st: &State) {
-        for h in [st.list, st.always, st.browse, st.ok, st.cancel] {
+        for h in [st.list, st.always, st.browse, st.once_btn, st.ok, st.cancel] {
             send(h, WM_SETFONT, st.font.0 as usize, 1);
         }
     }
@@ -1290,8 +1155,10 @@ mod win {
         mv(st.list, m, header, w - 2 * m, list_h);
         mv(st.always, m, check_y, w - 3 * m - btn_w, check_h);
         mv(st.browse, w - m - btn_w, check_y - st.s(2), btn_w, btn_h);
+        let once_w = st.s(96);
         mv(st.cancel, w - m - btn_w, ok_y, btn_w, btn_h);
         mv(st.ok, w - 2 * m - 2 * btn_w + st.s(4), ok_y, btn_w, btn_h);
+        mv(st.once_btn, m, ok_y, once_w, btn_h);
         // SAFETY: our window; repaint the header.
         let _ = unsafe { windows::Win32::Graphics::Gdi::InvalidateRect(Some(st.hwnd), None, true) };
     }
@@ -1505,6 +1372,7 @@ mod win {
                     icon_source: Some((program.clone(), 0)),
                     program: lower,
                     command: Some(command.clone()),
+                    progid: None,
                     recommended: true,
                     launch: Launch::Command(command),
                     icon: None,
@@ -1588,12 +1456,21 @@ mod win {
         result
     }
 
-    /// OK: open the file with the selected program and, with "always" ticked, make it the
-    /// type's default. Modal message boxes run with no borrow of the state held.
-    fn accept(hwnd: HWND) {
+    /// OK / Just once: open the file with the selected program and, when OK or a double-click runs
+    /// with "always" ticked, make it the type's default. For Properties › "Change..." only that.
+    /// Modal message boxes run with no borrow of the state held.
+    fn accept(hwnd: HWND, force_once: bool) {
         enum Plan {
             Handler(IAssocHandler),
             Command(String),
+        }
+        struct Picked {
+            plan: Plan,
+            index: usize,
+            always: bool,
+            set_default: bool,
+            path: PathBuf,
+            ext: String,
         }
         let picked = STATE.with(|cell| {
             let guard = cell.try_borrow().ok()?;
@@ -1602,64 +1479,78 @@ mod win {
             let Row::App(a) = st.rows.get(row)? else {
                 return None;
             };
-            let app = &st.apps[*a];
-            let always = send(st.always, BM_GETCHECK, 0, 0) == 1;
-            let plan = match &app.launch {
-                Launch::Handler(h) => Plan::Handler(h.clone()),
-                Launch::Command(c) => Plan::Command(c.clone()),
-            };
-            Some((plan, *a, always, st.path.clone(), st.ext.clone()))
+            Some(Picked {
+                plan: match &st.apps[*a].launch {
+                    Launch::Handler(h) => Plan::Handler(h.clone()),
+                    Launch::Command(c) => Plan::Command(c.clone()),
+                },
+                index: *a,
+                always: !force_once && send(st.always, BM_GETCHECK, 0, 0) == 1,
+                set_default: st.set_default,
+                path: st.path.clone(),
+                ext: st.ext.clone(),
+            })
         });
-        let Some((plan, index, always, path, ext)) = picked else {
+        let Some(picked) = picked else {
             return;
         };
-        let launched = match &plan {
-            Plan::Handler(h) => invoke_handler(h, &path).or_else(|e| {
-                // A handler that can't take the item: its command line, when it has one.
-                let command = STATE.with(|cell| {
-                    cell.try_borrow()
-                        .ok()
-                        .and_then(|g| g.as_ref().and_then(|st| st.apps[index].command.clone()))
-                });
-                command.map_or(Err(e), |c| run_command(&c, &path))
-            }),
-            Plan::Command(c) => run_command(c, &path),
-        };
-        if let Err(e) = launched {
-            message(hwnd, &format!("{}{e}", tr("r3m.ow.launch_failed")));
-            return;
+        if !picked.set_default {
+            let launched = match &picked.plan {
+                Plan::Handler(h) => invoke_handler(h, &picked.path).or_else(|e| {
+                    // A handler that can't take the item: its command line, when it has one.
+                    let command = STATE.with(|cell| {
+                        let guard = cell.try_borrow().ok()?;
+                        guard.as_ref()?.apps[picked.index].command.clone()
+                    });
+                    command.map_or(Err(e), |c| open_rules::launch_command(&c, &picked.path))
+                }),
+                Plan::Command(c) => open_rules::launch_command(c, &picked.path),
+            };
+            if let Err(e) = launched {
+                message(Some(hwnd), &format!("{}{e}", tr("r3m.ow.launch_failed")));
+                return;
+            }
         }
-        if always && !ext.is_empty() {
-            let registered = STATE.with(|cell| {
-                cell.try_borrow()
-                    .ok()
-                    .and_then(|g| g.as_ref().map(|st| register_default(&ext, &st.apps[index])))
+        if picked.always {
+            let kept = STATE.with(|cell| {
+                let guard = cell.try_borrow().ok()?;
+                let app = &guard.as_ref()?.apps[picked.index];
+                Some((app.name.clone(), keep(&picked.ext, &app.as_program())))
             });
-            if let Some(Err(e)) = registered {
-                message(hwnd, &format!("{}{e}", tr("r3m.ow.assoc_failed")));
+            let told = kept.and_then(|(name, kept)| match kept {
+                Ok(Kept::Everywhere) => None,
+                Ok(Kept::InArke) => Some(tr("r3m.ow.assoc_partly").replace("{app}", &name)),
+                Ok(Kept::Nowhere) => Some(tr("r3m.ow.assoc_unsupported").replace("{app}", &name)),
+                Err(e) if picked.set_default => Some(format!("{}{e}", tr("r3m.ow.default_failed"))),
+                Err(e) => Some(format!("{}{e}", tr("r3m.ow.assoc_failed"))),
+            });
+            if let Some(told) = told {
+                log::warn!("open with: {told}");
+                message(Some(hwnd), &told);
             }
         }
         STATE.with(|cell| {
             if let Ok(mut g) = cell.try_borrow_mut()
                 && let Some(st) = g.as_mut()
             {
-                st.launched = true;
+                st.picked = true;
             }
         });
         // SAFETY: our window.
         let _ = unsafe { DestroyWindow(hwnd) };
     }
 
-    fn message(hwnd: HWND, text: &str) {
+    /// Tells the user in a box over `owner`, or in front of everything where there is none.
+    pub(super) fn message(owner: Option<HWND>, text: &str) {
         let text_w = wide(text);
         let title_w = wide(tr("r3m.ow.title"));
         // SAFETY: modal box owned by our window; the strings outlive it.
         unsafe {
             MessageBoxW(
-                Some(hwnd),
+                owner,
                 PCWSTR(text_w.as_ptr()),
                 PCWSTR(title_w.as_ptr()),
-                MB_OK | MB_ICONWARNING,
+                MB_OK | MB_ICONWARNING | MB_SETFOREGROUND,
             )
         };
     }
@@ -1767,7 +1658,8 @@ mod win {
                 let id = (wp.0 & 0xFFFF) as i32;
                 let code = ((wp.0 >> 16) & 0xFFFF) as u32;
                 match (id, code) {
-                    (IDOK, _) => accept(hwnd),
+                    (IDOK, _) => accept(hwnd, false),
+                    (ID_ONCE, _) => accept(hwnd, true),
                     (IDCANCEL, _) => {
                         // SAFETY: our window.
                         let _ = unsafe { DestroyWindow(hwnd) };
@@ -1780,7 +1672,7 @@ mod win {
                             fix_selection(st);
                         }
                     }),
-                    (ID_LIST, LBN_DBLCLK) => accept(hwnd),
+                    (ID_LIST, LBN_DBLCLK) => accept(hwnd, false),
                     _ => {}
                 }
                 return LRESULT(0);
@@ -1828,7 +1720,7 @@ mod win {
     pub(super) fn run(request: &OpenWithRequest) -> ExitCode {
         if request.path.as_os_str().is_empty() {
             log::warn!("open with: no file on the command line");
-            return ExitCode::from(2);
+            return ExitCode::from(NO_FILE);
         }
         // SAFETY: once, before any window (fails harmlessly when the manifest set it already).
         unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -1839,6 +1731,17 @@ mod win {
             .extension()
             .map(|e| format!(".{}", e.to_string_lossy()))
             .unwrap_or_default();
+        // A rule for what runs by itself would keep it from running, and without an extension
+        // there is no type to keep one for.
+        let file_type = open_rules::ext_of(&path);
+        let keeps = file_type
+            .as_deref()
+            .is_some_and(|ext| !open_rules::runs_by_itself(ext));
+        let set_default = request.set_default && file_type.is_some();
+        if set_default && !keeps {
+            message(None, tr("r3m.ow.runs_itself"));
+            return ExitCode::from(CLOSED);
+        }
         let apps = collect_apps(&path);
         let rows = build_rows(&apps);
 
@@ -1885,7 +1788,7 @@ mod win {
         };
         let Ok(hwnd) = hwnd else {
             log::error!("open with: window not created");
-            return ExitCode::from(3);
+            return ExitCode::from(NO_WINDOW);
         };
         // SAFETY: our window.
         let dpi = unsafe { GetDpiForWindow(hwnd.0) }.max(96);
@@ -1919,6 +1822,15 @@ mod win {
             ID_BROWSE,
             instance,
         );
+        let once_btn = create_child(
+            hwnd,
+            "BUTTON",
+            tr("r3m.ow.once"),
+            WS_TABSTOP | BS_PUSHBUTTON,
+            0,
+            ID_ONCE,
+            instance,
+        );
         let ok = create_child(
             hwnd,
             "BUTTON",
@@ -1937,11 +1849,24 @@ mod win {
             IDCANCEL,
             instance,
         );
+        let check_default = keeps && initial_always_checked(request, &ext);
+        // SAFETY: our own children. "Always" isn't offered where it can't be kept, and is the
+        // whole question where only the type's program is asked for.
+        unsafe {
+            if !keeps {
+                let _ = ShowWindow(always, SW_HIDE);
+            }
+            if set_default {
+                let _ = EnableWindow(always, false);
+                let _ = ShowWindow(once_btn, SW_HIDE);
+            }
+        }
         let state = State {
             hwnd,
             file_icon: file_icon(&path),
             path,
             ext,
+            set_default,
             apps,
             rows,
             last_sel: None,
@@ -1952,14 +1877,15 @@ mod win {
             list,
             always,
             browse,
+            once_btn,
             ok,
             cancel,
-            launched: false,
+            picked: false,
         };
         apply_fonts(&state);
         send(list, LB_SETITEMHEIGHT, 0, row_height(dpi) as isize);
         fill_list(&state);
-        if request.set_default {
+        if check_default {
             send(always, BM_SETCHECK, 1, 0);
         }
         if let Some(first) = first_app_row(&state.rows) {
@@ -2001,21 +1927,14 @@ mod win {
             // SAFETY: as above.
             unsafe { DispatchMessageW(&raw const msg) };
         }
-        let launched = STATE.with(|cell| {
-            cell.borrow_mut()
-                .take()
-                .is_some_and(|st| st.launched)
-        });
-        if launched {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::from(1)
-        }
+        let picked = STATE.with(|cell| cell.borrow_mut().take().is_some_and(|st| st.picked));
+        ExitCode::from(if picked { PICKED } else { CLOSED })
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::open_rules::fill_arguments;
     use super::*;
 
     fn args(list: &[&str]) -> Vec<String> {
@@ -2144,7 +2063,7 @@ mod tests {
         assert_eq!(fill_arguments("", r"C:\x.txt"), r#""C:\x.txt""#);
         assert_eq!(
             fill_arguments(r#""C:\PV\PhotoViewer.dll", ImageView_Fullscreen %1"#, r"C:\p.png"),
-            r#""C:\PV\PhotoViewer.dll", ImageView_Fullscreen "C:\p.png""#
+            r#""C:\PV\PhotoViewer.dll", ImageView_Fullscreen C:\p.png"#
         );
     }
 
@@ -2186,5 +2105,37 @@ mod tests {
         assert_eq!(file_kind("mp4"), FileKind::Media);
         assert_eq!(file_kind("txt"), FileKind::Text);
         assert_eq!(file_kind("xyz"), FileKind::Other);
+    }
+
+    #[test]
+    fn always_checkbox_defaults_checked_for_documents_unless_once_or_executable() {
+        let normal = parse_open_with_args(&args(&[
+            "explorer.exe",
+            "--s2c-open-with",
+            r"C:\Pics\photo.jpg",
+        ]))
+        .unwrap();
+        assert!(!normal.once);
+        assert!(initial_always_checked(&normal, ".jpg"));
+        assert!(!initial_always_checked(&normal, ".exe"));
+        assert!(!initial_always_checked(&normal, ""));
+
+        let once_req = parse_open_with_args(&args(&[
+            "explorer.exe",
+            "--s2c-open-with",
+            r"C:\Pics\photo.jpg",
+            "--once",
+        ]))
+        .unwrap();
+        assert!(once_req.once);
+        assert!(!initial_always_checked(&once_req, ".jpg"));
+    }
+
+    #[test]
+    fn uninstallers_and_help_are_not_offered() {
+        assert!(is_start_app_target("360看图", r"C:\Program Files\360\360Pic.exe"));
+        assert!(!is_start_app_target("Uninstall 360", r"C:\Program Files\360\uninst.exe"));
+        assert!(!is_start_app_target("卸载 360看图", r"C:\Program Files\360\360Pic.exe"));
+        assert!(!is_start_app_target("Help", r"C:\Program Files\360\help.chm"));
     }
 }

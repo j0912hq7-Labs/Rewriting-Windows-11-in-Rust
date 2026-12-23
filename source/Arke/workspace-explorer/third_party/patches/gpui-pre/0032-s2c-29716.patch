@@ -1,0 +1,20 @@
+S2C 29716: the changes of this copy that upstream Arke does not have (S2C_29716_MODIFICATIONS.md says what they are for).
+
+diff --git a/build.rs b/build.rs
+index 3fdbb0f06e6c1c2438418475c1c7081c763fb23b..a5727701e949b4a405b5907a063618ab0fac5c18 100644
+--- a/build.rs
++++ b/build.rs
+@@ -36,12 +36,5 @@ fn main() {
+ 
+ #[cfg(feature = "windows-manifest")]
+ fn embed_resource() {
+-    let resource_dir = std::path::Path::new("resources/windows");
+-    let manifest = resource_dir.join("gpui.manifest.xml");
+-    let rc_file = resource_dir.join("gpui.rc");
+-    println!("cargo:rerun-if-changed={}", manifest.display());
+-    println!("cargo:rerun-if-changed={}", rc_file.display());
+-    embed_resource::compile(rc_file, embed_resource::ParamsIncludeDirs([resource_dir]))
+-        .manifest_required()
+-        .unwrap();
++    // Manifest is embedded directly by host binary via s2c-win-hardening (pure-Rust COFF .rsrc).
+ }

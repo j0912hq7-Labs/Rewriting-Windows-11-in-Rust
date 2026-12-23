@@ -6,6 +6,13 @@ use super::start_menu::MenuItem;
 use std::collections::{HashMap, HashSet};
 use std::ptr::{null, null_mut};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use windows::Win32::Graphics::Gdi::{
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+    DeleteDC, DeleteObject, GdiFlush, SelectObject,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    DI_NORMAL, DrawIconEx, HICON as IconHandle, IDI_APPLICATION, LoadIconW,
+};
 
 const MAX_PENDING: usize = 32;
 const MAX_CACHED: usize = 256;
@@ -14,8 +21,14 @@ const MAX_CACHED: usize = 256;
 /// process-local icon handle can be drawn or destroyed by another thread.
 struct Icon(usize);
 impl Icon {
+    /// Null when there is none, or none that can be seen.
     fn load(path: &str) -> Self {
-        Self(ffi::get_path_icon(path, false, true) as usize)
+        let icon = Self(ffi::get_path_icon(path, false, true) as usize);
+        if shows(icon.0 as HICON) {
+            icon
+        } else {
+            Self(0)
+        }
     }
 }
 impl Drop for Icon {
@@ -26,6 +39,60 @@ impl Drop for Icon {
                 let _ = ffi::DestroyIcon(self.0 as HICON);
             }
         }
+    }
+}
+
+/// Whether anything is to be seen of `icon`. Some windows and packages name one that is
+/// transparent all over, and one that is gone shows nothing either.
+pub(super) fn shows(icon: HICON) -> bool {
+    const SIDE: i32 = 32;
+    /// No icon has this colour everywhere.
+    const GROUND: u32 = 0x003A_7D5B;
+    const COUNT: usize = (SIDE * SIDE) as usize;
+    if icon.is_null() {
+        return false;
+    }
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: SIDE,
+            biHeight: SIDE,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut bits = null_mut();
+    // SAFETY: a picture of our own, of which GDI is done before its pixels are read. It is
+    // released with its device context at the end. Windows checks the icon's handle.
+    unsafe {
+        let dc = CreateCompatibleDC(None);
+        let Ok(bitmap) = CreateDIBSection(
+            Some(dc),
+            &raw const info,
+            DIB_RGB_COLORS,
+            &raw mut bits,
+            None,
+            0,
+        ) else {
+            // Nobody knows, then.
+            let _ = DeleteDC(dc);
+            return true;
+        };
+        let bits = bits.cast::<u32>();
+        std::slice::from_raw_parts_mut(bits, COUNT).fill(GROUND);
+        let before = SelectObject(dc, bitmap.into());
+        let drawn = DrawIconEx(dc, 0, 0, IconHandle(icon), SIDE, SIDE, 0, None, DI_NORMAL).is_ok();
+        let _ = GdiFlush();
+        let shows = std::slice::from_raw_parts(bits, COUNT)
+            .iter()
+            .any(|pixel| pixel & 0x00FF_FFFF != GROUND);
+        SelectObject(dc, before);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(dc);
+        drawn && shows
     }
 }
 
@@ -144,6 +211,17 @@ impl MenuIcons {
             .get(key)
             .map_or(null_mut(), |icon| icon.0 as HICON)
     }
+
+    /// The icon of a program for one of its windows. Without one, or when nobody knows which
+    /// program it is, the one that Windows has for such programs. Null while it is being read.
+    pub(super) fn of_program(&self, key: &str) -> HICON {
+        let icon = self.icon(key);
+        if !icon.is_null() || !(key.is_empty() || self.entries.contains_key(key)) {
+            return icon;
+        }
+        // SAFETY: an icon of USER32, which nobody destroys.
+        unsafe { LoadIconW(None, IDI_APPLICATION) }.map_or(null_mut(), |icon| icon.0)
+    }
 }
 
 #[cfg(test)]
@@ -178,6 +256,20 @@ mod tests {
         tray.invalidate();
         assert!(tray.entries.is_empty());
         assert!(menu.entries.contains_key(key));
+    }
+
+    #[test]
+    fn a_program_without_an_icon_has_the_one_of_windows() {
+        let mut cache = MenuIcons::default();
+        let key = r"C:\Windows\System32\ShellHost.exe";
+        assert!(cache.of_program(key).is_null(), "still to be read");
+        cache.accept((0, key.to_owned(), Icon(0)));
+        assert!(cache.icon(key).is_null(), "Start draws a sign of its own");
+        for key in [key, ""] {
+            assert!(shows(cache.of_program(key)), "{key}");
+        }
+        let own = std::env::temp_dir().join("s2c-no-such-program.exe");
+        assert_eq!(Icon::load(&own.to_string_lossy()).0, 0);
     }
 
     #[test]

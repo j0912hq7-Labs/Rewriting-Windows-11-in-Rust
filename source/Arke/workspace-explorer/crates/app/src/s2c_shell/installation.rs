@@ -300,7 +300,7 @@ pub(super) fn open_manager_for(source: ManagerSource) {
         Ok(path) => {
             let args = source.arguments(BUILD, &path);
             log::info!("s2c-manager: image={} source={source:?} args={args}", path.display());
-            super::ffi::shell_launch(&path.to_string_lossy(), args);
+            super::launch::run(&super::launch::Order::new(path.to_string_lossy(), args));
         }
         Err(e) => log::error!("s2c-manager: no eligible system image: {e}"),
     });

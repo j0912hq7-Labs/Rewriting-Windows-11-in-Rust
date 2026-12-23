@@ -8,7 +8,7 @@ use argus_core::connections::Connection;
 use argus_core::hardware::DiskStats;
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
-use argus_core::{ProcessRow, Snapshot, WebViewRole};
+use argus_core::{ProcessRow, Snapshot, SubprocessRole, WebViewRole};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -18,6 +18,7 @@ mod core_grid;
 mod process_rows;
 mod process_tree;
 mod sensor_layout;
+mod shell_names;
 mod timeline;
 mod user_groups;
 pub use app_keys::{AppKeys, app_key, lead_order};
@@ -52,20 +53,21 @@ pub fn contains_folded(haystack: &str, needle: &str) -> bool {
     crate::search_fold::contains(haystack, needle)
 }
 
-/// Checks whether decimal `pid` starts with `prefix` without heap allocation.
-pub fn pid_starts_with(mut pid: u32, prefix: &str) -> bool {
-    let mut buf = [0u8; 10];
-    let mut pos = buf.len();
-    loop {
-        pos -= 1;
-        buf[pos] = b'0' + (pid % 10) as u8;
-        pid /= 10;
-        if pid == 0 {
-            break;
-        }
-    }
-    buf[pos..].starts_with(prefix.as_bytes())
+/// Whether the process list shows `process` at all, search aside: neither
+/// hidden by the visibility rules nor left out by the featured filter.
+pub(crate) fn shown_process(options: &ProcessOptions<'_>, process: &ProcessRow) -> bool {
+    options
+        .visibility
+        .is_none_or(|rules| !rules.hides_process(process))
+        && options
+            .featured
+            .is_none_or(|featured| featured.features(process))
 }
+
+/// Lives with the search terms that use it (`search_fold::Query::finds_pid`),
+/// which this module depends on rather than the other way round.
+pub use crate::search_fold::pid_starts_with;
+
 pub fn boolean(value: &Value, key: &str) -> bool {
     value.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
@@ -186,102 +188,12 @@ fn web_title(p: &ProcessRow) -> Option<String> {
         .or_else(|| web.host_name.as_deref().filter(|host| !host.is_empty()))?;
     Some(argus_core::tr!("processes.webView.host", name = host))
 }
-fn contains_cjk(s: &str) -> bool {
-    s.chars()
-        .any(|c| matches!(c as u32, 0x3400..=0x9FFF | 0xF900..=0xFAFF))
-}
-
-/// Localizes known shell resources for display and search. Older S2C builds share filenames
-/// with inbox binaries, so only translate an exact product description on a matching image.
-/// This is presentation metadata, never a trust or elevation decision.
-pub fn localized_shell_description(
-    exe_name: &str,
-    raw_description: Option<&str>,
-    locale: argus_core::i18n::Locale,
-) -> Option<&'static str> {
-    use argus_core::i18n::Locale;
-    let desc = raw_description.unwrap_or("");
-    let product = |name: &str, label: fn(Locale) -> &'static str| {
-        (desc == name
-            || [Locale::ZhCn, Locale::ZhTw, Locale::JaJp, Locale::EnUs]
-                .into_iter()
-                .any(|language| desc == label(language)))
-        .then(|| label(locale))
-    };
-    if exe_name.eq_ignore_ascii_case("argus.exe") || exe_name.eq_ignore_ascii_case("taskmgr.exe") {
-        return product("Argus", |language| match language {
-            Locale::ZhCn => "任务管理器 (Argus)",
-            Locale::ZhTw => "工作管理員 (Argus)",
-            Locale::JaJp => "タスク マネージャー (Argus)",
-            _ => "Task Manager (Argus)",
-        });
-    }
-    if exe_name.eq_ignore_ascii_case("arke.exe") || exe_name.eq_ignore_ascii_case("explorer.exe") {
-        return product("Arke", |language| match language {
-            Locale::ZhCn => "Windows 资源管理器 (Arke)",
-            Locale::ZhTw => "Windows 檔案總管 (Arke)",
-            Locale::JaJp => "Windows エクスプローラー (Arke)",
-            _ => "Windows Explorer (Arke)",
-        });
-    }
-    if exe_name.eq_ignore_ascii_case("taskmgrsvc.exe")
-        && (desc.contains("任务管理器") || desc.contains("Task Manager"))
-    {
-        return Some(match locale {
-            Locale::ZhCn => "Windows 任务管理器特权辅助服务",
-            Locale::ZhTw => "Windows 工作管理員特權輔助服務",
-            Locale::JaJp => "Windows タスク マネージャー特権サービス",
-            _ => "Task Manager Privileged Service",
-        });
-    }
-    // On a zh-CN OS image without an installed en-US LXP, core inbox Windows binaries still return
-    // zh-CN MUI FileDescription strings. Translate well-known inbox OS processes when UI locale is
-    // non-Chinese so switching to English produces a clean English process list.
-    if !matches!(locale, Locale::ZhCn | Locale::ZhTw) && contains_cjk(desc) {
-        const CORE_OS_EN: &[(&str, &str)] = &[
-            ("dwm.exe", "Desktop Window Manager"),
-            ("services.exe", "Services and Controller app"),
-            ("ctfmon.exe", "CTF Loader"),
-            ("textinputhost.exe", "Windows Input Experience"),
-            ("csrss.exe", "Client Server Runtime Process"),
-            ("winlogon.exe", "Windows Logon Application"),
-            ("lsass.exe", "Local Security Authority Process"),
-            ("smss.exe", "Windows Session Manager"),
-            ("wininit.exe", "Windows Start-Up Application"),
-            ("fontdrvhost.exe", "Usermode Font Driver Host"),
-            ("sihost.exe", "Shell Infrastructure Host"),
-            ("runtimebroker.exe", "Runtime Broker"),
-            ("conhost.exe", "Console Window Host"),
-            ("dllhost.exe", "COM Surrogate"),
-            ("spoolsv.exe", "Spooler SubSystem App"),
-            ("searchindexer.exe", "Microsoft Windows Search Indexer"),
-            ("lsaiso.exe", "LSA Isolated Process"),
-            ("audiodg.exe", "Windows Audio Device Graph Isolation"),
-            ("wmiprvse.exe", "WMI Provider Host"),
-            ("msdtc.exe", "Microsoft Distributed Transaction Coordinator"),
-            (
-                "wlanext.exe",
-                "Windows Wireless LAN 802.11 Extensibility Framework",
-            ),
-        ];
-        for &(name, en_title) in CORE_OS_EN {
-            if exe_name.eq_ignore_ascii_case(name) {
-                return Some(en_title);
-            }
-        }
-    }
-    None
-}
 
 /// A process's own title: its WebView2 host, its localized/PE description, or its name.
 pub fn title(p: &ProcessRow) -> String {
     web_title(p).unwrap_or_else(|| {
-        if let Some(loc) = localized_shell_description(
-            &p.name,
-            p.description.as_deref(),
-            argus_core::i18n::locale(),
-        ) {
-            return loc.to_owned();
+        if let Some(name) = shell_names::description_in(p, argus_core::i18n::locale()) {
+            return name.to_owned();
         }
         match p.description.as_deref().filter(|d| !d.is_empty()) {
             Some(description) => description.to_owned(),
@@ -299,18 +211,63 @@ pub(super) fn web_role(p: &ProcessRow) -> Option<String> {
         web.role.as_str()
     )))
 }
+/// Localized label for a command-line inferred subprocess role.
+pub fn subprocess_role_text(role: SubprocessRole) -> Option<String> {
+    let key = match role {
+        SubprocessRole::Browser => "processes.webView.role.browser",
+        SubprocessRole::Renderer => "processes.webView.role.renderer",
+        SubprocessRole::Extension => "processes.subprocess.role.extension",
+        SubprocessRole::Gpu => "processes.webView.role.gpu",
+        SubprocessRole::Network => "processes.webView.role.network",
+        SubprocessRole::Storage => "processes.webView.role.storage",
+        SubprocessRole::Audio => "processes.webView.role.audio",
+        SubprocessRole::Media => "processes.subprocess.role.media",
+        SubprocessRole::Utility => "processes.webView.role.utility",
+        SubprocessRole::Crashpad => "processes.webView.role.crashpad",
+        SubprocessRole::Plugin => "processes.subprocess.role.plugin",
+        SubprocessRole::Unknown => return None,
+    };
+    Some(argus_core::i18n::text(key))
+}
+/// Summary label for a subprocess: its primary Work Unit (with `+N` when more
+/// share the same process), or its fallback command-line role.
+pub fn subprocess_label(p: &ProcessRow) -> Option<String> {
+    let sub = p.subprocess.as_deref()?;
+    if let Some(first) = sub.work_units.first() {
+        let extra = sub.work_units.len() - 1;
+        return Some(if extra == 0 {
+            first.title.as_ref().to_owned()
+        } else {
+            argus_core::tr!(
+                "processes.subprocess.more",
+                title = first.title.as_ref(),
+                count = extra
+            )
+        });
+    }
+    sub.role.and_then(subprocess_role_text)
+}
+/// Fallback role label without dynamic Work Unit titles (used for column-width
+/// measurement so long tab titles do not widen the Name column).
+pub(super) fn subprocess_static_role(p: &ProcessRow) -> Option<String> {
+    p.subprocess
+        .as_deref()
+        .and_then(|s| s.role)
+        .and_then(subprocess_role_text)
+}
 /// The text beside a process titled by its executable name or WebView2 host.
-pub(super) fn process_detail(p: &ProcessRow) -> String {
-    match web_role(p) {
+pub(super) fn process_detail(p: &ProcessRow, for_width: bool) -> String {
+    let label = if for_width {
+        subprocess_static_role(p)
+    } else {
+        subprocess_label(p)
+    };
+    match label.or_else(|| web_role(p)) {
         Some(role) => format!("{} · {role}", p.name),
         None if web_title(p).is_some() => p.name.as_ref().to_owned(),
-        None => localized_shell_description(
-            &p.name,
-            p.description.as_deref(),
-            argus_core::i18n::locale(),
-        )
-        .unwrap_or_else(|| p.description.as_deref().unwrap_or(""))
-        .to_owned(),
+        None => shell_names::description_in(p, argus_core::i18n::locale())
+            .unwrap_or_else(|| p.description.as_deref().unwrap_or(""))
+            .to_owned(),
     }
 }
 /// "Service Host: DNS Client" for a service host, which its description does not tell apart.
@@ -366,6 +323,16 @@ impl SectionKind {
             Self::User => USER_SECTION,
         }
     }
+}
+
+/// Why a row is one of Task Manager's apps (`Row::app_mark`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppMark {
+    /// One of its processes owns a taskbar window.
+    Windows,
+    /// A packaged app listed in Start that Windows has suspended in the
+    /// background, its window taken away.
+    Suspended,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -746,6 +713,37 @@ impl Row {
         }
     }
 
+    /// Whether the row is one of Task Manager's apps, and why
+    /// (`ProcessRow::in_apps`): what the mark beside its icon shows. A
+    /// heading and a window row are not.
+    pub fn app_mark(&self) -> Option<AppMark> {
+        if self.section.is_some() {
+            return None;
+        }
+        let mut suspended = false;
+        for p in self.members() {
+            if p.app_window {
+                return Some(AppMark::Windows);
+            }
+            suspended |= p.frozen && p.listed_app;
+        }
+        suspended.then_some(AppMark::Suspended)
+    }
+
+    /// How many taskbar windows the row's processes own.
+    pub fn app_window_count(&self) -> usize {
+        let snapshot = match &self.kind {
+            RowKind::Process { snapshot, .. } | RowKind::ProcessGroup { snapshot, .. } => snapshot,
+            _ => return 0,
+        };
+        let pids: HashSet<u32> = self.members().map(|p| p.pid).collect();
+        snapshot
+            .windows
+            .iter()
+            .filter(|window| pids.contains(&window.pid))
+            .count()
+    }
+
     /// A window row's window and the process that owns it.
     pub fn window(&self) -> Option<(&TaskbarWindow, &ProcessRow)> {
         match &self.kind {
@@ -797,6 +795,7 @@ impl Row {
                 | ProcessColumn::SessionId
                 | ProcessColumn::CreateTime
                 | ProcessColumn::Elevated
+                | ProcessColumn::Type
                 | ProcessColumn::Gpu
                 | ProcessColumn::GpuDedicated
                 | ProcessColumn::GpuShared
@@ -860,6 +859,11 @@ impl Row {
         {
             return usage.engine.as_deref();
         }
+        // A group is what the list sorted by name files it under: an app
+        // if any of its processes is one. A window row has no type.
+        if col == ProcessColumn::Type {
+            return (self.member_count() > 0).then(|| SectionKind::of(self.members()).key());
+        }
         let first = col.process_text(self.members().next()?)?;
         self.members()
             .all(|member| col.process_text(member) == Some(first))
@@ -889,6 +893,8 @@ pub struct ProcessOptions<'a> {
     /// Display names of the services each service-hosting process runs, by PID.
     pub hosted: &'a HashMap<u64, Vec<String>>,
     pub visibility: Option<&'a crate::visibility::Rules>,
+    /// Only the processes these entries name; none shows every process.
+    pub featured: Option<&'a crate::featured::Featured>,
     /// The users to group the list by, outside every other grouping and
     /// order; none leaves the list as it is without them.
     pub users: Option<&'a UserGroups>,
@@ -1130,6 +1136,41 @@ mod tests {
     }
 
     #[test]
+    fn signatures_sort_what_deserves_a_look_before_the_signers() {
+        let signed = |pid: u32, state: &str, signer: Option<&str>| {
+            proc_from(
+                json!({"pid":pid,"createTime":pid,"name":format!("p{pid}.exe"),
+                "signature":{"state":state,"signer":signer}}),
+            )
+        };
+        let processes = [
+            signed(1, "embedded", Some("Fabrikam, Inc.")),
+            signed(2, "unsigned", None),
+            signed(3, "package", Some("Contoso Ltd.")),
+            // Whom a broken signature names is not shown, nor sorted by.
+            signed(4, "modified", Some("Adatum")),
+            proc_from(json!({"pid":5,"createTime":5,"name":"p5.exe"})),
+            signed(6, "unknown", None),
+        ];
+        let pids = |descending| {
+            rows_of(
+                &processes,
+                "list",
+                "",
+                "signature",
+                descending,
+                &HashMap::new(),
+            )
+            .iter()
+            .map(|row| row.pid().unwrap())
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(pids(false), [4, 2, 3, 1, 5, 6]);
+        // Not known (yet) comes last either way.
+        assert_eq!(pids(true), [1, 3, 2, 4, 5, 6]);
+    }
+
+    #[test]
     fn architecture_sorts_by_the_label_it_shows() {
         let processes = ["x86", "arm64", "x64", "arm"]
             .iter()
@@ -1327,6 +1368,7 @@ mod tests {
                 sections: &empty,
                 hosted,
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1366,6 +1408,7 @@ mod tests {
                         sections: &empty,
                         hosted: &hosted,
                         visibility: Some(&rules),
+                        featured: None,
                         users: None,
                         user_folds: &empty,
                         open: false,
@@ -1502,6 +1545,7 @@ mod tests {
                     sections: &empty,
                     hosted: &none,
                     visibility: None,
+                    featured: None,
                     users: None,
                     user_folds: &empty,
                     open: false,
@@ -1548,6 +1592,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1611,6 +1656,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1644,6 +1690,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1748,6 +1795,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -2163,6 +2211,7 @@ mod tests {
                 sections: &sections,
                 hosted: &HashMap::new(),
                 visibility: view.visibility.then_some(&rules),
+                featured: None,
                 users: Some(&users),
                 user_folds: &folds,
                 open: view.open,
@@ -2384,6 +2433,8 @@ mod tests {
                 ProcessView::List => [&[20, 21, 22], &[30, 31], &[4, 10, 40, 41]],
                 ProcessView::Apps => [&[20, 22], &[30], &[4, 10, 40, 41]],
                 ProcessView::Tree => [&[20, 22], &[30], &[4, 40, 41]],
+                // The treemap draws the rows of the apps view.
+                ProcessView::Treemap => [&[20, 22], &[30], &[4, 10, 40, 41]],
             };
             for (group, expected) in groups.iter().zip(expected) {
                 assert_eq!(group.1, expected, "{mode} {}", group.0);
@@ -2465,6 +2516,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: Some(&users),
                 user_folds: &empty,
                 open: false,
@@ -2651,9 +2703,15 @@ mod tests {
                 },
             );
             assert_eq!(rows[0].key, "u:user:pc\\alice", "{mode}");
-            assert!(rows[0].expandable && !rows[0].expanded);
             assert_eq!(rows[0].member_count(), 3);
             assert_eq!(rows[0].metric(col("cpu")), Some(35.));
+            // The treemap draws no headings to unfold: every program shows.
+            if mode == ProcessView::Treemap {
+                assert!(rows[0].expanded);
+                assert_eq!(by_user(&rows)[0].1.len(), 2);
+                continue;
+            }
+            assert!(rows[0].expandable && !rows[0].expanded);
             assert_eq!(rows[1].key, "u:user:pc\\bob", "{mode}");
             assert!(rows[1].expanded);
         }
@@ -2682,6 +2740,7 @@ mod tests {
             sections: &empty,
             hosted: &hosted,
             visibility: None,
+            featured: None,
             users,
             user_folds: &empty,
             open: false,
@@ -2865,54 +2924,6 @@ mod tests {
     }
 
     #[test]
-    fn shell_identity_requires_a_matching_executable_and_product_description() {
-        use argus_core::i18n::Locale;
-        for locale in Locale::ALL {
-            for (legacy, current, product, resource, generic) in [
-                (
-                    "TASKMGR.EXE",
-                    "Argus.exe",
-                    "Argus",
-                    "任务管理器 (Argus)",
-                    "任务管理器",
-                ),
-                (
-                    "Explorer.exe",
-                    "ARKE.EXE",
-                    "Arke",
-                    "Windows 资源管理器 (Arke)",
-                    "Windows 资源管理器",
-                ),
-            ] {
-                let translated = localized_shell_description(legacy, Some(resource), locale);
-                assert!(translated.is_some());
-                for exe in [legacy, current] {
-                    for branded in [Some(resource), Some(product), translated] {
-                        assert_eq!(
-                            localized_shell_description(exe, branded, locale),
-                            translated
-                        );
-                    }
-                    for raw in [
-                        None,
-                        Some(""),
-                        Some(generic),
-                        Some("Task Manager"),
-                        Some("Windows Explorer"),
-                        Some("Argus helper"),
-                        Some("Arke Tools"),
-                        Some("Contoso (Argus)"),
-                        Some("Contoso (Arke)"),
-                    ] {
-                        assert!(localized_shell_description(exe, raw, locale).is_none());
-                    }
-                }
-                assert!(localized_shell_description("other.exe", Some(resource), locale).is_none());
-            }
-        }
-    }
-
-    #[test]
     fn shell_identity_keeps_native_rows_distinct_in_titles_details_and_search() {
         let processes = procs_from(&[
             json!({"pid":10,"name":"Taskmgr.exe","description":"任务管理器"}),
@@ -2920,84 +2931,16 @@ mod tests {
             json!({"pid":30,"name":"explorer.exe","description":"Windows Explorer"}),
             json!({"pid":40,"name":"arke.exe","description":"Windows 资源管理器 (Arke)"}),
         ]);
-        for (pair, product) in processes.chunks_exact(2).zip(["argus", "arke"]) {
+        for (pair, product) in processes.as_chunks::<2>().0.iter().zip(["argus", "arke"]) {
             let native = &pair[0];
             let branded = &pair[1];
             let original = native.description.as_deref().unwrap();
             assert_eq!(title(native), original);
-            assert_eq!(process_detail(native), original);
+            assert_eq!(process_detail(native, false), original);
             assert_ne!(title(native), title(branded));
-            assert_eq!(process_detail(branded), title(branded));
+            assert_eq!(process_detail(branded, false), title(branded));
             let rows = rows_of(&processes, "list", product, "cpu", true, &HashMap::new());
             assert_eq!(pids(&rows), [branded.pid]);
         }
-    }
-
-    #[test]
-    fn localized_shell_descriptions_follow_active_locale() {
-        use argus_core::i18n::Locale;
-        assert_eq!(
-            localized_shell_description("Taskmgr.exe", Some("任务管理器 (Argus)"), Locale::EnUs),
-            Some("Task Manager (Argus)")
-        );
-        assert_eq!(
-            localized_shell_description("Taskmgr.exe", Some("任务管理器 (Argus)"), Locale::ZhCn),
-            Some("任务管理器 (Argus)")
-        );
-        assert_eq!(
-            localized_shell_description(
-                "explorer.exe",
-                Some("Windows 资源管理器 (Arke)"),
-                Locale::EnUs
-            ),
-            Some("Windows Explorer (Arke)")
-        );
-        assert_eq!(
-            localized_shell_description(
-                "explorer.exe",
-                Some("Windows 资源管理器 (Arke)"),
-                Locale::ZhCn
-            ),
-            Some("Windows 资源管理器 (Arke)")
-        );
-        assert_eq!(
-            localized_shell_description(
-                "TaskmgrSvc.exe",
-                Some("Windows 任务管理器特权辅助服务"),
-                Locale::EnUs
-            ),
-            Some("Task Manager Privileged Service")
-        );
-        // Core Windows system processes with zh-CN MUI descriptions localize cleanly in en-US
-        // while keeping their native zh-CN description in zh-CN.
-        assert_eq!(
-            localized_shell_description("dwm.exe", Some("桌面窗口管理器"), Locale::EnUs),
-            Some("Desktop Window Manager")
-        );
-        assert_eq!(
-            localized_shell_description("dwm.exe", Some("桌面窗口管理器"), Locale::ZhCn),
-            None
-        );
-        assert_eq!(
-            localized_shell_description("services.exe", Some("服务和控制器应用"), Locale::EnUs),
-            Some("Services and Controller app")
-        );
-        assert_eq!(
-            localized_shell_description("ctfmon.exe", Some("CTF 加载程序"), Locale::EnUs),
-            Some("CTF Loader")
-        );
-        assert_eq!(
-            localized_shell_description(
-                "TextInputHost.exe",
-                Some("Windows 输入体验"),
-                Locale::EnUs
-            ),
-            Some("Windows Input Experience")
-        );
-        // Unrelated third-party process descriptions are never altered.
-        assert_eq!(
-            localized_shell_description("notepad.exe", Some("Notepad3"), Locale::EnUs),
-            None
-        );
     }
 }

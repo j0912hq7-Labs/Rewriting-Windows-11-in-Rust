@@ -5,14 +5,6 @@
 //! is an exception that kills the process. Every entry point of such a DLL asks [`system_dll`]
 //! first and turns its feature off when the answer is no.
 
-#![cfg_attr(
-    test,
-    expect(
-        clippy::missing_const_for_thread_local,
-        reason = "clippy 1.100 false positive on const thread_local! initializers"
-    )
-)]
-
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -87,8 +79,15 @@ pub(crate) fn is_loaded(name: &str) -> bool {
 /// For a test that pretends `names` are missing: they must not be loaded yet (else the test
 /// would pass by accident; nextest gives each test its own process), and afterwards the
 /// gated code must not have loaded them, which is what a delayed load would do.
+///
+/// Only an MSVC build can tell. The GNU linker has no delayed loading: the DLLs come in with the
+/// program (S2C ships that build, and its image has every one of them), so the test then checks
+/// only what the gated code answers.
 #[cfg(test)]
 pub(crate) fn assert_not_loaded(names: &[&str], when: &str) {
+    if cfg!(not(target_env = "msvc")) {
+        return;
+    }
     for name in names {
         assert!(
             !is_loaded(name),

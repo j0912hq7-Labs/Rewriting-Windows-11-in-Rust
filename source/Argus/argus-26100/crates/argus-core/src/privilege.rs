@@ -5,7 +5,7 @@ use windows::Win32::Security::{
     AdjustTokenPrivileges, GetTokenInformation, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW,
     SE_DEBUG_NAME, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_ELEVATION,
     TOKEN_ELEVATION_TYPE, TOKEN_LINKED_TOKEN, TOKEN_PRIVILEGES, TOKEN_QUERY, TokenElevation,
-    TokenElevationType, TokenElevationTypeFull, TokenLinkedToken,
+    TokenElevationType, TokenElevationTypeDefault, TokenElevationTypeFull, TokenLinkedToken,
 };
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThread, HIGH_PRIORITY_CLASS, OpenProcessToken, SetPriorityClass,
@@ -37,6 +37,39 @@ pub fn is_elevated() -> bool {
     }
 }
 
+/// Whether administrator rights are all this account has: UAC is off, or it is
+/// the built-in Administrator. There are no standard rights to go back to, and
+/// everything else on its desktop runs with these.
+pub fn always_elevated() -> bool {
+    is_elevated()
+        && own_token()
+            .as_ref()
+            .and_then(elevation_type)
+            .is_some_and(|kind| kind == TokenElevationTypeDefault)
+}
+
+fn own_token() -> Option<OwnedHandle> {
+    let mut token = HANDLE::default();
+    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }.ok()?;
+    Some(OwnedHandle(token))
+}
+
+fn elevation_type(token: &OwnedHandle) -> Option<TOKEN_ELEVATION_TYPE> {
+    let mut kind = TOKEN_ELEVATION_TYPE::default();
+    let mut len = 0u32;
+    unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenElevationType,
+            Some((&raw mut kind).cast()),
+            std::mem::size_of::<TOKEN_ELEVATION_TYPE>() as u32,
+            &mut len,
+        )
+    }
+    .ok()?;
+    Some(kind)
+}
+
 /// The account's standard token while this process runs elevated with a split
 /// token (an administrator who accepted UAC): what Argus started without
 /// elevation would hold. Without `SeTcbPrivilege` Windows hands it out at the
@@ -44,34 +77,23 @@ pub fn is_elevated() -> bool {
 /// when the process is not elevated or has no linked token (UAC off, the
 /// built-in Administrator, another account's credentials).
 pub(crate) fn standard_token() -> Option<OwnedHandle> {
+    let token = own_token()?;
+    if elevation_type(&token)? != TokenElevationTypeFull {
+        return None;
+    }
+    let mut linked = TOKEN_LINKED_TOKEN::default();
+    let mut len = 0u32;
     unsafe {
-        let mut token = HANDLE::default();
-        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
-        let token = OwnedHandle(token);
-        let mut kind = TOKEN_ELEVATION_TYPE::default();
-        let mut len = 0u32;
-        GetTokenInformation(
-            token.0,
-            TokenElevationType,
-            Some((&mut kind as *mut TOKEN_ELEVATION_TYPE).cast()),
-            std::mem::size_of::<TOKEN_ELEVATION_TYPE>() as u32,
-            &mut len,
-        )
-        .ok()?;
-        if kind != TokenElevationTypeFull {
-            return None;
-        }
-        let mut linked = TOKEN_LINKED_TOKEN::default();
         GetTokenInformation(
             token.0,
             TokenLinkedToken,
-            Some((&mut linked as *mut TOKEN_LINKED_TOKEN).cast()),
+            Some((&raw mut linked).cast()),
             std::mem::size_of::<TOKEN_LINKED_TOKEN>() as u32,
             &mut len,
         )
-        .ok()?;
-        Some(OwnedHandle(linked.LinkedToken))
     }
+    .ok()?;
+    Some(OwnedHandle(linked.LinkedToken))
 }
 
 /// Enables SeDebugPrivilege when the token holds it (i.e. when elevated), which
@@ -126,5 +148,20 @@ pub fn raise_self_priority() {
 pub fn lower_current_thread_priority() {
     unsafe {
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{always_elevated, is_elevated, standard_token};
+
+    /// Whatever account runs the tests: administrator rights are all it has
+    /// exactly when it has them and no standard token beside them.
+    #[test]
+    fn an_account_without_a_standard_token_has_no_way_back_to_one() {
+        assert_eq!(
+            always_elevated(),
+            is_elevated() && standard_token().is_none()
+        );
     }
 }

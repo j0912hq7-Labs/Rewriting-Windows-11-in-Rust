@@ -270,7 +270,11 @@ pub(super) fn reset_all_row(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> An
 
 /// A page's name in the UI language.
 fn page_name(page: PageId) -> String {
-    t!(super::page_title_key(&PAGES[page.ix()], crate::integrated_shell_product())).into_owned()
+    t!(super::page_title_key(
+        &PAGES[page.ix()],
+        crate::integrated_shell_product()
+    ))
+    .into_owned()
 }
 
 /// "Reset this page"'s list: the first few names, then how many more.

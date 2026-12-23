@@ -27,18 +27,19 @@
     reason = "The code `windows::core::implement` generates trips these pedantic lints"
 )]
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use windows::Win32::Foundation::{CLASS_E_NOAGGREGATION, E_FAIL, POINT};
+use windows::Win32::System::Com::StructuredStorage::IPropertyBag;
 use windows::Win32::System::Com::{
     CLSCTX_LOCAL_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
     CoRegisterClassObject, CoTaskMemFree, IClassFactory, IClassFactory_Impl, REGCLS_MULTIPLEUSE,
 };
 use windows::Win32::UI::Shell::{
-    IExecuteCommand, IExecuteCommand_Impl, IObjectWithSelection, IObjectWithSelection_Impl,
-    IShellItemArray, SIGDN_DESKTOPABSOLUTEPARSING,
+    IExecuteCommand, IExecuteCommand_Impl, IInitializeCommand, IInitializeCommand_Impl,
+    IObjectWithSelection, IObjectWithSelection_Impl, IShellItemArray, SIGDN_DESKTOPABSOLUTEPARSING,
 };
 use windows::core::{BOOL, GUID, IUnknown, Interface, PCWSTR, Ref, implement};
 
@@ -61,10 +62,11 @@ pub(crate) const S2C_CLSID: GUID = GUID::from_u128(0x7E4B_9A10_3C2D_4F58_9B1A_2D
 /// `WH_KEYBOARD_LL` keyboard hooks, `SetWinEventHook` watchers, or per-user HKCU mutations.
 pub(crate) fn s2c_machine_class_registered() -> bool {
     use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
-    let subkey: Vec<u16> = r"Software\Classes\CLSID\{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}\LocalServer32"
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
+    let subkey: Vec<u16> =
+        r"Software\Classes\CLSID\{7E4B9A10-3C2D-4F58-9B1A-2D8E6F0C4A91}\LocalServer32"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
     // SAFETY: NUL-terminated static key name; probing presence only.
     unsafe {
         RegGetValueW(
@@ -105,8 +107,11 @@ struct Asked {
     /// Recycle Bin and other virtual folders; what the shell passes as `%1`. Some virtual folders
     /// have none, or one the shell itself can't read back.
     name: String,
-    /// The folder itself, to hand to File Explorer.
+    /// The folder itself, as the caller has it: to hand to File Explorer, and what "Show in
+    /// folder" looks its window up by.
     id: Option<ItemId>,
+    /// By File Explorer's "Open in new window": it gets a window of its own (#1528).
+    new_window: bool,
 }
 
 /// The worker that routes queued folders; initialized lazily on first [`serve`] or [`FolderOpen::Execute`]
@@ -127,9 +132,24 @@ fn ensure_queue() -> &'static flume::Sender<Vec<Asked>> {
     })
 }
 
-#[implement(IExecuteCommand, IObjectWithSelection)]
+#[implement(IExecuteCommand, IObjectWithSelection, IInitializeCommand)]
 struct FolderOpen {
     selection: Mutex<Option<IShellItemArray>>,
+    /// The verb is `NEW_WINDOW_VERB`; every folder verb has this one class.
+    new_window: AtomicBool,
+}
+
+impl IInitializeCommand_Impl for FolderOpen_Impl {
+    /// Which verb the object is for; called before `Execute`.
+    fn Initialize(&self, verb: &PCWSTR, _: Ref<IPropertyBag>) -> windows::core::Result<()> {
+        if !verb.is_null() {
+            // SAFETY: a NUL-terminated string that lives for the call.
+            let verb = unsafe { verb.to_string() }.unwrap_or_default();
+            let new_window = verb.eq_ignore_ascii_case(arke_core::folder_handler::NEW_WINDOW_VERB);
+            self.new_window.store(new_window, Ordering::Relaxed);
+        }
+        Ok(())
+    }
 }
 
 impl IExecuteCommand_Impl for FolderOpen_Impl {
@@ -156,8 +176,13 @@ impl IExecuteCommand_Impl for FolderOpen_Impl {
         let Some(items) = self.selection.lock().clone() else {
             return Err(E_FAIL.into());
         };
-        let folders = asked(&items);
-        log::info!("folder COM: execute for {} items", folders.len());
+        let new_window = self.new_window.load(Ordering::Relaxed);
+        let folders = asked(&items, new_window);
+        log::info!(
+            "folder COM: execute for {} items{}",
+            folders.len(),
+            if new_window { ", in new windows" } else { "" }
+        );
         if folders.is_empty() {
             return Err(E_FAIL.into());
         }
@@ -188,8 +213,8 @@ impl IObjectWithSelection_Impl for FolderOpen_Impl {
     }
 }
 
-/// The folders in the selection.
-fn asked(items: &IShellItemArray) -> Vec<Asked> {
+/// The folders in the selection, each for a window of its own when `new_window`.
+fn asked(items: &IShellItemArray, new_window: bool) -> Vec<Asked> {
     let mut out = Vec::new();
     // SAFETY: a plain call on a live item array.
     let count = unsafe { items.GetCount() }.unwrap_or(0);
@@ -205,18 +230,17 @@ fn asked(items: &IShellItemArray) -> Vec<Asked> {
             out.extend(id.map(|id| Asked {
                 name: String::new(),
                 id: Some(id),
+                new_window,
             }));
             continue;
         };
         // SAFETY: a NUL-terminated string the call allocated.
         if let Ok(name) = unsafe { name.to_string() } {
-            // Only what may go to File Explorer needs it; an ordinary folder doesn't wait for it.
-            let id = matches!(
-                arke_core::takeover::route_argument(&name),
-                Route::Explorer(_) | Route::Arke(Target::Home)
-            ) || name.is_empty();
-            let id = id.then(|| ItemId::of(&item)).flatten();
-            out.push(Asked { name, id });
+            out.push(Asked {
+                name,
+                id: ItemId::of(&item),
+                new_window,
+            });
         }
         // SAFETY: the name was allocated with CoTaskMemAlloc for this caller and is not used
         // after this.
@@ -241,6 +265,7 @@ impl IClassFactory_Impl for Factory_Impl {
         }
         let unknown: IUnknown = FolderOpen {
             selection: Mutex::new(None),
+            new_window: AtomicBool::new(false),
         }
         .into();
         // SAFETY: riid and object come from COM as QueryInterface takes them.
@@ -277,12 +302,15 @@ pub(crate) fn serve() -> flume::Receiver<bool> {
         // Also register S2C Scheme B native DelegateExecute CLSID on the same factory.
         // SAFETY: the factory lives as long as the registration (until the process ends).
         let s2c_registered = unsafe {
-            CoRegisterClassObject(&S2C_CLSID, &factory, CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE)
+            CoRegisterClassObject(
+                &S2C_CLSID,
+                &factory,
+                CLSCTX_LOCAL_SERVER,
+                REGCLS_MULTIPLEUSE,
+            )
         };
         if let Err(ref err) = s2c_registered {
             log::warn!("folder COM: cannot register S2C native class: {err}");
-        } else {
-            crate::s2c_shell::user_folders::after_registration();
         }
         if let Err(ref err) = registered {
             log::warn!("folder COM: cannot register Arke class: {err}");
@@ -294,6 +322,9 @@ pub(crate) fn serve() -> flume::Receiver<bool> {
                 s2c_registered.is_ok()
             );
             let _ = done_tx.send(true);
+            if s2c_registered.is_ok() {
+                crate::s2c_shell::user_folders::after_registration();
+            }
             // Keeps the apartment, and with it the registration, alive.
             loop {
                 std::thread::park();
@@ -367,7 +398,13 @@ fn is_control_panel_explorer_target(target: &str) -> bool {
 
 /// Routes one folder from `Execute` like a folder argument (`lib.rs`) and hands it to the
 /// resident Arke.
-fn open(Asked { name, id }: Asked) {
+fn open(
+    Asked {
+        name,
+        id,
+        new_window,
+    }: Asked,
+) {
     let name = name.trim();
     let (path, page) = if name.is_empty() {
         // Empty target name from COM DelegateExecute (e.g. This PC / root folder verb):
@@ -381,7 +418,11 @@ fn open(Asked { name, id }: Asked) {
             }
             Route::Explorer(target) => match crate::s2c_shell::resolve_virtual_target(&target) {
                 crate::s2c_shell::VirtualRoute::Folder(dir) => (Some(dir), None),
-                crate::s2c_shell::VirtualRoute::Handled | crate::s2c_shell::VirtualRoute::Failed => return,
+                crate::s2c_shell::VirtualRoute::Handled => return,
+                crate::s2c_shell::VirtualRoute::Failed => {
+                    crate::s2c_shell::say_nothing_opens(&target);
+                    return;
+                }
             },
             Route::Arke(Target::Home)
                 if !crate::settings::home_opens_arke()
@@ -408,8 +449,9 @@ fn open(Asked { name, id }: Asked) {
         }
     };
     // "Show in folder" looks the folder's window up next: the stand-in collects what it selects.
-    if let Some(folder) = path.clone().filter(|p| p.is_absolute()) {
-        let _ = crate::platform::windows::openinfolder::start(folder, |folder, items| {
+    // Nobody selects anything after "Open in new window".
+    if let Some(folder) = path.clone().filter(|p| p.is_absolute() && !new_window) {
+        let _ = crate::platform::windows::openinfolder::start_for(folder, id, |folder, items| {
             let count = items.len();
             let req = Request::Select {
                 folder: folder.clone(),
@@ -423,7 +465,7 @@ fn open(Asked { name, id }: Asked) {
         });
     }
     if crate::s2c_shell::is_shell_owner() {
-        crate::s2c_shell::dispatch_folder_com_open(path, page);
+        crate::s2c_shell::dispatch_folder_com_open(path, page, new_window);
         return;
     }
     let request = Request::Open(OpenRequest {
@@ -432,7 +474,8 @@ fn open(Asked { name, id }: Asked) {
         bench_out: None,
         launched_unix_ms: crate::open_request::unix_ms_now(),
         page,
-        new_window: false,
+        new_window,
+        from_handler: true,
     });
     match instance::send(&request, instance::OPEN_TIMEOUT) {
         SendOutcome::Delivered => {
@@ -440,7 +483,7 @@ fn open(Asked { name, id }: Asked) {
             return;
         }
         SendOutcome::NoServer => {
-            crate::s2c_shell::dispatch_folder_com_open(path, page);
+            crate::s2c_shell::dispatch_folder_com_open(path, page, new_window);
             return;
         }
         SendOutcome::Failed => {}
@@ -454,7 +497,7 @@ fn open(Asked { name, id }: Asked) {
             }
             outcome => {
                 if outcome != SendOutcome::Delivered {
-                    crate::s2c_shell::dispatch_folder_com_open(path, page);
+                    crate::s2c_shell::dispatch_folder_com_open(path, page, new_window);
                 }
                 log::info!("folder COM: open handed over: {outcome:?}");
                 return;
@@ -553,6 +596,28 @@ mod tests {
             clsid_text(),
             arke_core::folder_handler::ARKE_CLSID
         );
+    }
+
+    /// The shell names the verb before `Execute`: only "Open in new window" asks for a window of
+    /// its own (#1528).
+    #[test]
+    fn the_verb_says_whether_a_new_window_is_wanted() {
+        use windows::core::{ComObject, w};
+        let command = ComObject::new(FolderOpen {
+            selection: Mutex::new(None),
+            new_window: AtomicBool::new(false),
+        });
+        let shell: IInitializeCommand = command.to_interface();
+        for (verb, want) in [
+            (w!("opennewwindow"), true),
+            (w!("open"), false),
+            (w!("OpenNewWindow"), true),
+            (w!("explore"), false),
+        ] {
+            // SAFETY: a NUL-terminated literal, and an object of this test's own.
+            unsafe { shell.Initialize(verb, None) }.unwrap();
+            assert_eq!(command.new_window.load(Ordering::Relaxed), want);
+        }
     }
 
     #[test]

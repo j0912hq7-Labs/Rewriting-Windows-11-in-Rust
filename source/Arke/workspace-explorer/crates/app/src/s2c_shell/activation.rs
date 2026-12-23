@@ -17,7 +17,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromIDList};
 use windows::core::{Interface, PCWSTR, Result as WinResult};
 
-use super::ffi::{self, wide};
+use super::ffi::wide;
 
 pub(super) fn package_id(path: &Path) -> Option<&str> {
     aumid_from_target(path.to_str()?)
@@ -89,7 +89,7 @@ pub(super) fn launch(file: &str, params: &str) {
             return;
         }
     }
-    ffi::shell_launch(file, params);
+    super::launch::run(&super::launch::Order::new(file, params));
 }
 
 fn parse_item_name(name: &str) -> Option<PathBuf> {

@@ -210,6 +210,16 @@ fn local_drive(root: &str) -> u32 {
     unsafe { GetDriveTypeW(&wide) }
 }
 
+/// Where the phones and other portable devices are, written as the path bar takes it: `mtp:`,
+/// `mtp://Pixel 7/DCIM`. Windows itself has no program for these.
+fn device_place(raw: &str) -> Option<std::path::PathBuf> {
+    use arke_core::remote::{RemoteUrl, spelled_out};
+    let text = arke_core::path::unquote(raw);
+    RemoteUrl::parse_input(&spelled_out(text))
+        .filter(|url| url.scheme.is_mtp())
+        .map(|url| url.to_path())
+}
+
 /// Both Run dialogs use the same confirmation policy. Preserve explicit
 /// elevation first. Only the installed 29716 desktop may enqueue a folder.
 pub(super) fn submit_action(dialog: ffi::HWND, confirmed: bool) -> Option<bool> {
@@ -226,6 +236,15 @@ pub(super) fn submit_action(dialog: ffi::HWND, confirmed: bool) -> Option<bool> 
         return None;
     }
     let (field, text) = confirmed_text(dialog)?;
+    let open = |path| {
+        super::fm_requests::put(super::FmLaunchSpec {
+            path: Some(path),
+            ..Default::default()
+        })
+    };
+    if let Some(place) = device_place(&text) {
+        return open(place).then_some(true);
+    }
     directory::submit(
         &text,
         local_drive,
@@ -234,12 +253,7 @@ pub(super) fn submit_action(dialog: ffi::HWND, confirmed: bool) -> Option<bool> 
                 && confirmed_text(dialog)
                     .is_some_and(|(edit, current)| edit == field && current == text)
         },
-        |path| {
-            super::dispatch_fm_spec_async(super::FmLaunchSpec {
-                path: Some(path),
-                ..Default::default()
-            })
-        },
+        open,
     )
 }
 use super::{ffi, foreground, window_cycle::Window};
@@ -668,6 +682,31 @@ mod tests {
         client: CLIENT,
         host: HOST,
     };
+
+    #[test]
+    fn only_a_device_address_goes_to_the_file_window() {
+        for (typed, place) in [
+            ("mtp:", "mtp://"),
+            ("mtp:/", "mtp://"),
+            (" MTP:// ", "mtp://"),
+            (r#""mtp://""#, "mtp://"),
+            ("mtp://小米 13/DCIM", "mtp://小米 13/DCIM"),
+        ] {
+            assert_eq!(device_place(typed), Some(place.into()), "{typed}");
+        }
+        for other in [
+            "",
+            "mtp",
+            "mtpx:",
+            r"C:\mtp",
+            "ftp://nas/pub",
+            "https://example.test",
+            "ms-settings:about",
+            "notepad mtp://",
+        ] {
+            assert_eq!(device_place(other), None, "{other}");
+        }
+    }
 
     #[test]
     fn known_console_image_only_no_arguments_survive() {

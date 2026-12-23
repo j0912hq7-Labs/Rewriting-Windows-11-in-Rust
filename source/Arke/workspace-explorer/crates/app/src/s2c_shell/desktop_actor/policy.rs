@@ -34,11 +34,23 @@ pub(super) struct Principal {
     auth:u64,
 }
 
+/// The accounts people sign in with: of this PC or a domain (S-1-5-21), and of Entra ID (S-1-12-1
+/// with the four parts of the account's id there, any of which may be 0).
 fn account(sid:&str) -> bool {
-    let Some(parts) = sid.strip_prefix("S-1-5-21-") else { return false };
+    let (parts, least) = if let Some(parts) = sid.strip_prefix("S-1-5-21-") {
+        (parts, 1)
+    } else if let Some(parts) = sid.strip_prefix("S-1-12-1-") {
+        (parts, 0)
+    } else {
+        return false;
+    };
     let mut rids = parts.split('-');
-    (0..4).all(|_|rids.next().is_some_and(|s|
-        s.parse::<u32>().is_ok_and(|n| n > 0 && n.to_string()==s))) && rids.next().is_none()
+    (0..4).all(|_| {
+        rids.next().is_some_and(|s| {
+            s.parse::<u32>()
+                .is_ok_and(|n| n >= least && n.to_string() == s)
+        })
+    }) && rids.next().is_none()
 }
 
 impl Principal {
@@ -48,23 +60,32 @@ impl Principal {
         { return None; }
         Some(Self {user, default_owner, session:facts.session, auth:facts.auth})
     }
-    pub(super) fn owns(&self,sid:&str)->bool {
-        sid == self.user || sid == self.default_owner
+    /// The account itself, and the one Windows gives the files it makes to.
+    pub(super) fn accounts(&self) -> (&str, &str) {
+        (&self.user, &self.default_owner)
     }
 }
 
-pub(super) fn profile_root(profile:&Path) -> bool {
-    let Some(name)=profile.file_name().and_then(|n|n.to_str()) else {return false};
-    let users=Path::new(r"C:\Users");
-    !name.is_empty() && !name.contains([':', '/', '\\']) && !name.ends_with([' ','.'])
-        && !["Public","Default","Default User","All Users","defaultuser0"].iter()
-            .any(|s|name.eq_ignore_ascii_case(s))
-        && profile.as_os_str().eq_ignore_ascii_case(users.join(name).as_os_str())
-}
-
-pub(super) fn private_desktop(profile:&Path,parent:&Path) -> bool {
-    profile_root(profile)
-        && parent.as_os_str().eq_ignore_ascii_case(profile.join("Desktop").as_os_str())
+/// Whether `profile` belongs to a person: a folder in `users`, where Windows keeps the profiles.
+pub(super) fn profile_root(profile: &Path, users: &Path) -> bool {
+    let Some(name) = profile.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    !name.is_empty()
+        && !name.contains([':', '/', '\\'])
+        && !name.ends_with([' ', '.'])
+        && ![
+            "Public",
+            "Default",
+            "Default User",
+            "All Users",
+            "defaultuser0",
+        ]
+        .iter()
+        .any(|s| name.eq_ignore_ascii_case(s))
+        && profile
+            .as_os_str()
+            .eq_ignore_ascii_case(users.join(name).as_os_str())
 }
 
 #[cfg(test)]
@@ -102,26 +123,56 @@ mod tests {
             assert!(actor(complete(),user).is_none());
         }
     }
+
+    /// A PC that belongs to an organization signs people in with their account there.
     #[test]
-    fn ownership_requires_token_user_or_exact_default_owner() {
-        let personal=Principal::new(complete(),A.into(),A.into());
-        assert!(personal.is_some_and(|p|p.owns(A) && !p.owns(ADMINS) && !p.owns(B)));
-        let admin=Principal::new(complete(),A.into(),ADMINS.into());
-        assert!(admin.is_some_and(|p|p.owns(A) && p.owns(ADMINS) && !p.owns(B)));
-        assert!(Principal::new(complete(),A.into(),B.into()).is_none());
+    fn an_account_of_entra_id_owns_its_desktop() {
+        let actor = |u: &str| Principal::new(complete(), u.to_owned(), ADMINS.to_owned());
+        let id = "S-1-12-1-2790871439-1105461282-0-4061221087";
+        assert!(actor(id).is_some_and(|p| p.accounts() == (id, ADMINS)));
+        for other in [
+            "S-1-12-1-1-2-3",
+            "S-1-12-1-1-2-3-4-5",
+            "S-1-12-1-1-2-3-04",
+            "S-1-12-1-1-2-3-4294967296",
+            "S-1-12-2-1-2-3-4",
+            "S-1-12-1",
+        ] {
+            assert!(actor(other).is_none(), "{other}");
+        }
     }
     #[test]
-    fn user_desktop_is_bound_to_os_profile() {
-        let profile=Path::new(r"C:\Users\样例");
-        assert!(private_desktop(profile,Path::new(r"c:\users\样例\Desktop")));
-        for path in [r"C:\Users\Public\Desktop",r"C:\Users\Other\Desktop",
-            r"C:\Users\样例\Desktop\sub",r"C:\Users\样例\..\Public\Desktop",
-            r"\\server\share\Desktop",r"D:\Users\样例\Desktop"] {
-            assert!(!private_desktop(profile,Path::new(path)));
+    fn files_go_to_the_account_or_to_the_administrators() {
+        for owner in [A, ADMINS] {
+            let actor = Principal::new(complete(), A.into(), owner.into());
+            assert!(actor.is_some_and(|p| p.accounts() == (A, owner)));
         }
-        for root in [r"C:\Users\Public",r"C:\Users\Default",r"C:\Users\defaultuser0",
-                     r"C:\Users\A.",r"C:\Users\a\b",r"\\?\C:\Users\admin"] {
-            assert!(!profile_root(Path::new(root)));
+        assert!(Principal::new(complete(), A.into(), B.into()).is_none());
+    }
+    #[test]
+    fn a_profile_is_in_the_folder_windows_keeps_them_in() {
+        let users = Path::new(r"C:\Users");
+        assert!(profile_root(Path::new(r"C:\Users\样例"), users));
+        assert!(profile_root(Path::new(r"c:\users\样例"), users));
+        // An answer file can put them on another drive.
+        assert!(profile_root(
+            Path::new(r"D:\Profiles\me"),
+            Path::new(r"D:\Profiles")
+        ));
+        assert!(!profile_root(
+            Path::new(r"C:\Users\me"),
+            Path::new(r"D:\Profiles")
+        ));
+        for root in [
+            r"C:\Users\Public",
+            r"C:\Users\Default",
+            r"C:\Users\defaultuser0",
+            r"C:\Users\A.",
+            r"C:\Users\a\b",
+            r"\\?\C:\Users\admin",
+            r"C:\Users",
+        ] {
+            assert!(!profile_root(Path::new(root), users), "{root}");
         }
     }
 }

@@ -173,6 +173,12 @@ pub(crate) fn candidate_limit(limit: usize) -> usize {
     }
 }
 
+/// Whether [`Listing::filter`] has anything to look at in `folder`. String handling only.
+pub(crate) fn filters(folder: &Path) -> bool {
+    (super::uses_rust_management() || super::update_entries::applies())
+        && system_drive().is_some_and(|drive| known_directory(folder, drive).is_some())
+}
+
 // Executed by DirService's worker or watcher. Keep model sorting and file
 // operations unchanged. A replaced link returns as soon as its identity changes.
 #[derive(Default)]
@@ -293,6 +299,25 @@ mod tests {
             r"C:\Windows\System32\mmc.exe",
         ] {
             assert!(!omit(Path::new(target)));
+        }
+    }
+
+    /// A window opened on one of these folders lists it once its pane is there, so nothing it
+    /// finds skips the filter; every other folder may be listed ahead.
+    #[test]
+    fn only_the_policy_folders_wait_for_their_pane() {
+        let managed =
+            super::super::uses_rust_management() || super::super::update_entries::applies();
+        let drive = char::from(system_drive().expect("a system drive"));
+        for dir in [ADMIN, WINX] {
+            assert_eq!(
+                filters(Path::new(&format!("{drive}:{dir}"))),
+                managed,
+                "{dir}"
+            );
+        }
+        for other in [r"C:\Windows", r"\\server\share", "archive://C:/a.zip!"] {
+            assert!(!filters(Path::new(other)), "{other}");
         }
     }
 

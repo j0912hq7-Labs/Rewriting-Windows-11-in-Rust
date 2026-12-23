@@ -9,6 +9,7 @@ mod settings;
 mod vitals;
 pub(in crate::frontend) mod watch;
 use super::*;
+pub(super) use about::UpdateCheck;
 use argus_view_logic::fonts::FontRole;
 pub(super) use details::{cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
@@ -47,6 +48,14 @@ impl Desktop {
                     .drag
                     .as_ref()
                     .is_some_and(|drag| drag.0 == "details");
+                // A hidden pane shown for one row (`details_peek`) is done
+                // with once that row is no longer selected: selecting it
+                // again later keeps the pane hidden.
+                if self.process.details_peek.is_some()
+                    && self.details_target() != self.process.details_peek.as_deref()
+                {
+                    self.process.details_peek = None;
+                }
                 let target = if self.details_shown() {
                     px(self.details_display_width(window))
                 } else {
@@ -57,6 +66,10 @@ impl Desktop {
                     target,
                     if dragging {
                         gpui_kit::base::motion::Transition::new(Duration::ZERO)
+                    } else if target == px(0.) && self.process.details_hold.is_some() {
+                        // Move on the first frame, gently enough for a second
+                        // press to reverse the same transition near its start.
+                        theme::fluent(220, details::close_progress)
                     } else {
                         theme::transition()
                     },
@@ -69,6 +82,14 @@ impl Desktop {
                 // both replay their last paint instead of laying out their rows
                 // again every frame, and settle at the end.
                 let sliding = (width - target).abs() > px(0.01);
+                // Keep the same visual offset through an in-flight reversal.
+                if !sliding
+                    || width <= px(0.5)
+                    || (target > px(0.)
+                        && self.process_focus() != self.process.closing_details.as_deref())
+                {
+                    self.process.closing_details = None;
+                }
                 let (reserved, hidden) = if sliding {
                     (px(0.), width)
                 } else {
@@ -76,7 +97,13 @@ impl Desktop {
                 };
                 let details = (width > px(0.5)).then(|| {
                     (
-                        div().w(width).h_full().flex_shrink_0(),
+                        div()
+                            .w(width)
+                            .h_full()
+                            .flex_shrink_0()
+                            .when(self.process.closing_details.is_some(), |d| {
+                                d.border_l_1().border_color(self.nav.palette.stroke)
+                            }),
                         self.details_pane(width, window, cx),
                     )
                 });
@@ -92,12 +119,16 @@ impl Desktop {
                     px(0.),
                     hidden,
                 );
-                // Drawn here rather than in the table, at the edge the list shows.
+                // Drawn here rather than in the table, at the edge the list
+                // shows: the bar, and under it the list's groups beside it.
                 let bar = self
                     .table_scrollbar(cx)
                     .map(|bar| super::shift::shifted(bar, point(-hidden, px(0.)), 1.));
+                let rail = self
+                    .table_group_rail()
+                    .map(|rail| super::shift::shifted(rail, point(-hidden, px(0.)), 1.));
                 // A search narrows the list: an accent ring around it says so at a glance.
-                let filtered = !self.process.query.trim().is_empty();
+                let filtered = self.process.searching();
                 let accent = self.nav.palette.accent;
                 div()
                     .relative()
@@ -154,7 +185,7 @@ impl Desktop {
                                             .relative()
                                             // The accent header separator, over the
                                             // table's own (its component colour).
-                                            .when(filtered, |d| {
+                                            .when(filtered && !self.shows_treemap(), |d| {
                                                 d.child(
                                                     div()
                                                         .absolute()
@@ -171,6 +202,7 @@ impl Desktop {
                                     )
                                     .children(spacer)
                                     .children(pane)
+                                    .children(rail)
                                     .children(bar),
                             ),
                     )
@@ -462,7 +494,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.reveal_details();
+        if let Some(peek) = key
+            .map(str::to_owned)
+            .or_else(|| self.process.selected.get(&Page::Processes).cloned())
+        {
+            self.reveal_details(&peek);
+        }
         if let Some(key) = key
             && self
                 .process
@@ -516,6 +553,25 @@ impl Desktop {
             }
             "hideSystem.processes" | "hideSystem.network" => {
                 self.prefs.set(key, value.as_bool().unwrap_or(false));
+                self.rebuild_rows(false, cx);
+                cx.notify();
+                return;
+            }
+            // The marks after the names: the rows and their widths are laid
+            // out again; the history table reads them as it is drawn.
+            argus_view_logic::name_marks::HUNG
+            | argus_view_logic::name_marks::SIGNATURE
+            | argus_view_logic::name_marks::X86
+            | argus_view_logic::name_marks::ELEVATED => {
+                self.prefs.set(key, value.as_bool().unwrap_or(true));
+                // Programs are checked while their mark is shown.
+                self.sync_extra_counters(false);
+                self.rebuild_rows(false, cx);
+                cx.notify();
+                return;
+            }
+            argus_view_logic::featured::ONLY | argus_view_logic::featured::PREFERENCE => {
+                self.prefs.set(key, value);
                 self.rebuild_rows(false, cx);
                 cx.notify();
                 return;
@@ -712,6 +768,13 @@ impl Desktop {
             self.prefs
                 .set(visibility::preference(Page::Processes), false);
         }
+        // Likewise a process the featured filter leaves out.
+        if self
+            .featured_filter()
+            .is_some_and(|featured| !featured.features(process))
+        {
+            self.prefs.set(argus_view_logic::featured::ONLY, false);
+        }
         self.process.query.clear();
         self.process
             .search
@@ -746,12 +809,28 @@ impl Desktop {
                 child = next;
             }
         }
-        // The category of the row it is listed in: its app's, in the apps view.
+        // The category of the row it is listed in: its app's, in the apps view,
+        // from the members the list shows (as `process_rows` files the row).
         let section = match self.snapshot.as_deref() {
             Some(snapshot) if self.process.view == ProcessView::Apps => {
                 let keys = model::AppKeys::of(&snapshot.processes);
                 let (key, _) = model::split_scope(&app);
-                model::SectionKind::of(keys.members(&snapshot.processes, key))
+                let rules = self.visibility_rules(Page::Processes);
+                let featured = self.featured_filter();
+                let shown: Vec<&argus_core::ProcessRow> = keys
+                    .members(&snapshot.processes, key)
+                    .filter(|p| {
+                        rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
+                            && featured
+                                .as_ref()
+                                .is_none_or(|featured| featured.features(p))
+                    })
+                    .collect();
+                if shown.is_empty() {
+                    model::SectionKind::of([process])
+                } else {
+                    model::SectionKind::of(shown)
+                }
             }
             _ => model::SectionKind::of([process]),
         };
@@ -761,11 +840,22 @@ impl Desktop {
             self.process.sections.iter().collect::<Vec<_>>(),
         );
         self.rebuild_rows(false, cx);
-        self.reveal_details();
-        self.process.last_select = None;
+        // The distribution view has a block for the program, none for one of
+        // its processes.
+        if self.shows_treemap()
+            && let Some(row) = self.process.rows.iter().find(|row| {
+                row.section.is_none() && row.members().any(|p| model::identity(p) == identity)
+            })
+        {
+            let key = row.key.clone();
+            self.reveal_details(&key);
+            self.act(FrontendAction::Select(key), window, cx);
+            return;
+        }
+        self.reveal_details(&identity);
         self.act(FrontendAction::Select(identity.clone()), window, cx);
         // In the middle of the list, clear of the headings held at its top;
         // a row that shows already stays where it is.
-        self.bring_into_view(identity, ScrollStrategy::Center, cx);
+        self.bring_into_view(identity, ScrollStrategy::Center, false, cx);
     }
 }

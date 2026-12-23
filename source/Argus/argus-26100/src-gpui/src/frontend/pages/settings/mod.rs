@@ -17,6 +17,7 @@ mod data;
 mod fonts;
 mod hotkey;
 mod language;
+mod name_marks;
 mod privilege;
 mod results;
 mod rules;
@@ -168,7 +169,11 @@ impl Desktop {
         }
         // The tray's settings are on the Components page (omitted in native OS Taskmgr mode).
         if section == "components" {
-            self.open_components(if self.options.test { "tray" } else { "desktop" }, window, cx);
+            self.open_components(
+                if self.options.test { "tray" } else { "desktop" },
+                window,
+                cx,
+            );
         } else {
             self.set_settings_section(section, window, cx);
         }
@@ -366,7 +371,31 @@ impl Desktop {
                     "settings.holdOrder.desc",
                     vec![hold],
                 ));
+                let confirm_end = self.toggle(
+                    "confirmEnd",
+                    label("settings.confirmEnd.title"),
+                    self.prefs.get(dialogs::CONFIRM_END, true),
+                    false,
+                    |this, on, window, cx| {
+                        this.preference(dialogs::CONFIRM_END, json!(on), window, cx);
+                    },
+                    window,
+                    cx,
+                );
+                let confirm_end_title = label("settings.confirmEnd.title");
+                cards.push(SectionCard::new(
+                    self.setting(
+                        "confirmEnd",
+                        self.glyph("EndIcon"),
+                        confirm_end_title.clone(),
+                        None,
+                        None,
+                        vec![confirm_end],
+                    ),
+                    [confirm_end_title],
+                ));
                 cards.push(self.leak_setting(window, cx));
+                cards.push(self.name_marks_setting(window, cx));
             }
             "startup" => {
                 if self.options.test {
@@ -378,13 +407,44 @@ impl Desktop {
                         window,
                         cx,
                     );
-                    cards.push(self.setting_text(
-                        "autostart",
-                        "PowerIcon",
-                        "settings.startup.autostart.title",
-                        "settings.startup.autostart.desc",
-                        vec![autostart],
-                    ));
+                    if self.portable() {
+                        let title = label("settings.startup.autostart.title");
+                        let desc = label("settings.startup.autostart.desc");
+                        let note = label("settings.startup.autostart.portableNote");
+                        let p = self.nav.palette;
+                        cards.push(SectionCard::new(
+                            self.setting(
+                                "autostart",
+                                self.glyph("PowerIcon"),
+                                title.clone(),
+                                Some(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(2.))
+                                        .child(desc.clone())
+                                        .child(
+                                            div()
+                                                .text_size(theme::font(12.))
+                                                .text_color(p.muted)
+                                                .child(note.clone()),
+                                        )
+                                        .into_any_element(),
+                                ),
+                                None,
+                                vec![autostart],
+                            ),
+                            [title, desc, note],
+                        ));
+                    } else {
+                        cards.push(self.setting_text(
+                            "autostart",
+                            "PowerIcon",
+                            "settings.startup.autostart.title",
+                            "settings.startup.autostart.desc",
+                            vec![autostart],
+                        ));
+                    }
                 }
                 cards.push(self.start_page_setting(cx));
                 if self.options.test {
@@ -423,7 +483,7 @@ impl Desktop {
                 ));
             }
             "privilege" => {
-                cards.push(self.administrator_card(false, window, cx));
+                cards.push(self.administrator_card(window, cx));
                 if !crate::system_image::MANAGED {
                     cards.push(self.service_card(cx));
                 }
@@ -431,6 +491,9 @@ impl Desktop {
                     cards.push(self.sensors_card(window, cx));
                 }
                 cards.push(self.task_manager_card(cx));
+                if self.portable() {
+                    cards.push(self.portable_cleanup_card(cx));
+                }
             }
             "motion" => {
                 let window_motion = self.toggle(
@@ -456,6 +519,30 @@ impl Desktop {
                     "settings.motion.window.desc",
                     vec![window_motion],
                 ));
+                // The Task Manager entries fade in only with the window fades on;
+                // the choice is kept while they are off.
+                use crate::frontend::backend::TASK_MANAGER_FADE;
+                let task_manager_fade = self.toggle(
+                    "task-manager-fade",
+                    label("settings.motion.taskManager.title"),
+                    self.prefs.get::<bool>(TASK_MANAGER_FADE, false),
+                    false,
+                    |this, on, window, cx| {
+                        this.preference(TASK_MANAGER_FADE, json!(on), window, cx);
+                    },
+                    window,
+                    cx,
+                );
+                cards.push(
+                    self.setting_text(
+                        "taskManagerFade",
+                        "KeyboardIcon",
+                        "settings.motion.taskManager.title",
+                        "settings.motion.taskManager.desc",
+                        vec![task_manager_fade],
+                    )
+                    .folded("taskManagerFade", crate::window_motion::enabled()),
+                );
                 let motion = self.motion_toggle("ui-motion", window, cx);
                 cards.push(self.setting_text(
                     "uiMotion",
@@ -553,10 +640,20 @@ mod tests {
         assert_eq!(
             native,
             [
-                "language", "startup", "hotkey", "privilege", "motion", "data", "rules", "transfer",
+                "language",
+                "startup",
+                "hotkey",
+                "privilege",
+                "motion",
+                "data",
+                "rules",
+                "transfer",
             ]
         );
-        assert!(!native.contains(&"update"), "native Taskmgr must hide update section");
+        assert!(
+            !native.contains(&"update"),
+            "native Taskmgr must hide update section"
+        );
         assert!(native.contains(&"privilege"));
         assert!(native.contains(&"language"));
         assert!(native.contains(&"transfer"));
@@ -571,7 +668,10 @@ mod tests {
             "settings.sections.startup"
         );
         let def = crate::settings::Settings::default();
-        assert!(!def.kernel_sensors, "kernel sensors MUST default to OFF on clean boot");
+        assert!(
+            !def.kernel_sensors,
+            "kernel sensors MUST default to OFF on clean boot"
+        );
     }
 
     #[test]

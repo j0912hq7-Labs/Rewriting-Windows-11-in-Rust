@@ -32,7 +32,7 @@ use windows::core::{Interface, PCWSTR};
 
 use super::ffi::{
     FindWindowW, HKEY_CURRENT_USER, PostMessageW, expand_env_strings, reg_read_string,
-    reg_write_string, shell_launch_verb, wide,
+    reg_write_string, wide,
 };
 
 /// `WM_APP + 0x262`: posted to `Shell_TrayWnd` whenever the pinned set or order changed.
@@ -599,33 +599,45 @@ pub fn can_run_as_admin(path: &Path) -> bool {
 
 /// Elevates `path` on a background thread (UAC never blocks the shell's UI thread).
 pub fn run_as_admin_async(path: PathBuf, params: String) {
-    let _ = std::thread::Builder::new()
-        .name("s2c-runas".into())
-        .spawn(move || {
-            let _com = ComGuard::init();
-            let ext = ext_lower(&path);
-            if !params.trim().is_empty() {
-                shell_launch_verb("runas", &path.to_string_lossy(), &params, None);
-            } else if ext == "msc" {
-                let mmc = r"C:\Windows\System32\mmc.exe";
-                shell_launch_verb("runas", mmc, &format!("\"{}\"", path.display()), None);
-            } else if let Err(e) = super::security_cli::run_as_administrator(&path) {
-                log::warn!("s2c-shell: run as administrator failed: {e}");
-            }
-        });
+    use super::launch::{self, Order};
+    spawn_com_task("s2c-runas", move || {
+        let elevated = |order: Order| Order {
+            verb: Some("runas".to_owned()),
+            ..order
+        };
+        if !params.trim().is_empty() {
+            launch::run(&elevated(Order::new(path.to_string_lossy(), params)));
+        } else if ext_lower(&path) == "msc" {
+            let mmc = r"C:\Windows\System32\mmc.exe";
+            launch::run(&elevated(Order::new(
+                mmc,
+                format!("\"{}\"", path.display()),
+            )));
+        } else if let Err(e) = super::security_cli::run_as_administrator(&path) {
+            launch::complain(&path, e);
+        }
+    });
 }
 
 /// `ShellExecute(open)` on a background STA thread (keeps clicks < 16 ms on the UI thread).
 pub fn launch_async(file: String, params: String) {
-    spawn_com_task("s2c-launch", move || super::activation::launch(&file, &params));
+    spawn_com_task("s2c-launch", move || {
+        super::activation::launch(&file, &params);
+    });
 }
 
-/// Runs `f` on a short-lived worker thread with COM (STA) initialized.
+/// Runs `f` on a worker thread with COM (STA) initialized, which stays for as long as the shell
+/// goes on with something that began there.
 pub fn spawn_com_task(name: &str, f: impl FnOnce() + Send + 'static) {
-    let _ = std::thread::Builder::new().name(name.to_owned()).spawn(move || {
-        let _com = ComGuard::init();
-        f();
-    });
+    let spawned = std::thread::Builder::new()
+        .name(name.to_owned())
+        .spawn(move || {
+            let _com = ComGuard::init();
+            crate::platform::windows::thread_ref::attend(f);
+        });
+    if let Err(err) = spawned {
+        log::error!("s2c-shell: no thread for {name}: {err}");
+    }
 }
 
 /// The file "打开文件位置" should select: a shortcut's target when it exists, else the file.

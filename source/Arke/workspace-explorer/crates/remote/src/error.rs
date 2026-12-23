@@ -39,18 +39,30 @@ pub enum RemoteError {
     /// The server rejected the credentials.
     #[error("{}", t!("remote.login_failed"))]
     LoginFailed,
+    /// No password was given and the SSH agent gave no key to try: none is running, or it holds
+    /// none (#1628).
+    #[error("{}", t!("remote.no_agent_key"))]
+    NoAgentKey,
+    /// No password was given and the server took none of the SSH agent's keys (#1628).
+    #[error("{}", t!("remote.agent_refused"))]
+    AgentRefused,
     /// First connection to this server: its key must be confirmed.
     #[error("{}", t!("remote.host_unknown", fingerprint = .0.fingerprint))]
     HostKeyUnknown(HostKey),
     /// The server's key is not the one seen before: possibly an attack.
     #[error("{}", t!("remote.host_changed", host = .0.host))]
     HostKeyChanged(HostKey),
-    /// Credentials would go out unencrypted (Basic auth over plain HTTP).
+    /// Credentials would go out unencrypted (Basic auth over plain HTTP, FTP).
     #[error("{}", t!("remote.insecure"))]
     Insecure,
     /// The HTTPS certificate is not trusted by Windows.
     #[error("{}", t!("remote.cert"))]
     Certificate,
+    /// The server sent the request on to another server (`https://host:port`, see
+    /// [`crate::redirect::server_of`]), which the user hasn't allowed for the location: they are
+    /// asked first, and the sign-in never goes along (#381).
+    #[error("{}", t!("remote.elsewhere", host = crate::redirect::shown_server(.0)))]
+    Elsewhere(String),
     /// The key file could not be read or is not a supported private key.
     #[error("{}", t!("remote.bad_key", reason = .0))]
     BadKey(String),
@@ -69,18 +81,52 @@ pub enum RemoteError {
     /// The user cancelled.
     #[error("{}", t!("remote.cancelled"))]
     Cancelled,
-    /// Phones are read-only in this version (`mtp.rs`).
+    /// The device doesn't let this be changed: its storage is read-only, or it has no command for
+    /// it (`mtp.rs`).
     #[error("{}", t!("remote.read_only"))]
     ReadOnly,
+    /// The device can't do this itself (a move or copy between its folders); the caller goes
+    /// another way.
+    #[error("{}", t!("remote.unsupported"))]
+    Unsupported,
+    /// Not enough free space on the device.
+    #[error("{}", t!("remote.no_space"))]
+    NoSpace,
+    /// A copy didn't come out whole (its size isn't the original's), and was removed.
+    #[error("{}", t!("remote.incomplete"))]
+    Incomplete,
+    /// Part of a file stayed on the device and couldn't be removed (it went away, or refused).
+    #[error("{}", t!("remote.left_behind", name = .0))]
+    LeftBehind(String),
+    /// An operation stopped partway, and an item, which is whole, couldn't be put back: it is under
+    /// a name of Arke's now, or in another folder. Never one to delete (S2C).
+    #[error("{}", t!("remote.misnamed", name = .name, now = .now))]
+    Misnamed {
+        /// What it was called.
+        name: String,
+        /// Where it is: its path from the top of its server or device, without a slash before it.
+        now: String,
+    },
     /// The phone refused access: its screen is locked, or it isn't sharing files.
     #[error("{}", t!("remote.locked"))]
     Locked,
     /// The device was disconnected.
     #[error("{}", t!("remote.device_gone"))]
     DeviceGone,
+    /// The device is there but doesn't answer. It often takes plugging it in again: a phone whose
+    /// transfer was cut off answers no program until then.
+    #[error("{}", t!("remote.device_silent"))]
+    DeviceSilent,
     /// The server answered with an error of its own.
     #[error("{}", t!("remote.server", reason = .0))]
     Server(String),
+    /// The address is an SFTP one, which this build doesn't open (`sftp.rs`).
+    #[error("{}", t!("remote.no_sftp"))]
+    NoSftp,
+    /// The address, of this scheme, can't be read: it names no server (`ftp://`), or has a mistake
+    /// in it (`ftp://nas:99999`).
+    #[error("{}", t!("remote.bad_address", scheme = .0))]
+    BadAddress(String),
     /// Reading or writing the local side failed.
     #[error("{0}")]
     Local(#[from] io::Error),
@@ -90,6 +136,14 @@ pub enum RemoteError {
 pub type RemoteResult<T> = Result<T, RemoteError>;
 
 impl RemoteError {
+    /// [`RemoteError::Misnamed`] for the item `name`, which is at `path` on its server or device.
+    pub fn misnamed(name: &str, path: &str) -> Self {
+        Self::Misnamed {
+            name: name.to_owned(),
+            now: path.trim_start_matches('/').to_owned(),
+        }
+    }
+
     /// The button the UI offers for this failure.
     pub const fn fail_kind(&self) -> FailKind {
         match self {
@@ -97,12 +151,18 @@ impl RemoteError {
                 FailKind::Offline
             }
             Self::NeedsLogin
+            | Self::NoAgentKey
+            | Self::AgentRefused
             | Self::LoginFailed
             | Self::HostKeyUnknown(_)
             | Self::HostKeyChanged(_)
-            // The sign-in dialog is where the user can allow plain http for the location.
+            // The sign-in dialog is where the user can allow plain http for the location, and
+            // being sent on to another server.
             | Self::Insecure
+            | Self::Elsewhere(_)
             | Self::BadKey(_) => FailKind::NeedsLogin,
+            Self::DeviceGone => FailKind::Gone,
+            Self::Locked => FailKind::Locked,
             _ => FailKind::Other,
         }
     }
@@ -117,13 +177,19 @@ impl RemoteError {
     pub fn into_io(self) -> io::Error {
         let kind = match &self {
             Self::NotFound | Self::DeviceGone => io::ErrorKind::NotFound,
-            Self::Denied | Self::NeedsLogin | Self::LoginFailed | Self::Locked => {
-                io::ErrorKind::PermissionDenied
-            }
+            Self::Denied
+            | Self::NeedsLogin
+            | Self::NoAgentKey
+            | Self::AgentRefused
+            | Self::LoginFailed
+            | Self::Locked => io::ErrorKind::PermissionDenied,
             Self::ReadOnly => io::ErrorKind::ReadOnlyFilesystem,
+            Self::Unsupported | Self::NoSftp => io::ErrorKind::Unsupported,
+            Self::NoSpace => io::ErrorKind::StorageFull,
             Self::Exists => io::ErrorKind::AlreadyExists,
-            Self::Timeout => io::ErrorKind::TimedOut,
+            Self::Timeout | Self::DeviceSilent => io::ErrorKind::TimedOut,
             Self::Cancelled => io::ErrorKind::Interrupted,
+            Self::BadAddress(_) => io::ErrorKind::InvalidInput,
             Self::Local(err) => err.kind(),
             _ => io::ErrorKind::Other,
         };
@@ -156,5 +222,9 @@ mod tests {
         assert_eq!(kind, FailKind::Offline);
         let (_, kind) = arke_core::net::describe(&RemoteError::NeedsLogin.into_io(), true);
         assert_eq!(kind, FailKind::NeedsLogin);
+        let (_, kind) = arke_core::net::describe(&RemoteError::DeviceGone.into_io(), false);
+        assert_eq!(kind, FailKind::Gone);
+        let (_, kind) = arke_core::net::describe(&RemoteError::Locked.into_io(), false);
+        assert_eq!(kind, FailKind::Locked);
     }
 }

@@ -102,12 +102,20 @@ pub fn tr(key: &str) -> &'static str {
     tr_for(current_lang(), key)
 }
 
+/// The Control Panel as the shell's menus call it, for the file manager's address bar.
+pub fn control_panel() -> &'static str {
+    tr("place.control_panel")
+}
+
 /// Returns a localized static UI string honoring Arke's active `rust_i18n::locale()` first
 /// (so GPUI tests and UI language hot-switches match Arke's locale), falling back to [`current_lang`].
 pub fn tr_ui(key: &str) -> &'static str {
-    let loc = rust_i18n::locale();
-    let lang = from_locale_tag(&loc).unwrap_or_else(current_lang);
-    tr_for(lang, key)
+    tr_for(ui_lang(), key)
+}
+
+/// The language of Arke's own windows.
+pub fn ui_lang() -> ShellLang {
+    from_locale_tag(&rust_i18n::locale()).unwrap_or_else(current_lang)
 }
 
 pub fn tr_for(lang: ShellLang, key: &str) -> &'static str {
@@ -461,10 +469,40 @@ pub fn tr_for(lang: ShellLang, key: &str) -> &'static str {
         (ShellLang::Ja, "flyout.mute") => "ミュート",
         (ShellLang::En, "flyout.mute") => "Mute",
 
-        (ShellLang::ZhHans, "flyout.sound_settings") => "声音设置 (mmsys.cpl)",
-        (ShellLang::ZhHant, "flyout.sound_settings") => "音效設定 (mmsys.cpl)",
-        (ShellLang::Ja, "flyout.sound_settings") => "サウンド設定 (mmsys.cpl)",
-        (ShellLang::En, "flyout.sound_settings") => "Sound Settings",
+        (ShellLang::ZhHans, "flyout.sound_settings") => "声音设置",
+        (ShellLang::ZhHant, "flyout.sound_settings") => "音效設定",
+        (ShellLang::Ja, "flyout.sound_settings") => "サウンド設定",
+        (ShellLang::En, "flyout.sound_settings") => "Sound settings",
+
+        (ShellLang::ZhHans, "flyout.sound_panel") => "声音控制面板",
+        (ShellLang::ZhHant, "flyout.sound_panel") => "音效控制台",
+        (ShellLang::Ja, "flyout.sound_panel") => "サウンド パネル",
+        (ShellLang::En, "flyout.sound_panel") => "Sound panel",
+
+        (ShellLang::ZhHans, "flyout.vol_no_device") => "没有音频输出设备",
+        (ShellLang::ZhHant, "flyout.vol_no_device") => "沒有音訊輸出裝置",
+        (ShellLang::Ja, "flyout.vol_no_device") => "オーディオ出力デバイスがありません",
+        (ShellLang::En, "flyout.vol_no_device") => "No audio output device",
+
+        (ShellLang::ZhHans, "flyout.vol_service") => "Windows 音频服务 (Audiosrv) 没有运行",
+        (ShellLang::ZhHant, "flyout.vol_service") => "Windows 音訊服務 (Audiosrv) 沒有執行",
+        (ShellLang::Ja, "flyout.vol_service") => "Audiosrv サービスが停止しています",
+        (ShellLang::En, "flyout.vol_service") => "Windows Audio (Audiosrv) is not running",
+
+        (ShellLang::ZhHans, "flyout.vol_failed") => "无法更改音量",
+        (ShellLang::ZhHant, "flyout.vol_failed") => "無法變更音量",
+        (ShellLang::Ja, "flyout.vol_failed") => "音量を変更できません",
+        (ShellLang::En, "flyout.vol_failed") => "Can't change the volume",
+
+        (ShellLang::ZhHans, "flyout.output_failed") => "无法切换输出设备",
+        (ShellLang::ZhHant, "flyout.output_failed") => "無法切換輸出裝置",
+        (ShellLang::Ja, "flyout.output_failed") => "出力デバイスを切り替えられません",
+        (ShellLang::En, "flyout.output_failed") => "Can't switch the output device",
+
+        (ShellLang::ZhHans, "flyout.asking") => "正在读取…",
+        (ShellLang::ZhHant, "flyout.asking") => "正在讀取…",
+        (ShellLang::Ja, "flyout.asking") => "読み込み中…",
+        (ShellLang::En, "flyout.asking") => "Loading…",
 
         (ShellLang::ZhHans, "flyout.bt_header") => "蓝牙设备",
         (ShellLang::ZhHant, "flyout.bt_header") => "藍牙裝置",
@@ -481,10 +519,15 @@ pub fn tr_for(lang: ShellLang, key: &str) -> &'static str {
         (ShellLang::Ja, "flyout.refresh") => "更新",
         (ShellLang::En, "flyout.refresh") => "Refresh",
 
-        (ShellLang::ZhHans, "flyout.bt_no_radio") => "未检测到物理蓝牙适配器 (驱动与服务已就绪)",
-        (ShellLang::ZhHant, "flyout.bt_no_radio") => "未偵測到實體藍牙介面卡 (驅動與服務已就緒)",
-        (ShellLang::Ja, "flyout.bt_no_radio") => "Bluetooth アダプター未検出 (ドライバー準備完了)",
-        (ShellLang::En, "flyout.bt_no_radio") => "No Bluetooth adapter detected (stack ready)",
+        (ShellLang::ZhHans, "flyout.bt_no_radio") => "没有可用的蓝牙适配器，或蓝牙已关闭",
+        (ShellLang::ZhHant, "flyout.bt_no_radio") => "沒有可用的藍牙介面卡，或藍牙已關閉",
+        (ShellLang::Ja, "flyout.bt_no_radio") => "Bluetooth アダプターがないか、オフです",
+        (ShellLang::En, "flyout.bt_no_radio") => "No Bluetooth adapter, or Bluetooth is off",
+
+        (ShellLang::ZhHans, "flyout.bt_service") => "蓝牙支持服务 (bthserv) 没有运行",
+        (ShellLang::ZhHant, "flyout.bt_service") => "藍牙支援服務 (bthserv) 沒有執行",
+        (ShellLang::Ja, "flyout.bt_service") => "bthserv サービスが停止しています",
+        (ShellLang::En, "flyout.bt_service") => "Bluetooth service (bthserv) is not running",
 
         (ShellLang::ZhHans, "flyout.bt_no_devices") => "暂无已配对蓝牙设备",
         (ShellLang::ZhHant, "flyout.bt_no_devices") => "暫無已配對藍牙裝置",
@@ -506,10 +549,10 @@ pub fn tr_for(lang: ShellLang, key: &str) -> &'static str {
         (ShellLang::Ja, "flyout.bt_settings") => "Bluetooth 設定",
         (ShellLang::En, "flyout.bt_settings") => "Bluetooth Settings",
 
-        (ShellLang::ZhHans, "flyout.devices_printers") => "设备和打印机",
-        (ShellLang::ZhHant, "flyout.devices_printers") => "裝置和印表機",
-        (ShellLang::Ja, "flyout.devices_printers") => "デバイスとプリンター",
-        (ShellLang::En, "flyout.devices_printers") => "Devices & Printers",
+        (ShellLang::ZhHans, "flyout.bt_options") => "更多蓝牙选项",
+        (ShellLang::ZhHant, "flyout.bt_options") => "更多藍牙選項",
+        (ShellLang::Ja, "flyout.bt_options") => "その他のオプション",
+        (ShellLang::En, "flyout.bt_options") => "More options",
 
         // === Taskbar Menus ===
         (ShellLang::ZhHans, "tb.winx_terminal") => "终端 (PowerShell)",
@@ -531,6 +574,12 @@ pub fn tr_for(lang: ShellLang, key: &str) -> &'static str {
         (ShellLang::ZhHant, "tb.winx_net") => "網路連線",
         (ShellLang::Ja, "tb.winx_net") => "ネットワーク接続",
         (ShellLang::En, "tb.winx_net") => "Network Connections",
+
+        // Win+X -> Settings' About page, named as in Windows' own Win+X menu.
+        (ShellLang::ZhHans, "tb.winx_system") => "系统",
+        (ShellLang::ZhHant, "tb.winx_system") => "系統",
+        (ShellLang::Ja, "tb.winx_system") => "システム",
+        (ShellLang::En, "tb.winx_system") => "System",
 
         (ShellLang::ZhHans, "tb.qe_home") => "打开主页 / 此电脑",
         (ShellLang::ZhHant, "tb.qe_home") => "開啟首頁 / 本機",
@@ -678,6 +727,11 @@ pub fn tr_for(lang: ShellLang, key: &str) -> &'static str {
         (ShellLang::ZhHant, "fb.bitlocker_locked") => "BitLocker 已鎖定",
         (ShellLang::Ja, "fb.bitlocker_locked") => "BitLocker ロック中",
         (ShellLang::En, "fb.bitlocker_locked") => "BitLocker Locked",
+
+        (ShellLang::ZhHans, "fb.unreadable") => "无法读取 (磁盘可能已损坏)",
+        (ShellLang::ZhHant, "fb.unreadable") => "無法讀取 (磁碟可能已損毀)",
+        (ShellLang::Ja, "fb.unreadable") => "読み取れません",
+        (ShellLang::En, "fb.unreadable") => "Can't be read",
 
         (ShellLang::ZhHans, "fb.col_name") => "名称",
         (ShellLang::ZhHant, "fb.col_name") => "名稱",

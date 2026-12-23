@@ -21,12 +21,7 @@
 //! A single extension's menu ([`query_handler`], see `windows/menu_parts.rs`) gets a thread of its
 //! own, with the same loop, so several load at once. It keeps that thread until it is released
 //! (the thread then ends) or invoked (the thread stays, for extensions that go on through
-//! messages, until the process exits).
-
-#![expect(
-    clippy::missing_const_for_thread_local,
-    reason = "clippy 1.100 false positive on const thread_local! initializers"
-)]
+//! messages or call back into it from threads of their own, until the process exits, #1877).
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -50,9 +45,8 @@ use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     CMF_EXPLORE, CMF_EXTENDEDVERBS, CMF_NORMAL, CMIC_MASK_PTINVOKE, CMINVOKECOMMANDINFO,
-    CMINVOKECOMMANDINFOEX, GCS_VERBW, IContextMenu, IContextMenu2, IContextMenu3, ILClone,
-    ILFindLastID, ILFree, ILRemoveLastID, IShellExtInit, IShellFolder, SHBindToParent,
-    SHGetDesktopFolder, SHParseDisplayName,
+    CMINVOKECOMMANDINFOEX, GCS_VERBW, IContextMenu, IContextMenu2, IContextMenu3, ILFindLastID,
+    ILFree, IShellExtInit, IShellFolder, SHBindToParent, SHGetDesktopFolder, SHParseDisplayName,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
@@ -76,10 +70,13 @@ use arke_core::wide;
 mod one;
 mod sandbox;
 mod stuck;
+mod timing;
 
 pub use one::{DeskLinkHandler, is_desk_link_target, set_desk_link_handler};
 pub use sandbox::selftest_integrated_sandbox;
+pub use stuck::stuck_modules;
 pub use stuck::{StuckRead, whole_read_stuck};
+pub use timing::{OpenContext, open_context, set_open_context};
 
 #[cfg(test)]
 const CMIC_MASK_UNICODE: u32 = 0x0000_4000;
@@ -342,6 +339,9 @@ struct Part {
 static PARTS: parking_lot::Mutex<Vec<Part>> = parking_lot::Mutex::new(Vec::new());
 /// Newest menu that asked for single extensions.
 static LATEST_GROUP: AtomicU64 = AtomicU64::new(0);
+/// The rows of a menu that [`build_sandboxed_whole_menu`] puts together. They go with that menu
+/// ([`release`]), so a newer one leaves them alone.
+const OF_A_WHOLE_MENU: u64 = u64::MAX;
 
 /// Reads one extension's menu for `paths` on a thread of its own, so several load at once.
 /// `group` is Arke's menu asking; the parts of older menus are released. Blocks, so call from a
@@ -356,17 +356,18 @@ pub fn query_handler(
     LATEST_GROUP.fetch_max(group, Ordering::Relaxed);
     release_parts_before(group);
     // S2C Out-of-Process Sandbox: route third-party COM extensions strictly through `rex-ext-host.exe`
-    // (500ms Win32 JobObject kill + 2-fault 0ms circuit breaker + dual 16-CLSID blocklist).
+    // (time limit with a Win32 JobObject + 2-fault circuit breaker + dual 16-CLSID blocklist).
     if handler.kind == HandlerKind::Extension
         && !background
         && !handler.is_send_to()
-        && let Some(res) = sandbox::query_single_extension(
+        && let Some(menu) = sandbox::query_single_extension(
             paths,
-            &handler.clsid,
+            handler,
+            extended,
             NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
         )
     {
-        return res;
+        return Ok(menu);
     }
     let (done, result) = flume::bounded(1);
     let request = Request::QueryHandler {
@@ -377,6 +378,26 @@ pub fn query_handler(
         done,
     };
     read_part(request, &result, group)
+}
+
+/// Reads the rows of one command, or of "Send to", for a whole menu.
+///
+/// Arke reads the whole menu and its single extensions at the same time. As one of those the rows
+/// would be out of date as soon as the other read began, and some would be missing.
+fn query_row(
+    paths: &[PathBuf],
+    extended: bool,
+    handler: &MenuHandler,
+) -> Result<ShellMenu, PlatformError> {
+    let (done, result) = flume::bounded(1);
+    let request = Request::QueryHandler {
+        paths: paths.to_vec(),
+        background: false,
+        extended,
+        handler: handler.clone(),
+        done,
+    };
+    read_part(request, &result, OF_A_WHOLE_MENU)
 }
 
 /// Reads the menu drag-and-drop handler `handler` (`menu_parts::drop_handlers`) adds for `paths`
@@ -521,10 +542,9 @@ fn build_sandboxed_whole_menu(
     extended: bool,
 ) -> Result<(ShellMenu, ReadTiming), PlatformError> {
     let started = Instant::now();
-    let target_str = paths[0].to_string_lossy().into_owned();
+    let items: std::sync::Arc<[PathBuf]> = paths.into();
     let handlers = crate::windows::menu_parts::handlers(paths, false);
     let composite_session = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
-    let group = LATEST_GROUP.load(Ordering::Relaxed);
 
     let mut entries: Vec<ShellMenuEntry> = Vec::new();
     let mut actions = std::collections::HashMap::new();
@@ -533,52 +553,35 @@ fn build_sandboxed_whole_menu(
 
     // 1. Safe registry verbs (`regsvr32`, `Notepad3`, `在此处打开命令窗口`, etc.) & PackagedCom & SendTo
     let mut verb_entries: Vec<ShellMenuEntry> = Vec::new();
-    let mut ext_entries: Vec<ShellMenuEntry> = Vec::new();
+    let mut extensions = Vec::new();
     for h in &handlers {
         match h.kind {
             HandlerKind::Verb { extended: verb_ext } if verb_ext && !extended => {}
-            HandlerKind::Verb { .. } | HandlerKind::Command => {
-                if let Ok(sub) = query_handler(paths, false, extended, h, group)
-                    && !sub.entries.is_empty()
-                {
-                    let sub_id = sub.session;
-                    owned_subs.push(sub_id);
-                    verb_entries.extend(sandbox::remap_sub_entries(
-                        sub.entries,
-                        sub_id,
-                        &mut next_id,
-                        &mut actions,
-                    ));
-                }
+            HandlerKind::Extension if !h.is_send_to() => {
+                extensions.push(sandbox::Asked::new(h, &items, extended));
             }
-            HandlerKind::Extension if h.is_send_to() => {
-                if let Ok(sub) = query_handler(paths, false, extended, h, group)
-                    && !sub.entries.is_empty()
-                {
-                    let sub_id = sub.session;
-                    owned_subs.push(sub_id);
-                    verb_entries.extend(sandbox::remap_sub_entries(
-                        sub.entries,
-                        sub_id,
-                        &mut next_id,
-                        &mut actions,
-                    ));
+            HandlerKind::Verb { .. } | HandlerKind::Command | HandlerKind::Extension => {
+                match query_row(paths, extended, h) {
+                    Ok(sub) if sub.entries.is_empty() => release(sub.session),
+                    Ok(sub) => {
+                        let sub_id = sub.session;
+                        owned_subs.push(sub_id);
+                        verb_entries.extend(sandbox::remap_sub_entries(
+                            sub.entries,
+                            sub_id,
+                            &mut next_id,
+                            &mut actions,
+                        ));
+                    }
+                    Err(e) => log::warn!("menu row {}: {e}", h.key),
                 }
-            }
-            HandlerKind::Extension => {
-                // Out-of-process isolated STA COM query (500ms JobObject + 2-fault 0ms circuit breaker!)
-                let (mut got, _ms, _fault) = sandbox::query_clsid_raw(
-                    host,
-                    &target_str,
-                    &h.clsid,
-                    &mut next_id,
-                    &mut actions,
-                    None,
-                );
-                ext_entries.append(&mut got);
             }
         }
     }
+
+    // 2. Third-party COM extensions, each out-of-process in an isolated STA of its own
+    let (mut ext_entries, partial) =
+        sandbox::rows_of_all(host, &extensions, started, &mut next_id, &mut actions);
 
     entries.append(&mut verb_entries);
     if !entries.is_empty() && !ext_entries.is_empty() {
@@ -595,7 +598,7 @@ fn build_sandboxed_whole_menu(
         ShellMenu {
             session: composite_session,
             entries,
-            partial: false,
+            partial,
             filling: Vec::new(),
         },
         ReadTiming {
@@ -615,15 +618,11 @@ pub fn invoke(
 ) -> Result<(), PlatformError> {
     if let Some((action, owned_subs)) = sandbox::take_invoke_action(session, id) {
         let res = match action {
-            sandbox::SandboxAction::ExtHost {
-                clsid,
-                cmd_offset,
-                target,
-            } => {
+            sandbox::SandboxAction::ExtHost { asked, cmd_offset } => {
                 for sub in owned_subs {
                     release(sub);
                 }
-                sandbox::invoke_ext_host(&clsid, cmd_offset, &target)
+                sandbox::invoke_ext_host(&asked, cmd_offset)
             }
             sandbox::SandboxAction::SubSession {
                 session: sub_sess,
@@ -652,9 +651,21 @@ pub fn invoke(
         owner,
         done,
     })?;
-    result
+    let ran = result
         .recv()
-        .map_err(|_hung_up| PlatformError::MenuThreadNoReply)?
+        .map_err(|_hung_up| PlatformError::MenuThreadNoReply)?;
+    // Which thread ran it, and how, for a command that seemed to do nothing (#1877). A single
+    // extension's thread stays once it is let go of here (`Lifetime`).
+    let on = if part.is_some() {
+        "its own thread"
+    } else {
+        "the menu thread"
+    };
+    match &ran {
+        Ok(()) => log::info!("menu command {id} of menu {session} ran on {on}"),
+        Err(e) => log::info!("menu command {id} of menu {session} failed on {on}: {e}"),
+    }
+    ran
 }
 
 /// Fills and reads submenu `index` of menu `session`, one that was empty when the menu was read
@@ -715,6 +726,7 @@ fn run(rx: &flume::Receiver<Request>, wake: &WakeEvent, part: bool) {
     };
     let wake = *wake.0;
     INBOX.with(|inbox| inbox.borrow_mut().rx = Some(rx.clone()));
+    let mut lifetime = Lifetime { part, ran: false };
     // Whether a failed wait was logged already (once per thread is enough).
     let mut wait_failed = false;
     loop {
@@ -726,14 +738,22 @@ fn run(rx: &flume::Receiver<Request>, wake: &WakeEvent, part: bool) {
             let next = INBOX.with(|inbox| inbox.borrow_mut().next());
             match next {
                 Next::Handle(request) => {
-                    let released = matches!(request, Request::Release(_));
+                    let ends = lifetime.ends_after(&request);
                     handle(request, window);
-                    // A single extension's menu was released: its thread is done.
-                    if part && released {
+                    if ends {
                         return;
                     }
                 }
                 Next::Idle => break,
+                Next::Gone if lifetime.ran => {
+                    log::info!(
+                        "{}: a command ran here; the thread stays, pumping messages, until the \
+                         process exits (#1877)",
+                        std::thread::current().name().unwrap_or("menu thread")
+                    );
+                    crate::windows::shell_drop::pump_forever();
+                    return;
+                }
                 Next::Gone => return,
             }
             pump_messages();
@@ -759,6 +779,30 @@ fn run(rx: &flume::Receiver<Request>, wake: &WakeEvent, part: bool) {
             }
             std::thread::sleep(Duration::from_millis(30));
         }
+    }
+}
+
+/// When a menu thread ends. A single extension's thread ends once its menu is released, and any
+/// thread once nothing can be asked of it anymore, unless a command ran on it: then it stays,
+/// with its apartment up and pumping messages, until the process exits. A command often goes on
+/// after it returns: a "Send to" target given the items on a drop (a program's shortcut, "Mail
+/// recipient", "Bluetooth device") reads them from another thread, through this one, and a thread
+/// that had ended took them away from it, so nothing happened (#1877).
+#[derive(Clone, Copy, Debug)]
+struct Lifetime {
+    /// A single extension's thread ([`MenuThread::spawn`]).
+    part: bool,
+    /// A command ran on this thread.
+    ran: bool,
+}
+
+impl Lifetime {
+    /// Notes `request`, about to be handled: whether the thread ends once it has been.
+    const fn ends_after(&mut self, request: &Request) -> bool {
+        if matches!(request, Request::Invoke { .. }) {
+            self.ran = true;
+        }
+        self.part && !self.ran && matches!(request, Request::Release(_))
     }
 }
 
@@ -1030,9 +1074,9 @@ fn build(
 /// (search results, #413) have no one folder to ask: they are asked of the desktop by their full
 /// IDs, where each absolute ID is an item of its own. That is the shape Arke's drags give such
 /// items too (`fileops::drag_data_object`). The one menu then has the commands for all of
-/// them, third-party ones included, as File Explorer's search results do. `pidls` are the
-/// absolute IDs of `paths`.
-fn items_object<T: Interface>(
+/// them, third-party ones included, as File Explorer's search results do. Opening several files
+/// at once asks the same way (`open_together`, #1979). `pidls` are the absolute IDs of `paths`.
+pub(crate) fn items_object<T: Interface>(
     paths: &[PathBuf],
     pidls: &[*mut ITEMIDLIST],
     owner: HWND,
@@ -1122,20 +1166,9 @@ const fn query_flags(extended: bool) -> u32 {
 }
 
 /// Reads `menu` into a [`Session`] that becomes this thread's current menu, asked for with
-/// `flags` ([`query_flags`] for a context menu).
-fn fill(
-    menu: IContextMenu,
-    owner: HWND,
-    pidls: Pidls,
-    directory: Vec<u16>,
-    flags: u32,
-) -> Result<ShellMenu, PlatformError> {
-    fill_timed(menu, owner, pidls, directory, flags, &[]).map(|(menu, _)| menu)
-}
-
-/// [`fill`], leaving the submenus labelled as in `defer` to fill right after
-/// ([`Reader::defer`]), and how long it took (all but [`ReadTiming::read_ms`], which the caller
-/// knows).
+/// `flags` ([`query_flags`] for a context menu), leaving the submenus labelled as in `defer` to
+/// fill right after ([`Reader::defer`]), and how long it took (all but [`ReadTiming::read_ms`],
+/// which the caller knows).
 fn fill_timed(
     menu: IContextMenu,
     owner: HWND,
@@ -1183,8 +1216,8 @@ fn fill_timed(
 }
 
 /// One extension's menu: created and initialized the way File Explorer does it for its own
-/// menu (the folder, the selected items as a data object, the key it is registered under), then
-/// read like a whole menu.
+/// menu (the selected items as a data object, or the folder for its empty space, and the key it is
+/// registered under), then read like a whole menu.
 fn build_handler(
     paths: &[PathBuf],
     background: bool,
@@ -1205,40 +1238,45 @@ fn build_handler(
     {
         return one::send_to(paths, label, window);
     }
-    let mut pidls = parse_pidls(paths)?;
+    let pidls = parse_pidls(paths)?;
     let owner = window;
-    // The folder: the path itself for its background, otherwise the items' parent.
-    // SAFETY: pidls.0[0] is a valid absolute PIDL; the clone is owned by Pidls.
-    let folder_pidl = unsafe { ILClone(pidls.0[0]) };
-    if folder_pidl.is_null() {
-        return Err(PlatformError::MenuThreadNoReply);
-    }
-    pidls.0.push(folder_pidl);
-    let data: Option<IDataObject> = if background {
-        None
+    // Either one, never both: an extension given a folder takes it for the menu of the folder's
+    // empty space, or of a drop on it. WinMerge compared it with the items (#1368).
+    let (folder, data) = if background {
+        (Some(pidls.0[0].cast_const()), None)
     } else {
-        // Ignored: it fails only for the desktop's empty ID list, which then stays the folder.
-        // SAFETY: folder_pidl is our own copy; drop the last ID to get the parent (the first
-        // item's, for items from several folders).
-        let _ = unsafe { ILRemoveLastID(Some(folder_pidl)) };
-        Some(items_object(paths, &pidls.0[..paths.len()], owner)?)
+        (None, Some(items_object(paths, &pidls.0, owner)?))
     };
-    let menu: IContextMenu = init_extension(handler, folder_pidl, data.as_ref())?.cast()?;
+    let mut steps = timing::Steps::default();
+    let init = init_extension(handler, folder, data.as_ref(), &mut steps);
+    if init.is_err() {
+        timing::report(handler, "menu", &steps);
+    }
+    let menu: IContextMenu = init?.cast()?;
     // Send To: listed from its folder, not filled by the extension (`one.rs`, #278).
     if !background && handler.is_send_to() {
+        let reading = Instant::now();
         let label = one::send_to_label(&menu).unwrap_or_else(|| handler.name.clone());
+        steps.query = reading.elapsed();
+        timing::report(handler, "menu", &steps);
         return one::send_to(paths, label, owner);
     }
     if background {
         set_background_site(&menu, &paths[0]);
     }
-    fill(
+    let filled = fill_timed(
         menu,
         owner,
         pidls,
         menu_directory(paths, background),
         query_flags(extended),
-    )
+        &[],
+    );
+    if let Ok((_, read)) = &filled {
+        steps.query = Duration::from_millis(read.add_ms);
+    }
+    timing::report(handler, "menu", &steps);
+    filled.map(|(menu, _)| menu)
 }
 
 /// One drag-and-drop handler's menu for `paths` let go on `folder`: created and initialized the
@@ -1259,26 +1297,49 @@ fn build_drop_handler(
     let mut all = paths.to_vec();
     all.push(folder.to_path_buf());
     let pidls = parse_pidls(&all)?;
-    let folder_pidl = pidls.0[paths.len()];
+    let folder_pidl = pidls.0[paths.len()].cast_const();
     let data: IDataObject = items_object(paths, &pidls.0[..paths.len()], window)?;
-    let menu: IContextMenu = init_extension(handler, folder_pidl, Some(&data))?.cast()?;
+    let mut steps = timing::Steps::default();
+    let init = init_extension(handler, Some(folder_pidl), Some(&data), &mut steps);
+    if init.is_err() {
+        timing::report(handler, "drop menu", &steps);
+    }
+    let menu: IContextMenu = init?.cast()?;
     // A drop menu is asked for with no flags, as the shell's drop target asks for it.
-    fill(menu, window, pidls, wide(folder.as_os_str()), CMF_NORMAL)
+    let filled = fill_timed(
+        menu,
+        window,
+        pidls,
+        wide(folder.as_os_str()),
+        CMF_NORMAL,
+        &[],
+    );
+    if let Ok((_, read)) = &filled {
+        steps.query = Duration::from_millis(read.add_ms);
+    }
+    timing::report(handler, "drop menu", &steps);
+    filled.map(|(menu, _)| menu)
 }
 
-/// Creates extension `handler` and initializes it as File Explorer does: with `folder`, `data`
-/// (the items, `None` for a folder's empty space) and the key it is registered under.
+/// Creates extension `handler` and initializes it as File Explorer does: with `data` (the selected
+/// items), `folder` for its empty space, or both for a drop on it, and the key it is registered
+/// under.
 fn init_extension(
     handler: &MenuHandler,
-    folder: *mut ITEMIDLIST,
+    folder: Option<*const ITEMIDLIST>,
     data: Option<&IDataObject>,
+    steps: &mut timing::Steps,
 ) -> Result<IShellExtInit, PlatformError> {
     let clsid_text = wide(&handler.clsid);
     // SAFETY: NUL-terminated.
     let clsid = unsafe { CLSIDFromString(PCWSTR(clsid_text.as_ptr())) }?;
+    let creating = Instant::now();
     // SAFETY: plain COM creation on this STA thread.
-    let init: IShellExtInit =
-        unsafe { CoCreateInstance(&raw const clsid, None, CLSCTX_INPROC_SERVER) }?;
+    let created: windows::core::Result<IShellExtInit> =
+        unsafe { CoCreateInstance(&raw const clsid, None, CLSCTX_INPROC_SERVER) };
+    steps.create = creating.elapsed();
+    let init = created?;
+    let initializing = Instant::now();
     let key_name = wide(&handler.key);
     let mut key = HKEY::default();
     // SAFETY: key_name is NUL-terminated; the key is closed by the Owned below.
@@ -1296,8 +1357,8 @@ fn init_extension(
     let key = opened.then(|| unsafe { Owned::new(key) });
     // SAFETY: folder and data are valid for the call (the caller holds them); the key only
     // while it is open.
-    let initialized =
-        unsafe { init.Initialize(Some(folder.cast_const()), data, key.as_deref().copied()) };
+    let initialized = unsafe { init.Initialize(folder, data, key.as_deref().copied()) };
+    steps.initialize = initializing.elapsed();
     // Closed right away; extensions that keep the key duplicate it.
     drop(key);
     initialized?;
@@ -1847,6 +1908,24 @@ mod tests {
         assert_ne!(query_flags(true) & CMF_EXTENDEDVERBS, 0);
     }
 
+    /// A whole menu and its single parts are read at the same time. Its own rows stay when the
+    /// parts belong to the newer menu, and go when it is released.
+    #[test]
+    fn a_newer_menu_leaves_the_rows_of_a_whole_one() {
+        let dir = crate::windows::long_tempdir("arke-whole-rows-");
+        let file = dir.path().join("row.txt");
+        std::fs::write(&file, "x").unwrap();
+        let held = |session| PARTS.lock().iter().any(|p| p.session == session);
+        let newer = LATEST_GROUP.fetch_add(1, Ordering::Relaxed) + 1;
+        let paths = std::slice::from_ref(&file);
+        let row = query_row(paths, false, &MenuHandler::send_to()).unwrap();
+        release_parts_before(newer);
+        assert!(!row.entries.is_empty());
+        assert!(held(row.session), "released with the older menus");
+        release(row.session);
+        assert!(!held(row.session), "stays after its menu");
+    }
+
     #[test]
     fn numeric_invoke_info_clears_unicode_flag_and_wide_pointers() {
         let dir_w = wide(r"C:\Windows\System32");
@@ -1943,8 +2022,8 @@ mod tests {
         assert_eq!(send_to(&after), Some((0, true)));
     }
 
-    /// Prints this machine's Windows menu for a folder's empty space, a folder and a file, with
-    /// each row's verb, a submenu's own included. Runs nothing. By hand:
+    /// Prints this machine's Windows menu for a folder's empty space, a folder, a file and a
+    /// picture, with each row's verb, a submenu's own included. Runs nothing. By hand:
     /// `cargo nextest run --workspace --run-ignored only --no-capture prints_the_menu_with_verbs`.
     #[test]
     #[ignore = "loads this machine's shell extensions; run by hand"]
@@ -1970,12 +2049,14 @@ mod tests {
         }
         let tmp_dir = crate::windows::long_tempdir("arke-verbs-");
         let dir = tmp_dir.path().to_path_buf();
-        let file = dir.join("verbs.txt");
+        let (file, picture) = (dir.join("verbs.txt"), dir.join("verbs.jpg"));
         std::fs::write(&file, "x").unwrap();
+        std::fs::write(&picture, "x").unwrap();
         for (name, path, background) in [
             ("empty space", &dir, true),
             ("folder", &dir, false),
             ("file", &file, false),
+            ("picture", &picture, false),
         ] {
             println!("== {name}");
             let menu = query(std::slice::from_ref(path), background, false).unwrap();
@@ -2315,6 +2396,153 @@ mod tests {
     }
     use stub::{SlowToFill, Stub};
 
+    /// An extension that only notes what it is initialized with, made by this process.
+    #[expect(
+        clippy::inline_always,
+        clippy::ref_as_ptr,
+        reason = "code generated by windows' implement macro"
+    )]
+    mod noting {
+        use std::cell::RefCell;
+        use std::path::PathBuf;
+
+        use windows::Win32::System::Com::{IClassFactory, IClassFactory_Impl, IDataObject};
+        use windows::Win32::System::Registry::HKEY;
+        use windows::Win32::UI::Shell::Common::ITEMIDLIST;
+        use windows::Win32::UI::Shell::{
+            CMINVOKECOMMANDINFO, IContextMenu, IContextMenu_Impl, IShellExtInit,
+            IShellExtInit_Impl, SHGetPathFromIDListEx,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::HMENU;
+        use windows::core::{BOOL, GUID, HRESULT, IUnknown, Interface, PSTR, Ref};
+
+        thread_local! {
+            /// The folder it was given, and whether it was given items.
+            pub(super) static GIVEN: RefCell<Vec<(Option<PathBuf>, bool)>> = const { RefCell::new(Vec::new()) };
+        }
+
+        #[windows::core::implement(IShellExtInit, IContextMenu)]
+        struct Noting;
+
+        impl IShellExtInit_Impl for Noting_Impl {
+            fn Initialize(
+                &self,
+                folder: *const ITEMIDLIST,
+                items: Ref<IDataObject>,
+                _: HKEY,
+            ) -> windows::core::Result<()> {
+                let folder = (!folder.is_null()).then(|| {
+                    let mut path = [0u16; 1024];
+                    // SAFETY: a valid absolute ID list, and a buffer of that many units.
+                    let _ = unsafe {
+                        SHGetPathFromIDListEx(
+                            folder,
+                            &mut path,
+                            windows::Win32::UI::Shell::GPFIDL_DEFAULT,
+                        )
+                    };
+                    let end = path.iter().position(|&c| c == 0).unwrap_or(path.len());
+                    PathBuf::from(String::from_utf16_lossy(&path[..end]))
+                });
+                GIVEN.with(|given| given.borrow_mut().push((folder, items.is_some())));
+                Ok(())
+            }
+        }
+
+        impl IContextMenu_Impl for Noting_Impl {
+            fn QueryContextMenu(&self, _: HMENU, _: u32, _: u32, _: u32, _: u32) -> HRESULT {
+                HRESULT(0)
+            }
+            fn InvokeCommand(&self, _: *const CMINVOKECOMMANDINFO) -> windows::core::Result<()> {
+                Ok(())
+            }
+            fn GetCommandString(
+                &self,
+                _: usize,
+                _: u32,
+                _: *const u32,
+                _: PSTR,
+                _: u32,
+            ) -> windows::core::Result<()> {
+                Err(windows::Win32::Foundation::E_NOTIMPL.into())
+            }
+        }
+
+        #[windows::core::implement(IClassFactory)]
+        pub(super) struct Factory;
+
+        impl IClassFactory_Impl for Factory_Impl {
+            fn CreateInstance(
+                &self,
+                _: Ref<IUnknown>,
+                iid: *const GUID,
+                object: *mut *mut core::ffi::c_void,
+            ) -> windows::core::Result<()> {
+                let made: IUnknown = Noting.into();
+                // SAFETY: COM's own pointers for this call.
+                unsafe { made.query(iid, object) }.ok()
+            }
+            fn LockServer(&self, _: BOOL) -> windows::core::Result<()> {
+                Ok(())
+            }
+        }
+    }
+
+    /// An extension's own menu is initialized as File Explorer does it: with the selected items and
+    /// no folder, with the folder alone for its empty space, with both for a drop. Given the folder
+    /// with the items, WinMerge compared three folders for two selected ones (#1368).
+    #[test]
+    fn an_extension_gets_the_folder_only_for_its_empty_space_or_a_drop() {
+        use windows::Win32::System::Com::{
+            CoRegisterClassObject, CoRevokeClassObject, IClassFactory, REGCLS_MULTIPLEUSE,
+        };
+        let class = windows::core::GUID::from_u128(0x5c2a7c11_7d5e_4b7b_9c55_0a1b2c3d4e5f);
+        let handler = MenuHandler {
+            key: "Directory".to_owned(),
+            clsid: format!("{{{class:?}}}"),
+            name: "noting".to_owned(),
+            kind: HandlerKind::Extension,
+            parent: None,
+        };
+        let tmp = crate::windows::long_tempdir("arke-ext-init-");
+        let dir = tmp.path().to_path_buf();
+        let items = [dir.join("one"), dir.join("two")];
+        for item in &items {
+            std::fs::create_dir(item).unwrap();
+        }
+        let given = std::thread::spawn(move || {
+            // SAFETY: per-thread init, paired with OleUninitialize via OleGuard.
+            unsafe { OleInitialize(None) }.unwrap();
+            let _ole = OleGuard;
+            let factory: IClassFactory = noting::Factory.into();
+            // SAFETY: the factory lives until it is revoked below, on this thread.
+            let registered = unsafe {
+                CoRegisterClassObject(
+                    &raw const class,
+                    &factory,
+                    CLSCTX_INPROC_SERVER,
+                    REGCLS_MULTIPLEUSE,
+                )
+            }
+            .unwrap();
+            let none = HWND::default();
+            build_handler(&items, false, false, &handler, none).unwrap();
+            build_handler(std::slice::from_ref(&dir), true, false, &handler, none).unwrap();
+            build_drop_handler(&items, &dir, &handler, none).unwrap();
+            CURRENT.with(|c| c.borrow_mut().take());
+            // SAFETY: what was registered above.
+            unsafe { CoRevokeClassObject(registered) }.unwrap();
+            (dir, noting::GIVEN.with(|given| given.borrow().clone()))
+        })
+        .join()
+        .unwrap();
+        let (dir, given) = given;
+        assert_eq!(
+            given,
+            [(None, true), (Some(dir.clone()), false), (Some(dir), true)]
+        );
+    }
+
     /// How long [`SlowToFill`] takes to fill a submenu.
     const SLOW_TO_FILL: Duration = Duration::from_millis(150);
 
@@ -2498,6 +2726,87 @@ mod tests {
             asked.elapsed() < Duration::from_millis(500),
             "{:?}",
             asked.elapsed()
+        );
+    }
+
+    /// A single extension's menu thread that ran a command stays once nothing can be asked of it
+    /// anymore, pumping messages for what the command goes on doing: a "Send to" target reads
+    /// the items through it after the drop, and found them gone with the thread (#1877). One that
+    /// ran nothing ends.
+    #[test]
+    fn a_menu_thread_that_ran_a_command_outlives_its_queue() {
+        let tmp_dir = crate::windows::long_tempdir("arke-ran-");
+        let file = tmp_dir.path().join("ran.txt");
+        std::fs::write(&file, "x").unwrap();
+        // A registry command of a class that isn't there: read with its name for a label, and
+        // run without anything starting.
+        let handler = MenuHandler {
+            key: "ArkeNoSuchClass.1877".to_owned(),
+            clsid: String::new(),
+            name: "nothing".to_owned(),
+            kind: HandlerKind::Verb { extended: false },
+            parent: None,
+        };
+        let start = || {
+            // SAFETY: an unnamed auto-reset event.
+            let wake = unsafe { CreateEventW(None, false, false, PCWSTR::null()) }.unwrap();
+            // SAFETY: just made, held by nothing else; closed once both sides let go of it.
+            let wake = Arc::new(WakeEvent(unsafe { Owned::new(wake) }));
+            let (tx, rx) = flume::unbounded();
+            let thread_wake = Arc::clone(&wake);
+            let thread = std::thread::spawn(move || run(&rx, &thread_wake, true));
+            (MenuThread { tx, wake }, thread)
+        };
+        let read = |menu: &MenuThread| {
+            let (done, result) = flume::bounded(1);
+            menu.send(Request::QueryHandler {
+                paths: vec![file.clone()],
+                background: false,
+                extended: false,
+                handler: handler.clone(),
+                done,
+            })
+            .unwrap();
+            result.recv().unwrap().unwrap()
+        };
+        // Its queue let go of, and the thread woken to find it gone.
+        let let_go = |menu: MenuThread| {
+            let wake = Arc::clone(&menu.wake);
+            drop(menu);
+            // SAFETY: the event lives as long as `wake`.
+            unsafe { SetEvent(*wake.0) }.unwrap();
+        };
+
+        let (ran, ran_thread) = start();
+        let shown = read(&ran);
+        let id = match shown.entries.first() {
+            Some(ShellMenuEntry::Item { id, .. }) => *id,
+            other => panic!("{other:?}"),
+        };
+        let (done, result) = flume::bounded(1);
+        ran.send(Request::Invoke {
+            session: shown.session,
+            id,
+            client_point: (0, 0),
+            owner: None,
+            done,
+        })
+        .unwrap();
+        assert!(result.recv().unwrap().is_err(), "the class isn't there");
+        let_go(ran);
+
+        let (idle, idle_thread) = start();
+        read(&idle);
+        let_go(idle);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !idle_thread.is_finished() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(idle_thread.is_finished(), "a thread that ran nothing ends");
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(
+            !ran_thread.is_finished(),
+            "a thread that ran a command stays"
         );
     }
 }

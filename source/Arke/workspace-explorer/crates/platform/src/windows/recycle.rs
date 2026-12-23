@@ -8,7 +8,6 @@
 //! (`FOLDERID_RecycleBinFolder`) is the fallback when the user's bin folders can't be named. Read
 //! only; restore and purge live in `windows/fileops.rs`.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -109,6 +108,30 @@ pub fn list_each(
     Ok(())
 }
 
+/// The folders to watch to hear of every change to the Recycle Bin, one per drive whose bin
+/// Windows shows, asked again each time the bin is listed: the user's bin folder
+/// (`X:\$Recycle.Bin\<SID>`, or the bin itself on FAT) once it exists, else the bin folder, else the
+/// drive's root, where the bin folder shows up with the first delete on that drive. The folders
+/// are hidden system folders: the watch hears them all the same. Call from a background thread.
+pub fn watch_dirs() -> Vec<PathBuf> {
+    let sid = crate::windows::fast_recycle::user_sid();
+    bin_drives()
+        .into_iter()
+        .map(|root| {
+            let bin = root.join("$Recycle.Bin");
+            if let Some(mine) = sid.as_ref().map(|sid| bin.join(sid))
+                && mine.is_dir()
+            {
+                mine
+            } else if bin.is_dir() {
+                bin
+            } else {
+                root
+            }
+        })
+        .collect()
+}
+
 /// The roots of the drives whose bins Windows shows: local fixed drives, but not `subst` ones
 /// (one on a drive's root would show that drive's bin twice). Network, removable and optical
 /// drives keep no bin.
@@ -130,57 +153,44 @@ fn bin_drives() -> Vec<PathBuf> {
         .collect()
 }
 
-/// Visit all readable pairs. When the folder or a record is unreadable, deliver
-/// any good items first, then tell the page it cannot assume an empty or complete
-/// listing. A canceled listing stops immediately, as before.
+/// Lists every item in the bin at `dir`: what a `$R` name holds, as its `$I` record tells it, or
+/// under its name there where the record is damaged or gone ([`read_only::item`]), so it can still
+/// be deleted for good. A record without its item has nothing to restore and says nothing about
+/// the rest (they stay behind for good, too). When the folder or a record is unreadable, deliver
+/// any good items first, then tell the page it cannot assume an empty or complete listing. A
+/// canceled listing stops immediately, as before.
 fn list_bin(dir: &Path, found: &mut dyn FnMut(Vec<RecycledItem>) -> bool) -> std::io::Result<bool> {
     let entries = std::fs::read_dir(dir)?;
-    // `$R` items by the part of the name they share with their `$I` record, and whether each is
-    // a folder: the listing has the kind, so nothing is looked up per item. A deleted link is not
-    // a folder, as before.
-    let mut data: HashMap<String, bool> = HashMap::new();
-    let mut records: Vec<String> = Vec::new();
+    // The items by the part of the name they share with their record, and whether each is a
+    // folder: the listing has the kind, so nothing is looked up per item. A deleted link is not a
+    // folder, as before.
+    let mut items: Vec<(String, bool)> = Vec::new();
+    let mut unreadable = None;
     for entry in entries {
         let entry = entry?;
-        let name = entry
-            .file_name()
-            .into_string()
-            .map_err(|_name| read_only::invalid())?;
-        if let Some(tag) = name.strip_prefix("$R") {
-            data.insert(tag.to_owned(), entry.file_type()?.is_dir());
-        } else if name.starts_with("$I") {
-            records.push(name);
-        }
-    }
-    let mut batch = Vec::with_capacity(CHUNK.min(records.len()));
-    let mut unreadable = None;
-    let mut paired = 0;
-    for record in &records {
-        let tag = &record[2..];
-        let Some(&is_dir) = data.get(tag) else {
-            continue;
-        };
-        paired += 1;
-        let now = dir.join(format!("$R{tag}")).to_string_lossy().into_owned();
-        let item = match read_only::record(&dir.join(record), now, is_dir) {
-            Ok(item) => item,
+        match read_only::tag_of(&entry.file_name()) {
+            Ok(Some(tag)) => items.push((tag.to_owned(), entry.file_type()?.is_dir())),
+            Ok(None) => {}
             Err(error) => {
                 unreadable.get_or_insert(error);
-                continue;
             }
-        };
-        batch.push(item);
+        }
+    }
+    let mut batch = Vec::with_capacity(CHUNK.min(items.len()));
+    for (tag, is_dir) in &items {
+        match read_only::item(dir, tag, *is_dir) {
+            Ok(Some(item)) => batch.push(item),
+            Ok(None) => {}
+            Err(error) => {
+                unreadable.get_or_insert(error);
+            }
+        }
         if batch.len() >= CHUNK && !found(std::mem::take(&mut batch)) {
             return Ok(false);
         }
     }
     if !batch.is_empty() && !found(batch) {
         return Ok(false);
-    }
-    // Orphans occur transiently while Windows moves or restores items.
-    // Never offer an incomplete directory as an empty bin.
-    if paired == 0 && (!data.is_empty() || !records.is_empty()) {
-        return Err(read_only::invalid());
     }
     unreadable.map_or(Ok(true), Err)
 }
@@ -451,7 +461,8 @@ mod tests {
 
     /// A bin folder made in a temp folder (the real bin is never touched): every record with its
     /// item is listed, a few at a time, with folders told from files by the listing; a record
-    /// without its item, or an item without its record, is not. Stopping stops.
+    /// without its item is not, and an item without its record is, under its name there (S2C).
+    /// Stopping stops.
     #[test]
     fn a_bin_folder_is_listed_from_its_records_in_batches() {
         use crate::windows::fast_recycle::encode;
@@ -488,12 +499,11 @@ mod tests {
         );
         assert!(batches.iter().all(|b| !b.is_empty() && b.len() <= CHUNK));
         let mut items: Vec<RecycledItem> = batches.into_iter().flatten().collect();
+        let unknown = items.iter().position(|item| !item.has_origin());
+        let unknown = items.remove(unknown.expect("the item without a record"));
+        assert_eq!(unknown.name, "$RNORECORD.txt");
         items.sort_by_key(|item| item.size);
-        assert_eq!(
-            items.len(),
-            total,
-            "neither the orphan nor the item without record"
-        );
+        assert_eq!(items.len(), total, "not the record without its item");
         for (ix, item) in items.iter().enumerate() {
             assert_eq!(item.name, format!("item {ix}"));
             assert_eq!(item.from, Path::new(r"C:\from"));

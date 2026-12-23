@@ -261,6 +261,10 @@ fn notify_created(p: &Path) {
 }
 
 unsafe extern "system" fn enum_progman(hwnd: HWND, l: LPARAM) -> i32 {
+    // The tests run beside somebody's desktop.
+    if cfg!(test) && !super::file_commands::owns_window(hwnd as usize) {
+        return 1;
+    }
     let mut buf = [0u16; 32];
     // SAFETY: buffer length passed correctly.
     let n = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };

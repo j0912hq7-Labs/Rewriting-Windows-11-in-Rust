@@ -1,5 +1,5 @@
 //! Native targets owned by the 29716 desktop. Keep external URIs untouched.
-use super::{VirtualAction, session, start_menu::StartMenuCapabilities};
+use super::{session, start_menu::StartMenuCapabilities};
 use std::io;
 use std::path::{Component, Path, Prefix};
 
@@ -9,54 +9,43 @@ pub(super) fn applies() -> bool {
     BUILD == "29716"
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Program {
-    Features,
-    Information,
+/// Windows' own "Windows Features" dialog in the System32 folder `directory`.
+fn features_at(directory: &str) -> io::Result<String> {
+    let system = Path::new(directory);
+    let local = matches!(
+        system.components().next(),
+        Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_))
+    );
+    if !local
+        || !system.is_absolute()
+        || directory.contains('\0')
+        || system.components().any(|c| c == Component::ParentDir)
+        || !system
+            .file_name()
+            .is_some_and(|s| s.eq_ignore_ascii_case("System32"))
+    {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
+    system
+        .join("OptionalFeatures.exe")
+        .into_os_string()
+        .into_string()
+        .map_err(|path| io::Error::new(io::ErrorKind::InvalidData, path.display().to_string()))
 }
 
-impl Program {
-    fn at(self, directory: &str) -> io::Result<String> {
-        let system = Path::new(directory);
-        let local = matches!(
-            system.components().next(),
-            Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_))
-        );
-        if !local
-            || !system.is_absolute()
-            || directory.contains('\0')
-            || system.components().any(|c| c == Component::ParentDir)
-            || !system
-                .file_name()
-                .is_some_and(|s| s.eq_ignore_ascii_case("System32"))
-        {
-            return Err(io::Error::from(io::ErrorKind::InvalidInput));
-        }
-        let name = match self {
-            Self::Features => "OptionalFeatures.exe",
-            Self::Information => "msinfo32.exe",
-        };
-        system
-            .join(name)
-            .into_os_string()
-            .into_string()
-            .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))
-    }
-
-    fn existing(self, directory: &str) -> io::Result<String> {
-        let file = self.at(directory)?;
-        if Path::new(&file).is_file() {
-            Ok(file)
-        } else {
-            Err(io::Error::from(io::ErrorKind::NotFound))
-        }
+fn features_in(directory: &str) -> io::Result<String> {
+    let file = features_at(directory)?;
+    if Path::new(&file).is_file() {
+        Ok(file)
+    } else {
+        Err(io::Error::from(io::ErrorKind::NotFound))
     }
 }
 
 // File checks run in the existing capability probe, outside menu painting.
 pub(super) fn features_present() -> bool {
     session::system_directory()
-        .and_then(|system| Program::Features.existing(&system))
+        .and_then(|system| features_in(&system))
         .is_ok()
 }
 
@@ -67,7 +56,7 @@ fn choose_features(
 ) -> io::Result<Option<String>> {
     if build == "29716" {
         return if caps.optional_features {
-            Program::Features.at(&directory()?).map(Some)
+            features_at(&directory()?).map(Some)
         } else {
             Ok(None)
         };
@@ -90,19 +79,6 @@ pub(super) fn features(caps: &StartMenuCapabilities) -> Option<String> {
     }
 }
 
-pub(super) fn information(system: &str) -> VirtualAction {
-    match Program::Information.existing(system) {
-        Ok(app) => VirtualAction::Launch {
-            app,
-            args: String::new(),
-        },
-        Err(error) => {
-            log::error!("s2c-shell: cannot open System Information: {error}");
-            VirtualAction::Blocked
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,8 +91,6 @@ mod tests {
             for system in [r"C:\Windows\System32", r"E:\系统 目录\SYSTEM32"] {
                 let chosen = choose_features("29716", &caps, || Ok(system.to_owned())).unwrap();
                 assert_eq!(chosen, Some(format!(r"{system}\OptionalFeatures.exe")));
-                let info = Program::Information.at(system).unwrap();
-                assert_eq!(info, format!(r"{system}\msinfo32.exe"));
             }
         }
     }
@@ -145,7 +119,6 @@ mod tests {
             "C:\\Bad\0dir\\System32",
         ] {
             assert!(choose_features("29716", &full, || Ok(bad.into())).is_err());
-            assert_eq!(information(bad), VirtualAction::Blocked);
         }
     }
 
@@ -155,18 +128,13 @@ mod tests {
         let system = tmp.path().join("System32");
         std::fs::create_dir(&system).unwrap();
         let path = system.to_str().unwrap();
-        assert_eq!(information(path), VirtualAction::Blocked);
-        std::fs::create_dir(system.join("OptionalFeatures.exe")).unwrap();
-        assert!(Program::Features.existing(path).is_err());
-        let info = system.join("msinfo32.exe");
-        std::fs::write(&info, b"inert test fixture").unwrap();
-        assert_eq!(
-            information(path),
-            VirtualAction::Launch {
-                app: info.to_str().unwrap().to_owned(),
-                args: String::new(),
-            }
-        );
+        assert!(features_in(path).is_err());
+        let file = system.join("OptionalFeatures.exe");
+        std::fs::create_dir(&file).unwrap();
+        assert!(features_in(path).is_err());
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::write(&file, b"inert test fixture").unwrap();
+        assert_eq!(features_in(path).unwrap(), file.to_str().unwrap());
     }
 
     #[test]

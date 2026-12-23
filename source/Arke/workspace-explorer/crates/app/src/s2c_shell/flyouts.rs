@@ -1,39 +1,47 @@
 //! Built-in 1:1 `Arke` + `Argus` Bottom-Right Shell Flyouts:
 //! - Calendar & Live Seconds Clock (`ShowClockInNotificationCenter = 1`)
-//! - Core Audio Master Volume Slider & Mute (`IMMDeviceEnumerator` / `IAudioEndpointVolume`)
-//! - Bluetooth Radio & Paired Devices Quick Panel (`BluetoothApis.dll` dynamic probe + `bthprops.cpl`)
+//! - Core Audio volume, mute and output device (`flyouts/audio.rs`)
+//! - Bluetooth Radio & Paired Devices Quick Panel (`flyouts/bluetooth.rs`)
 //! - Win7-style Network / Wi-Fi list (`net_flyout.rs`; dynamic `wlanapi.dll`, all calls off-thread)
 
 #![allow(non_snake_case, non_camel_case_types)]
 
+mod audio;
+mod bluetooth;
+
 use std::cell::RefCell;
-use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 
 use s2c_ipc_contract::ThemeTokens;
-use windows::core::{GUID, HRESULT};
 
 use super::ffi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreatePen, CreateSolidBrush,
     CreateWindowExW, DT_CENTER, DT_LEFT, DT_RIGHT, DefWindowProcW, DeleteDC, DeleteObject,
-    DestroyWindow, EndPaint, FillRect, FreeLibrary, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, GetClientRect,
-    GetLocalTime, GetModuleHandleW, GetProcAddress, HWND, HWND_TOPMOST,
-    InvalidateRect, IsWindow, IsWindowVisible, KillTimer, LPARAM, LRESULT, LineTo, LoadCursorW,
-    LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32, MoveToEx, PAINTSTRUCT, PS_SOLID, RECT,
-    RegisterClassExW, SPI_GETWORKAREA, SRCCOPY, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNORMAL,
-    SYSTEMTIME, SelectObject, SetBkMode, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow,
-    SystemParametersInfoW, TRANSPARENT, UpdateWindow, VK_ESCAPE, WM_ACTIVATE, WM_ERASEBKGND,
-    WM_KEYDOWN, WM_LBUTTONDOWN, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_TIMER,
-    WNDCLASSEXW,
-    WPARAM, WS_CLIPCHILDREN, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, draw_text_line,
-    fill_round_rect, is_light_system_theme, make_font, set_window_dark_and_round, shell_launch,
+    DestroyWindow, EndPaint, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, FillRect, GetClientRect,
+    GetLocalTime, GetModuleHandleW, HWND, HWND_TOPMOST, InvalidateRect, IsWindow, IsWindowVisible,
+    KillTimer, LPARAM, LRESULT, LineTo, LoadCursorW, MoveToEx, PAINTSTRUCT, PS_SOLID, RECT,
+    RegisterClassExW, ReleaseCapture, SPI_GETWORKAREA, SRCCOPY, SW_HIDE, SW_SHOWNORMAL,
+    SWP_SHOWWINDOW, SYSTEMTIME, SelectObject, SetBkMode, SetCapture, SetForegroundWindow, SetTimer,
+    SetWindowPos, ShowWindow, SystemParametersInfoW, TRANSPARENT, UpdateWindow, VK_ESCAPE,
+    WM_ACTIVATE, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_TIMER, WNDCLASSEXW, WPARAM, WS_CLIPCHILDREN,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, draw_text_line, fill_round_rect,
+    is_light_system_theme, make_font, make_icon_font, set_window_dark_and_round, shell_launch,
     track_mouse_leave, wide,
 };
 use super::l10n;
 use super::net_flyout::{self, NetHit};
+use super::taskbar_pins::launch_async;
+use audio::{Change, Sound};
+use bluetooth::Bluetooth;
 
 const TIMER_CLOCK: usize = 201;
 const WM_CTLCOLOREDIT: u32 = 0x0133;
+const WM_CAPTURECHANGED: u32 = 0x0215;
+const ERROR_RED: u32 = 0x0030_30D0; // COLORREF RGB(208, 48, 48)
+/// A row of the volume flyout's list of output devices.
+const OUTPUT_DIP: i32 = 30;
+const MAX_OUTPUTS: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FlyoutKind {
@@ -48,7 +56,8 @@ pub enum FlyoutKind {
 pub const fn flyout_size_dip(kind: FlyoutKind) -> (i32, i32) {
     match kind {
         FlyoutKind::Calendar => (316, 332),
-        FlyoutKind::Volume => (300, 128),
+        // Taller with a choice of output devices.
+        FlyoutKind::Volume => (316, 128),
         FlyoutKind::Bluetooth => (316, 260),
         FlyoutKind::Battery => (316, 178),
         FlyoutKind::Network => (332, 400),
@@ -56,15 +65,25 @@ pub const fn flyout_size_dip(kind: FlyoutKind) -> (i32, i32) {
 }
 
 /// Screen rectangle of a flyout: bottom-right of the work area (8 DIP margin), clamped inside it.
-pub fn flyout_geometry(kind: FlyoutKind, dpi: i32, work: Option<RECT>) -> RECT {
+/// `outputs`: the devices the volume flyout lists.
+pub fn flyout_geometry(kind: FlyoutKind, outputs: usize, dpi: i32, work: Option<RECT>) -> RECT {
+    let (w_dip, h_dip) = flyout_size_dip(kind);
+    let h_dip = if kind == FlyoutKind::Volume {
+        h_dip + outputs as i32 * OUTPUT_DIP
+    } else {
+        h_dip
+    };
     let Some(wa) = work else {
-        let (w, h) = flyout_size_dip(kind);
-        return RECT { left: 600, top: 300, right: 600 + s(dpi, w), bottom: 300 + s(dpi, h) };
+        return RECT {
+            left: 600,
+            top: 300,
+            right: 600 + s(dpi, w_dip),
+            bottom: 300 + s(dpi, h_dip),
+        };
     };
     if kind == FlyoutKind::Network {
         return net_flyout::flyout_rect(wa, dpi);
     }
-    let (w_dip, h_dip) = flyout_size_dip(kind);
     let w = s(dpi, w_dip);
     let h = s(dpi, h_dip);
     let right = wa.right - s(dpi, 8);
@@ -89,15 +108,26 @@ pub fn is_open(kind: FlyoutKind) -> bool {
     })
 }
 
+/// The window of these panels.
+pub(super) fn is_panel(hwnd: HWND) -> bool {
+    !hwnd.is_null()
+        && FLYOUT.with(|c| {
+            c.try_borrow()
+                .is_ok_and(|b| b.as_ref().is_some_and(|st| st.hwnd == hwnd))
+        })
+}
+
 #[derive(Clone, Copy)]
 enum FlyoutHit {
     PrevMonth,
     NextMonth,
     VolumeBar(RECT),
     ToggleMute,
+    Output(usize),
+    OpenSoundSettings,
     OpenSoundCpl,
+    OpenBluetoothSettings,
     OpenBluetoothCpl,
-    OpenDevicesCpl,
     RefreshBt,
     CyclePowerPlan,
     OpenPowerSettings,
@@ -138,12 +168,91 @@ struct FlyoutState {
     dpi: i32,
     view_year: i32,
     view_month: i32,
-    vol_pct: u32,
-    muted: bool,
-    bt_radios: u32,
-    bt_devices: Vec<(String, bool)>,
+    sound: Sound,
+    sound_failed: Option<&'static str>,
+    /// The last change asked for. Older answers would move the slider back.
+    sound_asked: u64,
+    /// The slider's bar while the mouse holds it.
+    drag: Option<RECT>,
+    /// Wheel movement that isn't a step yet.
+    wheel: i32,
+    /// `None` until the first answer.
+    bluetooth: Option<Bluetooth>,
     hits: Vec<(RECT, FlyoutHit)>,
     hover: Option<usize>,
+}
+
+impl FlyoutState {
+    /// The output devices to choose from: none with only one.
+    fn outputs(&self) -> &[audio::Output] {
+        match self.sound.outputs() {
+            [_] => &[],
+            outputs => &outputs[..outputs.len().min(MAX_OUTPUTS)],
+        }
+    }
+
+    fn geometry(&self) -> RECT {
+        flyout_geometry(
+            self.kind,
+            self.outputs().len(),
+            self.dpi,
+            current_work_area(),
+        )
+    }
+
+    /// Sets the volume and shows it before Windows answers.
+    fn set_level(&mut self, wanted: u32) {
+        if let Sound::Ready { level, muted, .. } = &mut self.sound
+            && (*level != wanted || *muted)
+        {
+            (*level, *muted) = (wanted, false);
+            self.sound_asked = audio::ask(Change::Level(wanted));
+        }
+    }
+
+    /// The volume for a mouse position on the slider.
+    fn drag_to(&mut self, x: i32) {
+        if let Some(bar) = self.drag {
+            let width = bar.width().max(1);
+            self.set_level(((x - bar.left).clamp(0, width) * 100 / width) as u32);
+        }
+    }
+
+    /// A wheel notch (120) is two percent, as in Windows' own flyout.
+    fn turn_wheel(&mut self, delta: i32) {
+        self.wheel += delta;
+        let steps = self.wheel / 60;
+        self.wheel -= steps * 60;
+        if let Sound::Ready { level, .. } = &self.sound
+            && steps != 0
+        {
+            self.set_level((*level as i32 + steps).clamp(0, 100) as u32);
+        }
+    }
+
+    fn choose_output(&mut self, i: usize) {
+        let Some(id) = self
+            .outputs()
+            .get(i)
+            .filter(|output| !output.chosen)
+            .map(|output| output.id.clone())
+        else {
+            return;
+        };
+        if let Sound::Ready { outputs, .. } = &mut self.sound {
+            for output in outputs {
+                output.chosen = output.id == id;
+            }
+        }
+        self.sound_asked = audio::ask(Change::Output(id));
+    }
+
+    fn hear(&mut self, news: audio::News) {
+        if news.answers >= self.sound_asked {
+            self.sound = news.sound;
+            self.sound_failed = news.failed;
+        }
+    }
 }
 
 thread_local! {
@@ -152,12 +261,20 @@ thread_local! {
 }
 
 pub fn hide() {
-    let hwnd = FLYOUT.with(|c| c.try_borrow().ok().and_then(|b| b.as_ref().map(|st| st.hwnd)));
+    let open = FLYOUT.with(|c| {
+        c.try_borrow()
+            .ok()
+            .and_then(|b| b.as_ref().map(|st| (st.hwnd, st.drag.is_some())))
+    });
     net_flyout::on_hide();
-    if let Some(hwnd) = hwnd
+    audio::close();
+    if let Some((hwnd, dragged)) = open
         && !hwnd.is_null()
     {
         unsafe {
+            if dragged {
+                let _ = ReleaseCapture();
+            }
             let _ = KillTimer(hwnd, TIMER_CLOCK);
             let _ = ShowWindow(hwnd, SW_HIDE);
         }
@@ -183,28 +300,14 @@ pub fn toggle(kind: FlyoutKind) {
         return;
     }
     net_flyout::on_hide();
-    ensure_created();
-    let existing_hwnd = FLYOUT.with(|c| c.borrow().as_ref().map_or(null_mut(), |st| st.hwnd));
-    let dpi = super::security_cli::live_window_dpi(existing_hwnd);
+    audio::close();
+    let dpi = super::security_cli::live_window_dpi(window());
     let is_dark = !is_light_system_theme();
     let tokens = ThemeTokens::for_mode(is_dark, false);
-    let geo = flyout_geometry(kind, dpi, current_work_area());
-    let (x, y, w, h) = (geo.left, geo.top, geo.width(), geo.height());
     let mut now = SYSTEMTIME::default();
     unsafe { GetLocalTime(&mut now) };
 
-    let (vol, muted) = if kind == FlyoutKind::Volume {
-        query_master_volume().unwrap_or((50, false))
-    } else {
-        (50, false)
-    };
-    let (bt_radios, bt_devices) = if kind == FlyoutKind::Bluetooth {
-        query_bluetooth_devices()
-    } else {
-        (0, Vec::new())
-    };
-
-    let hwnd = FLYOUT.with(|c| {
+    let opened = FLYOUT.with(|c| {
         let mut b = c.borrow_mut();
         let st = b.as_mut()?;
         st.kind = kind;
@@ -213,19 +316,23 @@ pub fn toggle(kind: FlyoutKind) {
         st.dpi = dpi;
         st.view_year = now.w_year as i32;
         st.view_month = now.w_month as i32;
-        st.vol_pct = vol;
-        st.muted = muted;
-        st.bt_radios = bt_radios;
-        st.bt_devices = bt_devices;
+        st.sound_failed = None;
+        st.drag = None;
+        st.wheel = 0;
         st.hover = None;
-        Some(st.hwnd)
+        if kind == FlyoutKind::Volume {
+            st.sound_asked = audio::open(st.hwnd);
+        }
+        Some((st.hwnd, st.geometry()))
     });
 
-    if let Some(hwnd) = hwnd {
-        if kind == FlyoutKind::Network {
-            net_flyout::on_open(hwnd);
-        } else if kind == FlyoutKind::Battery {
-            super::power_flyout::refresh(hwnd, false);
+    if let Some((hwnd, geo)) = opened {
+        let (x, y, w, h) = (geo.left, geo.top, geo.width(), geo.height());
+        match kind {
+            FlyoutKind::Network => net_flyout::on_open(hwnd),
+            FlyoutKind::Battery => super::power_flyout::refresh(hwnd, false),
+            FlyoutKind::Bluetooth => bluetooth::refresh(hwnd),
+            FlyoutKind::Volume | FlyoutKind::Calendar => {}
         }
         set_window_dark_and_round(hwnd, is_dark, true);
         unsafe {
@@ -241,6 +348,12 @@ pub fn toggle(kind: FlyoutKind) {
             }
         }
     }
+}
+
+/// The flyouts' window, open or not: workers tell it when they are done.
+pub(super) fn window() -> HWND {
+    ensure_created();
+    FLYOUT.with(|c| c.borrow().as_ref().map_or(null_mut(), |st| st.hwnd))
 }
 
 fn ensure_created() {
@@ -306,14 +419,42 @@ fn ensure_created() {
             dpi: 96,
             view_year: 2026,
             view_month: 12,
-            vol_pct: 50,
-            muted: false,
-            bt_radios: 0,
-            bt_devices: Vec::new(),
+            sound: Sound::Unknown,
+            sound_failed: None,
+            sound_asked: 0,
+            drag: None,
+            wheel: 0,
+            bluetooth: None,
             hits: Vec::new(),
             hover: None,
         });
     });
+}
+
+/// Moves an open flyout to where its contents need it, and repaints it.
+fn place(hwnd: HWND, geo: RECT) {
+    unsafe {
+        if IsWindowVisible(hwnd) != 0 {
+            let _ = SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                geo.left,
+                geo.top,
+                geo.width(),
+                geo.height(),
+                super::ffi::SWP_NOACTIVATE,
+            );
+        }
+        let _ = InvalidateRect(hwnd, null(), 0);
+    }
+}
+
+/// Opens a file of the Control Panel, such as `mmsys.cpl`.
+pub(super) fn open_cpl(name: &str) {
+    match super::session::system_directory() {
+        Ok(system) => launch_async(format!(r"{system}\control.exe"), name.to_owned()),
+        Err(error) => log::error!("s2c-shell: {name}: system directory: {error}"),
+    }
 }
 
 fn s(dpi: i32, dip: i32) -> i32 {
@@ -379,6 +520,7 @@ fn paint_flyout(hwnd: HWND) {
         let f_item = make_font(s(dpi, 12), FW_NORMAL);
         let f_sub = make_font(s(dpi, 11), FW_NORMAL);
         let f_bold = make_font(s(dpi, 12), FW_BOLD);
+        let f_ico = make_icon_font(s(dpi, 12));
 
         unsafe {
             let br = CreateSolidBrush(bg);
@@ -399,6 +541,31 @@ fn paint_flyout(hwnd: HWND) {
             _ => None,
         });
         st.hits.clear();
+        // Equally wide buttons along the bottom.
+        let button_row = |hits: &mut Vec<(RECT, FlyoutHit)>,
+                          hovered: Option<usize>,
+                          items: &[(FlyoutHit, &str)]| {
+            let gap = s(dpi, 6);
+            let count = items.len() as i32;
+            let each = (w - s(dpi, 28) - gap * (count - 1)) / count.max(1);
+            for (i, (hit, label)) in (0..).zip(items) {
+                let left = s(dpi, 14) + i * (each + gap);
+                let r = RECT {
+                    left,
+                    top: h - s(dpi, 42),
+                    right: left + each,
+                    bottom: h - s(dpi, 14),
+                };
+                let fill = if hovered == Some(hits.len()) {
+                    hover
+                } else {
+                    card
+                };
+                hits.push((r, *hit));
+                fill_round_rect(mem_dc, r, s(dpi, 6), fill, Some(line));
+                draw_text_line(mem_dc, label, r, ink, f_item, DT_CENTER);
+            }
+        };
 
         match st.kind {
             FlyoutKind::Network => {
@@ -541,51 +708,155 @@ fn paint_flyout(hwnd: HWND) {
                 }
             }
             FlyoutKind::Volume => {
+                let ready = match st.sound {
+                    Sound::Ready { level, muted, .. } => Some((level.min(100), muted)),
+                    _ => None,
+                };
+                let title = match (&st.sound, st.sound_failed) {
+                    (_, Some(failed)) => l10n::tr(failed),
+                    (Sound::Unknown, _) => l10n::tr("flyout.asking"),
+                    (Sound::Silent { service: true }, _) => l10n::tr("flyout.vol_no_device"),
+                    (Sound::Silent { service: false }, _) => l10n::tr("flyout.vol_service"),
+                    (Sound::Ready { muted: true, .. }, _) => l10n::tr("flyout.vol_muted"),
+                    (sound, _) => match sound.outputs().iter().find(|output| output.chosen) {
+                        Some(output) => &output.name,
+                        None => l10n::tr("flyout.vol_master"),
+                    },
+                };
                 draw_text_line(
                     mem_dc,
-                    if st.muted { l10n::tr("flyout.vol_muted") } else { l10n::tr("flyout.vol_master") },
-                    RECT { left: s(dpi, 16), top: s(dpi, 12), right: w - s(dpi, 70), bottom: s(dpi, 34) },
-                    ink,
+                    title,
+                    RECT {
+                        left: s(dpi, 16),
+                        top: s(dpi, 12),
+                        right: w - s(dpi, if ready.is_some() { 70 } else { 16 }),
+                        bottom: s(dpi, 34),
+                    },
+                    if st.sound_failed.is_some() {
+                        ERROR_RED
+                    } else {
+                        ink
+                    },
                     f_title,
                     DT_LEFT,
                 );
-                draw_text_line(
-                    mem_dc,
-                    &format!("{}%", st.vol_pct),
-                    RECT { left: w - s(dpi, 68), top: s(dpi, 12), right: w - s(dpi, 16), bottom: s(dpi, 34) },
-                    accent,
-                    f_title,
-                    DT_RIGHT,
-                );
-                let bar_hit = RECT { left: s(dpi, 16), top: s(dpi, 44), right: w - s(dpi, 16), bottom: s(dpi, 68) };
-                let bar_draw = RECT { left: bar_hit.left, top: s(dpi, 52), right: bar_hit.right, bottom: s(dpi, 60) };
-                st.hits.push((bar_hit, FlyoutHit::VolumeBar(bar_hit)));
-                fill_round_rect(mem_dc, bar_draw, s(dpi, 4), card, Some(line));
-                let fw = (((bar_draw.width().max(1) as u32) * st.vol_pct.min(100)) / 100) as i32;
-                if fw > 0 {
-                    fill_round_rect(
+                if let Some((level, muted)) = ready {
+                    draw_text_line(
                         mem_dc,
-                        RECT { right: bar_draw.left + fw.max(s(dpi, 6)), ..bar_draw },
-                        s(dpi, 4),
-                        if st.muted { ink2 } else { accent },
-                        None,
+                        &format!("{level}%"),
+                        RECT {
+                            left: w - s(dpi, 68),
+                            top: s(dpi, 12),
+                            right: w - s(dpi, 16),
+                            bottom: s(dpi, 34),
+                        },
+                        accent,
+                        f_title,
+                        DT_RIGHT,
                     );
+                    let bar_hit = RECT {
+                        left: s(dpi, 16),
+                        top: s(dpi, 44),
+                        right: w - s(dpi, 16),
+                        bottom: s(dpi, 68),
+                    };
+                    let bar_draw = RECT {
+                        left: bar_hit.left,
+                        top: s(dpi, 52),
+                        right: bar_hit.right,
+                        bottom: s(dpi, 60),
+                    };
+                    st.hits.push((bar_hit, FlyoutHit::VolumeBar(bar_hit)));
+                    fill_round_rect(mem_dc, bar_draw, s(dpi, 4), card, Some(line));
+                    let fw = bar_draw.width().max(1) * level as i32 / 100;
+                    if fw > 0 {
+                        fill_round_rect(
+                            mem_dc,
+                            RECT {
+                                right: bar_draw.left + fw.max(s(dpi, 6)),
+                                ..bar_draw
+                            },
+                            s(dpi, 4),
+                            if muted { ink2 } else { accent },
+                            None,
+                        );
+                    }
                 }
-                let mute_r = RECT { left: s(dpi, 16), top: h - s(dpi, 44), right: s(dpi, 126), bottom: h - s(dpi, 14) };
-                let snd_r = RECT { left: s(dpi, 134), top: h - s(dpi, 44), right: w - s(dpi, 16), bottom: h - s(dpi, 14) };
-                let m_id = st.hits.len();
-                st.hits.push((mute_r, FlyoutHit::ToggleMute));
-                let s_id = st.hits.len();
-                st.hits.push((snd_r, FlyoutHit::OpenSoundCpl));
-                fill_round_rect(mem_dc, mute_r, s(dpi, 6), if st.hover == Some(m_id) { hover } else { card }, Some(line));
-                draw_text_line(mem_dc, if st.muted { l10n::tr("flyout.unmute") } else { l10n::tr("flyout.mute") }, mute_r, ink, f_item, DT_CENTER);
-                fill_round_rect(mem_dc, snd_r, s(dpi, 6), if st.hover == Some(s_id) { hover } else { card }, Some(line));
-                draw_text_line(mem_dc, l10n::tr("flyout.sound_settings"), snd_r, ink, f_item, DT_CENTER);
+                let rows: Vec<_> = st
+                    .outputs()
+                    .iter()
+                    .map(|output| (output.name.clone(), output.chosen))
+                    .collect();
+                for (i, (name, chosen)) in rows.iter().enumerate() {
+                    let top = s(dpi, 74 + i as i32 * OUTPUT_DIP);
+                    let row = RECT {
+                        left: s(dpi, 12),
+                        top,
+                        right: w - s(dpi, 12),
+                        bottom: top + s(dpi, OUTPUT_DIP - 3),
+                    };
+                    let hovered = st.hover == Some(st.hits.len());
+                    st.hits.push((row, FlyoutHit::Output(i)));
+                    if hovered || *chosen {
+                        fill_round_rect(
+                            mem_dc,
+                            row,
+                            s(dpi, 5),
+                            if hovered { hover } else { card },
+                            chosen.then_some(line),
+                        );
+                    }
+                    if *chosen {
+                        let check = RECT {
+                            left: row.left + s(dpi, 6),
+                            right: row.left + s(dpi, 26),
+                            ..row
+                        };
+                        draw_text_line(mem_dc, "\u{E73E}", check, accent, f_ico, DT_CENTER);
+                    }
+                    let name_r = RECT {
+                        left: row.left + s(dpi, 32),
+                        right: row.right - s(dpi, 8),
+                        ..row
+                    };
+                    draw_text_line(mem_dc, name, name_r, ink, f_item, DT_LEFT);
+                }
+                let mut buttons = Vec::with_capacity(3);
+                if let Some((_, muted)) = ready {
+                    buttons.push((
+                        FlyoutHit::ToggleMute,
+                        l10n::tr(if muted {
+                            "flyout.unmute"
+                        } else {
+                            "flyout.mute"
+                        }),
+                    ));
+                }
+                if !super::uses_rust_management() {
+                    buttons.push((
+                        FlyoutHit::OpenSoundSettings,
+                        l10n::tr("flyout.sound_settings"),
+                    ));
+                }
+                buttons.push((FlyoutHit::OpenSoundCpl, l10n::tr("flyout.sound_panel")));
+                button_row(&mut st.hits, st.hover, &buttons);
             }
             FlyoutKind::Bluetooth => {
+                let asking = st.bluetooth.is_none();
+                let found = st.bluetooth.clone().unwrap_or_default();
+                let title = if found.radios == 0 {
+                    l10n::tr("flyout.bt_header").to_owned()
+                } else {
+                    format!(
+                        "{} ({} {})",
+                        l10n::tr("flyout.bt_header"),
+                        found.radios,
+                        l10n::tr("flyout.bt_adapters")
+                    )
+                };
                 draw_text_line(
                     mem_dc,
-                    &format!("{} ({} {})", l10n::tr("flyout.bt_header"), st.bt_radios, l10n::tr("flyout.bt_adapters")),
+                    &title,
                     RECT { left: s(dpi, 16), top: s(dpi, 12), right: w - s(dpi, 76), bottom: s(dpi, 34) },
                     ink,
                     f_title,
@@ -597,53 +868,70 @@ fn paint_flyout(hwnd: HWND) {
                 fill_round_rect(mem_dc, ref_r, s(dpi, 5), if st.hover == Some(r_id) { hover } else { card }, Some(line));
                 draw_text_line(mem_dc, l10n::tr("flyout.refresh"), ref_r, accent, f_sub, DT_CENTER);
 
-                if st.bt_devices.is_empty() {
+                let notes = bluetooth_notes(&found, asking);
+                let mut y = s(dpi, 46);
+                for device in found
+                    .devices
+                    .iter()
+                    .take(if notes.is_empty() { 5 } else { 4 })
+                {
+                    let row = RECT {
+                        left: s(dpi, 12),
+                        top: y,
+                        right: w - s(dpi, 12),
+                        bottom: y + s(dpi, 28),
+                    };
+                    fill_round_rect(mem_dc, row, s(dpi, 5), card, Some(line));
                     draw_text_line(
                         mem_dc,
-                        if st.bt_radios == 0 {
-                            l10n::tr("flyout.bt_no_radio")
-                        } else {
-                            l10n::tr("flyout.bt_no_devices")
+                        &device.name,
+                        RECT {
+                            left: row.left + s(dpi, 10),
+                            right: row.right - s(dpi, 56),
+                            ..row
                         },
-                        RECT { left: s(dpi, 16), top: s(dpi, 52), right: w - s(dpi, 16), bottom: s(dpi, 82) },
-                        ink2,
+                        ink,
                         f_item,
                         DT_LEFT,
                     );
-                } else {
-                    for (i, (name, conn)) in st.bt_devices.iter().take(5).enumerate() {
-                        let y = s(dpi, 46) + (i as i32) * s(dpi, 32);
-                        let row = RECT { left: s(dpi, 12), top: y, right: w - s(dpi, 12), bottom: y + s(dpi, 28) };
-                        fill_round_rect(mem_dc, row, s(dpi, 5), card, Some(line));
-                        draw_text_line(
-                            mem_dc,
-                            name,
-                            RECT { left: row.left + s(dpi, 10), right: row.right - s(dpi, 56), ..row },
-                            ink,
-                            f_item,
-                            DT_LEFT,
-                        );
-                        draw_text_line(
-                            mem_dc,
-                            if *conn { l10n::tr("flyout.bt_connected") } else { l10n::tr("flyout.bt_paired") },
-                            RECT { left: row.right - s(dpi, 54), right: row.right - s(dpi, 8), ..row },
-                            if *conn { accent } else { ink2 },
-                            f_sub,
-                            DT_RIGHT,
-                        );
-                    }
+                    draw_text_line(
+                        mem_dc,
+                        if device.connected {
+                            l10n::tr("flyout.bt_connected")
+                        } else {
+                            l10n::tr("flyout.bt_paired")
+                        },
+                        RECT {
+                            left: row.right - s(dpi, 54),
+                            right: row.right - s(dpi, 8),
+                            ..row
+                        },
+                        if device.connected { accent } else { ink2 },
+                        f_sub,
+                        DT_RIGHT,
+                    );
+                    y += s(dpi, 32);
+                }
+                for note in notes {
+                    let note_r = RECT {
+                        left: s(dpi, 16),
+                        top: y,
+                        right: w - s(dpi, 16),
+                        bottom: y + s(dpi, 28),
+                    };
+                    draw_text_line(mem_dc, l10n::tr(note), note_r, ink2, f_item, DT_LEFT);
+                    y += s(dpi, 28);
                 }
 
-                let bt_r = RECT { left: s(dpi, 14), top: h - s(dpi, 42), right: w / 2 - s(dpi, 4), bottom: h - s(dpi, 14) };
-                let dev_r = RECT { left: w / 2 + s(dpi, 4), top: h - s(dpi, 42), right: w - s(dpi, 14), bottom: h - s(dpi, 14) };
-                let b_id = st.hits.len();
-                st.hits.push((bt_r, FlyoutHit::OpenBluetoothCpl));
-                let d_id = st.hits.len();
-                st.hits.push((dev_r, FlyoutHit::OpenDevicesCpl));
-                fill_round_rect(mem_dc, bt_r, s(dpi, 6), if st.hover == Some(b_id) { hover } else { card }, Some(line));
-                draw_text_line(mem_dc, l10n::tr("flyout.bt_settings"), bt_r, ink, f_item, DT_CENTER);
-                fill_round_rect(mem_dc, dev_r, s(dpi, 6), if st.hover == Some(d_id) { hover } else { card }, Some(line));
-                draw_text_line(mem_dc, l10n::tr("flyout.devices_printers"), dev_r, ink, f_item, DT_CENTER);
+                let mut buttons = vec![(
+                    FlyoutHit::OpenBluetoothSettings,
+                    l10n::tr("flyout.bt_settings"),
+                )];
+                // The dialog shows nothing at all without an adapter.
+                if found.radios > 0 {
+                    buttons.push((FlyoutHit::OpenBluetoothCpl, l10n::tr("flyout.bt_options")));
+                }
+                button_row(&mut st.hits, st.hover, &buttons);
             }
             FlyoutKind::Battery => {
                 let labels = super::power_flyout::labels(l10n::current_lang());
@@ -702,9 +990,27 @@ fn paint_flyout(hwnd: HWND) {
             DeleteObject(f_item);
             DeleteObject(f_sub);
             DeleteObject(f_bold);
+            DeleteObject(f_ico);
             EndPaint(hwnd, &ps);
         }
     });
+}
+
+/// What the Bluetooth flyout says besides the devices.
+fn bluetooth_notes(found: &Bluetooth, asking: bool) -> Vec<&'static str> {
+    if asking {
+        return vec!["flyout.asking"];
+    }
+    let mut notes = Vec::new();
+    if found.radios == 0 {
+        notes.push("flyout.bt_no_radio");
+    } else if found.devices.is_empty() {
+        notes.push("flyout.bt_no_devices");
+    }
+    if !found.service {
+        notes.push("flyout.bt_service");
+    }
+    notes
 }
 
 unsafe extern "system" fn flyout_wnd_proc(
@@ -734,20 +1040,39 @@ unsafe extern "system" fn flyout_wnd_proc(
             } else {
                 super::security_cli::live_window_dpi(hwnd)
             };
-            let resize_kind = FLYOUT.with(|c| {
+            let geo = FLYOUT.with(|c| {
                 let mut b = c.borrow_mut();
                 let st = b.as_mut()?;
                 let is_dark = !is_light_system_theme();
                 st.is_dark = is_dark;
                 st.tokens = ThemeTokens::for_mode(is_dark, false);
                 st.dpi = next_dpi;
-                (unsafe { IsWindowVisible(hwnd) != 0 }).then_some(st.kind)
+                Some(st.geometry())
             });
-            if let Some(kind) = resize_kind {
-                let geo = flyout_geometry(kind, next_dpi, current_work_area());
-                unsafe {
-                    let _ = SetWindowPos(hwnd, HWND_TOPMOST, geo.left, geo.top, geo.width(), geo.height(), SWP_SHOWWINDOW);
-                }
+            if let Some(geo) = geo {
+                place(hwnd, geo);
+            }
+            0
+        }
+        audio::WM_S2C_AUDIO => {
+            let geo = FLYOUT.with(|c| {
+                let mut b = c.borrow_mut();
+                let st = b.as_mut()?;
+                st.hear(audio::news()?);
+                (st.kind == FlyoutKind::Volume).then(|| st.geometry())
+            });
+            if let Some(geo) = geo {
+                place(hwnd, geo);
+            }
+            0
+        }
+        bluetooth::WM_S2C_BLUETOOTH => {
+            if let Some(found) = bluetooth::found() {
+                FLYOUT.with(|c| {
+                    if let Some(st) = c.borrow_mut().as_mut() {
+                        st.bluetooth = Some(found);
+                    }
+                });
                 unsafe {
                     let _ = InvalidateRect(hwnd, null(), 0);
                 }
@@ -776,8 +1101,18 @@ unsafe extern "system" fn flyout_wnd_proc(
             unsafe { DefWindowProcW(hwnd, msg, w, l) }
         }
         WM_MOUSEWHEEL => {
+            let delta = ((w >> 16) as u16) as i16;
             if is_open(FlyoutKind::Network) {
-                net_flyout::on_wheel(hwnd, ((w >> 16) as u16) as i16);
+                net_flyout::on_wheel(hwnd, delta);
+            } else if is_open(FlyoutKind::Volume) {
+                FLYOUT.with(|c| {
+                    if let Some(st) = c.borrow_mut().as_mut() {
+                        st.turn_wheel(i32::from(delta));
+                    }
+                });
+                unsafe {
+                    let _ = InvalidateRect(hwnd, null(), 0);
+                }
             }
             0
         }
@@ -798,6 +1133,10 @@ unsafe extern "system" fn flyout_wnd_proc(
             let changed = FLYOUT.with(|c| {
                 let mut b = c.borrow_mut();
                 let Some(st) = b.as_mut() else { return false };
+                if st.drag.is_some() {
+                    st.drag_to(x);
+                    return true;
+                }
                 let found = st.hits.iter().position(|(r, _)| r.contains(x, y));
                 if found != st.hover {
                     st.hover = found;
@@ -829,6 +1168,23 @@ unsafe extern "system" fn flyout_wnd_proc(
                     let _ = InvalidateRect(hwnd, null(), 0);
                 }
             }
+            0
+        }
+        WM_LBUTTONUP => {
+            if FLYOUT.with(|c| c.borrow().as_ref().is_some_and(|st| st.drag.is_some())) {
+                // Tells this window with WM_CAPTURECHANGED.
+                unsafe {
+                    let _ = ReleaseCapture();
+                }
+            }
+            0
+        }
+        WM_CAPTURECHANGED => {
+            FLYOUT.with(|c| {
+                if let Some(st) = c.borrow_mut().as_mut() {
+                    st.drag = None;
+                }
+            });
             0
         }
         WM_LBUTTONDOWN => {
@@ -866,35 +1222,47 @@ unsafe extern "system" fn flyout_wnd_proc(
                         unsafe { let _ = InvalidateRect(hwnd, null(), 0); }
                     }
                     FlyoutHit::VolumeBar(bar) => {
-                        let pct = (((x - bar.left).clamp(0, bar.width().max(1)) as u32) * 100)
-                            / (bar.width().max(1) as u32);
-                        let _ = set_master_volume(pct, false);
+                        unsafe {
+                            let _ = SetCapture(hwnd);
+                        }
                         FLYOUT.with(|c| {
                             if let Some(st) = c.borrow_mut().as_mut() {
-                                st.vol_pct = pct;
-                                st.muted = false;
+                                st.drag = Some(bar);
+                                st.drag_to(x);
                             }
                         });
                         unsafe { let _ = InvalidateRect(hwnd, null(), 0); }
                     }
                     FlyoutHit::ToggleMute => {
-                        let (vol, new_mute) = FLYOUT.with(|c| {
-                            let mut b = c.borrow_mut();
-                            if let Some(st) = b.as_mut() {
-                                st.muted = !st.muted;
-                                (st.vol_pct, st.muted)
-                            } else {
-                                (50, false)
+                        FLYOUT.with(|c| {
+                            if let Some(st) = c.borrow_mut().as_mut()
+                                && let Sound::Ready { muted, .. } = &mut st.sound
+                            {
+                                *muted = !*muted;
+                                st.sound_asked = audio::ask(Change::Mute(*muted));
                             }
                         });
-                        let _ = set_master_volume(vol, new_mute);
                         unsafe { let _ = InvalidateRect(hwnd, null(), 0); }
+                    }
+                    FlyoutHit::Output(i) => {
+                        FLYOUT.with(|c| {
+                            if let Some(st) = c.borrow_mut().as_mut() {
+                                st.choose_output(i);
+                            }
+                        });
+                        unsafe {
+                            let _ = InvalidateRect(hwnd, null(), 0);
+                        }
+                    }
+                    FlyoutHit::OpenSoundSettings => {
+                        hide();
+                        launch_async("ms-settings:sound".into(), String::new());
                     }
                     FlyoutHit::OpenSoundCpl => {
                         hide();
-                        shell_launch(r"C:\Windows\System32\control.exe", "mmsys.cpl");
+                        open_cpl("mmsys.cpl");
                     }
-                    FlyoutHit::OpenBluetoothCpl => {
+                    FlyoutHit::OpenBluetoothSettings => {
                         hide();
                         if super::start_menu::StartMenuCapabilities::detect_live().s2c_settings {
                             shell_launch(r"C:\Windows\System32\s2c-settings.exe", "--page bluetooth");
@@ -902,20 +1270,11 @@ unsafe extern "system" fn flyout_wnd_proc(
                             super::control_route::Setting::Bluetooth.open();
                         }
                     }
-                    FlyoutHit::OpenDevicesCpl => {
+                    FlyoutHit::OpenBluetoothCpl => {
                         hide();
-                        shell_launch("shell:::{A8A91A66-3A7D-4424-8D24-04E180695C7A}", "");
+                        open_cpl("bthprops.cpl");
                     }
-                    FlyoutHit::RefreshBt => {
-                        let (radios, devs) = query_bluetooth_devices();
-                        FLYOUT.with(|c| {
-                            if let Some(st) = c.borrow_mut().as_mut() {
-                                st.bt_radios = radios;
-                                st.bt_devices = devs;
-                            }
-                        });
-                        unsafe { let _ = InvalidateRect(hwnd, null(), 0); }
-                    }
+                    FlyoutHit::RefreshBt => bluetooth::refresh(hwnd),
                     FlyoutHit::CyclePowerPlan => super::power_flyout::refresh(hwnd, true),
                     FlyoutHit::OpenPowerSettings => {
                         hide();
@@ -930,205 +1289,35 @@ unsafe extern "system" fn flyout_wnd_proc(
     }
 }
 
-// === Core Audio Master Volume via COM (zero extra DLL imports!) ===
-const CLSID_MM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xBCDE_0395_E52F_467C_8E3D_C457_9291_692E);
-const IID_IMM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xA956_64D2_9614_4F35_A746_DE8D_B636_17E6);
-const IID_IAUDIO_ENDPOINT_VOLUME: GUID = GUID::from_u128(0x5CDF_2C82_841E_4546_9722_0CF7_4078_229A);
+/// What a volume key does. Needs COM on this thread, and may have to wait for the audio service.
+pub(super) use audio::{Step as VolumeStep, step as step_volume};
 
-#[link(name = "ole32")]
-unsafe extern "system" {
-    fn CoCreateInstance(
-        rclsid: *const GUID,
-        outer: *mut c_void,
-        ctx: u32,
-        riid: *const GUID,
-        ppv: *mut *mut c_void,
-    ) -> HRESULT;
+/// Level and mute of the output in use, for the taskbar's icon. Needs COM on this thread.
+pub(super) fn query_master_volume() -> Option<(u32, bool)> {
+    audio::master_volume()
 }
 
-unsafe fn with_endpoint_volume<T>(f: impl FnOnce(*mut c_void) -> T) -> Option<T> {
-    let mut enum_raw: *mut c_void = null_mut();
-    let hr = unsafe {
-        CoCreateInstance(
-            &CLSID_MM_DEVICE_ENUMERATOR,
-            null_mut(),
-            23, // CLSCTX_ALL
-            &IID_IMM_DEVICE_ENUMERATOR,
-            &mut enum_raw,
-        )
+/// Whether a Windows service runs.
+fn service_runs(name: &str) -> bool {
+    use windows::Win32::System::Services::{
+        CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceStatus, SC_MANAGER_CONNECT,
+        SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_STATUS,
     };
-    if hr.is_err() || enum_raw.is_null() {
-        return None;
-    }
-    let enum_vtbl = unsafe { *(enum_raw as *const *const *const c_void) };
-    // IMMDeviceEnumerator::GetDefaultAudioEndpoint is slot 4 (0:QI,1:AR,2:Rel,3:Enum,4:GetDefault)
-    type GetDefaultFn = unsafe extern "system" fn(*mut c_void, u32, u32, *mut *mut c_void) -> HRESULT;
-    type ReleaseFn = unsafe extern "system" fn(*mut c_void) -> u32;
-    let get_def: GetDefaultFn = unsafe { std::mem::transmute(*enum_vtbl.add(4)) };
-    let rel_enum: ReleaseFn = unsafe { std::mem::transmute(*enum_vtbl.add(2)) };
-    let mut dev_raw: *mut c_void = null_mut();
-    let hr_dev = unsafe { get_def(enum_raw, 0, 1, &mut dev_raw) }; // eRender=0, eMultimedia=1
-    unsafe { let _ = rel_enum(enum_raw); }
-    if hr_dev.is_err() || dev_raw.is_null() {
-        return None;
-    }
-    let dev_vtbl = unsafe { *(dev_raw as *const *const *const c_void) };
-    // IMMDevice::Activate is slot 3
-    type ActivateFn = unsafe extern "system" fn(*mut c_void, *const GUID, u32, *mut c_void, *mut *mut c_void) -> HRESULT;
-    let activate: ActivateFn = unsafe { std::mem::transmute(*dev_vtbl.add(3)) };
-    let rel_dev: ReleaseFn = unsafe { std::mem::transmute(*dev_vtbl.add(2)) };
-    let mut vol_raw: *mut c_void = null_mut();
-    let hr_vol = unsafe { activate(dev_raw, &IID_IAUDIO_ENDPOINT_VOLUME, 23, null_mut(), &mut vol_raw) };
-    unsafe { let _ = rel_dev(dev_raw); }
-    if hr_vol.is_err() || vol_raw.is_null() {
-        return None;
-    }
-    let out = f(vol_raw);
-    let vol_vtbl = unsafe { *(vol_raw as *const *const *const c_void) };
-    let rel_vol: ReleaseFn = unsafe { std::mem::transmute(*vol_vtbl.add(2)) };
-    unsafe { let _ = rel_vol(vol_raw); }
-    Some(out)
-}
-
-pub fn query_master_volume() -> Option<(u32, bool)> {
+    let name = windows::core::HSTRING::from(name);
+    // SAFETY: queries only; each handle that opened is closed once.
     unsafe {
-        with_endpoint_volume(|vol| {
-            let vtbl = *(vol as *const *const *const c_void);
-            // IAudioEndpointVolume: slot 9 = GetMasterVolumeLevelScalar, slot 15 = GetMute
-            type GetScalarFn = unsafe extern "system" fn(*mut c_void, *mut f32) -> HRESULT;
-            type GetMuteFn = unsafe extern "system" fn(*mut c_void, *mut i32) -> HRESULT;
-            let get_scalar: GetScalarFn = std::mem::transmute(*vtbl.add(9));
-            let get_mute: GetMuteFn = std::mem::transmute(*vtbl.add(15));
-            let mut level = 0.5f32;
-            let mut muted = 0i32;
-            let _ = get_scalar(vol, &mut level);
-            let _ = get_mute(vol, &mut muted);
-            ((level.clamp(0.0, 1.0) * 100.0).round() as u32, muted != 0)
-        })
+        let Ok(manager) = OpenSCManagerW(None, None, SC_MANAGER_CONNECT) else {
+            return false;
+        };
+        let runs = OpenServiceW(manager, &name, SERVICE_QUERY_STATUS).is_ok_and(|service| {
+            let mut status = SERVICE_STATUS::default();
+            let asked = QueryServiceStatus(service, &raw mut status);
+            let _ = CloseServiceHandle(service);
+            asked.is_ok() && status.dwCurrentState == SERVICE_RUNNING
+        });
+        let _ = CloseServiceHandle(manager);
+        runs
     }
-}
-
-pub fn set_master_volume(pct: u32, muted: bool) -> bool {
-    unsafe {
-        with_endpoint_volume(|vol| {
-            let vtbl = *(vol as *const *const *const c_void);
-            // slot 7 = SetMasterVolumeLevelScalar, slot 14 = SetMute
-            type SetScalarFn = unsafe extern "system" fn(*mut c_void, f32, *const GUID) -> HRESULT;
-            type SetMuteFn = unsafe extern "system" fn(*mut c_void, i32, *const GUID) -> HRESULT;
-            let set_scalar: SetScalarFn = std::mem::transmute(*vtbl.add(7));
-            let set_mute: SetMuteFn = std::mem::transmute(*vtbl.add(14));
-            let _ = set_scalar(vol, (pct.min(100) as f32) / 100.0, null());
-            let _ = set_mute(vol, i32::from(muted), null());
-        })
-        .is_some()
-    }
-}
-
-// === Dynamic BluetoothApis.dll Radio & Paired Device Query ===
-pub fn query_bluetooth_devices() -> (u32, Vec<(String, bool)>) {
-    #[repr(C)]
-    struct BtFindRadioParams {
-        dw_size: u32,
-    }
-    #[repr(C)]
-    struct BtDeviceSearchParams {
-        dw_size: u32,
-        f_return_authenticated: i32,
-        f_return_remembered: i32,
-        f_return_unknown: i32,
-        f_return_connected: i32,
-        f_issue_inquiry: i32,
-        c_timeout_multiplier: u8,
-        h_radio: *mut c_void,
-    }
-    #[repr(C)]
-    struct BtDeviceInfo {
-        dw_size: u32,
-        address: u64,
-        ul_class_of_device: u32,
-        f_connected: i32,
-        f_remembered: i32,
-        f_authenticated: i32,
-        st_last_seen: SYSTEMTIME,
-        st_last_used: SYSTEMTIME,
-        sz_name: [u16; 248],
-    }
-
-    let dll = wide("BluetoothApis.dll");
-    let hmod = unsafe { LoadLibraryExW(dll.as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
-    if hmod.is_null() {
-        return (0, Vec::new());
-    }
-    let mut radios = 0u32;
-    let mut devices = Vec::new();
-    unsafe {
-        type FindFirstRadioFn = unsafe extern "system" fn(*const BtFindRadioParams, *mut *mut c_void) -> *mut c_void;
-        type FindNextRadioFn = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32;
-        type FindCloseFn = unsafe extern "system" fn(*mut c_void) -> i32;
-        type FindFirstDevFn = unsafe extern "system" fn(*const BtDeviceSearchParams, *mut BtDeviceInfo) -> *mut c_void;
-        type FindNextDevFn = unsafe extern "system" fn(*mut c_void, *mut BtDeviceInfo) -> i32;
-
-        let p_fr = GetProcAddress(hmod, c"BluetoothFindFirstRadio".as_ptr());
-        let p_nr = GetProcAddress(hmod, c"BluetoothFindNextRadio".as_ptr());
-        let p_cr = GetProcAddress(hmod, c"BluetoothFindRadioClose".as_ptr());
-        let p_fd = GetProcAddress(hmod, c"BluetoothFindFirstDevice".as_ptr());
-        let p_nd = GetProcAddress(hmod, c"BluetoothFindNextDevice".as_ptr());
-        let p_cd = GetProcAddress(hmod, c"BluetoothFindDeviceClose".as_ptr());
-
-        if !p_fr.is_null() && !p_nr.is_null() && !p_cr.is_null() {
-            let find_first_r: FindFirstRadioFn = std::mem::transmute(p_fr);
-            let find_next_r: FindNextRadioFn = std::mem::transmute(p_nr);
-            let close_r: FindCloseFn = std::mem::transmute(p_cr);
-            let params = BtFindRadioParams { dw_size: size_of::<BtFindRadioParams>() as u32 };
-            let mut hradio: *mut c_void = null_mut();
-            let hfind = find_first_r(&params, &mut hradio);
-            if !hfind.is_null() {
-                loop {
-                    radios += 1;
-                    if !hradio.is_null() {
-                        let _ = super::ffi::CloseHandle(hradio);
-                    }
-                    hradio = null_mut();
-                    if find_next_r(hfind, &mut hradio) == 0 {
-                        break;
-                    }
-                }
-                let _ = close_r(hfind);
-            }
-        }
-        if !p_fd.is_null() && !p_nd.is_null() && !p_cd.is_null() {
-            let find_first_d: FindFirstDevFn = std::mem::transmute(p_fd);
-            let find_next_d: FindNextDevFn = std::mem::transmute(p_nd);
-            let close_d: FindCloseFn = std::mem::transmute(p_cd);
-            let sp = BtDeviceSearchParams {
-                dw_size: size_of::<BtDeviceSearchParams>() as u32,
-                f_return_authenticated: 1,
-                f_return_remembered: 1,
-                f_return_unknown: 0,
-                f_return_connected: 1,
-                f_issue_inquiry: 0,
-                c_timeout_multiplier: 1,
-                h_radio: null_mut(),
-            };
-            let mut info: BtDeviceInfo = std::mem::zeroed();
-            info.dw_size = size_of::<BtDeviceInfo>() as u32;
-            let hfind = find_first_d(&sp, &mut info);
-            if !hfind.is_null() {
-                loop {
-                    let name = super::ffi::from_wide_nul(&info.sz_name);
-                    if !name.is_empty() {
-                        devices.push((name, info.f_connected != 0));
-                    }
-                    if devices.len() >= 16 || find_next_d(hfind, &mut info) == 0 {
-                        break;
-                    }
-                }
-                let _ = close_d(hfind);
-            }
-        }
-        let _ = FreeLibrary(hmod);
-    }
-    (radios, devices)
 }
 
 #[cfg(test)]
@@ -1146,16 +1335,185 @@ mod tests {
             FlyoutKind::Network,
         ] {
             for dpi in [96, 120, 144, 192] {
-                let r = flyout_geometry(kind, dpi, Some(work));
+                let r = flyout_geometry(kind, 0, dpi, Some(work));
                 assert!(r.left >= work.left && r.top >= work.top, "{kind:?}@{dpi}");
                 assert!(r.right <= work.right && r.bottom <= work.bottom, "{kind:?}@{dpi}");
                 assert_eq!(work.right - r.right, s(dpi, 8), "{kind:?}@{dpi}");
                 assert_eq!(work.bottom - r.bottom, s(dpi, 8), "{kind:?}@{dpi}");
             }
         }
-        let net = flyout_geometry(FlyoutKind::Network, 96, Some(work));
+        let net = flyout_geometry(FlyoutKind::Network, 0, 96, Some(work));
         assert!(net.width() >= 300 && net.height() >= 340);
         assert_eq!(flyout_size_dip(FlyoutKind::Network), (332, 400));
+    }
+
+    fn volume_flyout(level: u32, devices: &[&str]) -> FlyoutState {
+        let output = |(i, name): (usize, &&str)| audio::Output {
+            id: format!("id {name}"),
+            name: (*name).to_owned(),
+            chosen: i == 0,
+        };
+        FlyoutState {
+            hwnd: null_mut(),
+            kind: FlyoutKind::Volume,
+            is_dark: false,
+            tokens: ThemeTokens::for_mode(false, false),
+            dpi: 96,
+            view_year: 2026,
+            view_month: 12,
+            sound: Sound::Ready {
+                level,
+                muted: false,
+                outputs: devices.iter().enumerate().map(output).collect(),
+            },
+            sound_failed: None,
+            sound_asked: 0,
+            drag: None,
+            wheel: 0,
+            bluetooth: None,
+            hits: Vec::new(),
+            hover: None,
+        }
+    }
+
+    fn level(st: &FlyoutState) -> Option<(u32, bool)> {
+        match st.sound {
+            Sound::Ready { level, muted, .. } => Some((level, muted)),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_volume_flyout_grows_with_the_devices_to_choose_from() {
+        let work = RECT {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1036,
+        };
+        let height = |st: &FlyoutState| {
+            let r = flyout_geometry(st.kind, st.outputs().len(), 96, Some(work));
+            assert_eq!((work.right - r.right, work.bottom - r.bottom), (8, 8));
+            r.height()
+        };
+        assert_eq!(
+            height(&volume_flyout(50, &["Speakers"])),
+            128,
+            "nothing to choose"
+        );
+        assert_eq!(
+            height(&volume_flyout(50, &["Speakers", "Headset"])),
+            128 + 60
+        );
+        let many = volume_flyout(50, &["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
+        assert_eq!(height(&many), 128 + 8 * 30);
+        let mut silent = volume_flyout(50, &["Speakers", "Headset"]);
+        silent.sound = Sound::Silent { service: true };
+        assert_eq!(height(&silent), 128);
+    }
+
+    #[test]
+    fn an_older_answer_does_not_move_the_slider_back() {
+        let ready = |level| volume_flyout(level, &["Speakers"]).sound;
+        let mut st = volume_flyout(50, &["Speakers"]);
+        st.drag = Some(RECT {
+            left: 16,
+            top: 44,
+            right: 216,
+            bottom: 68,
+        });
+        st.drag_to(136);
+        assert_eq!(level(&st), Some((60, false)));
+        let asked = st.sound_asked;
+        st.hear(audio::News {
+            sound: ready(50),
+            failed: None,
+            answers: asked - 1,
+        });
+        assert_eq!(level(&st), Some((60, false)));
+        // Windows' answer to the change itself counts, also when it did something else.
+        st.hear(audio::News {
+            sound: ready(58),
+            failed: Some("flyout.vol_failed"),
+            answers: asked,
+        });
+        assert_eq!(level(&st), Some((58, false)));
+        assert_eq!(st.sound_failed, Some("flyout.vol_failed"));
+        // Beyond the ends of the bar, and back to a level it already has.
+        st.drag_to(-40);
+        assert_eq!(level(&st), Some((0, false)));
+        st.drag_to(4000);
+        assert_eq!(level(&st), Some((100, false)));
+        let asked = st.sound_asked;
+        st.drag_to(4100);
+        assert_eq!(st.sound_asked, asked, "nothing to ask for");
+    }
+
+    #[test]
+    fn the_wheel_changes_the_volume_by_two_percent_a_notch() {
+        let mut st = volume_flyout(50, &["Speakers"]);
+        st.turn_wheel(120);
+        assert_eq!(level(&st), Some((52, false)));
+        st.turn_wheel(-240);
+        assert_eq!(level(&st), Some((48, false)));
+        // A touchpad sends parts of a notch.
+        for _ in 0..4 {
+            st.turn_wheel(15);
+        }
+        assert_eq!(level(&st), Some((49, false)));
+        let mut st = volume_flyout(1, &["Speakers"]);
+        st.turn_wheel(-1200);
+        assert_eq!(level(&st), Some((0, false)));
+        st.sound = Sound::Silent { service: true };
+        let asked = st.sound_asked;
+        st.turn_wheel(120);
+        assert_eq!((level(&st), st.sound_asked), (None, asked));
+    }
+
+    #[test]
+    fn choosing_an_output_device_marks_it_and_asks_once() {
+        let mut st = volume_flyout(50, &["Speakers", "Headset"]);
+        let chosen =
+            |st: &FlyoutState| -> Vec<bool> { st.outputs().iter().map(|o| o.chosen).collect() };
+        st.choose_output(1);
+        assert_eq!(chosen(&st), [false, true]);
+        let asked = st.sound_asked;
+        assert!(asked > 0);
+        st.choose_output(1);
+        st.choose_output(7);
+        assert_eq!((chosen(&st), st.sound_asked), (vec![false, true], asked));
+    }
+
+    #[test]
+    fn the_bluetooth_flyout_says_what_is_missing() {
+        let without_devices = |radios, service| {
+            let found = Bluetooth {
+                radios,
+                service,
+                ..Bluetooth::default()
+            };
+            bluetooth_notes(&found, false)
+        };
+        assert_eq!(without_devices(0, true), ["flyout.bt_no_radio"]);
+        assert_eq!(
+            without_devices(0, false),
+            ["flyout.bt_no_radio", "flyout.bt_service"]
+        );
+        assert_eq!(without_devices(1, true), ["flyout.bt_no_devices"]);
+        assert_eq!(
+            without_devices(1, false),
+            ["flyout.bt_no_devices", "flyout.bt_service"]
+        );
+        assert_eq!(
+            bluetooth_notes(&Bluetooth::default(), true),
+            ["flyout.asking"]
+        );
+    }
+
+    #[test]
+    fn a_service_that_does_not_exist_does_not_run() {
+        assert!(service_runs("RpcSs"));
+        assert!(!service_runs("S2C no such service"));
     }
 
     #[test]

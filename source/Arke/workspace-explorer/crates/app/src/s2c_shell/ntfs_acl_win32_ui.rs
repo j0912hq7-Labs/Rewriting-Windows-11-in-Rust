@@ -31,7 +31,8 @@ use super::l10n::{self, ShellLang};
 use super::security_locale::text as security_text;
 use super::ntfs_acl::{
     self, AccessKind, InheritanceMode, MASK_MODIFY, MASK_READ_EXECUTE, NtfsPrincipalRow,
-    NtfsSecuritySnapshot, StdPerm, has_special_permissions, summarize_mask, toggle_std_perm_mask,
+    NtfsSecuritySnapshot, StdPerm, has_special_permissions, summarize_mask, summarize_scope,
+    toggle_std_perm_mask,
 };
 
 const WS_OVERLAPPEDWINDOW_FIXED: u32 = 0x00CF_0000; // WS_OVERLAPPEDWINDOW
@@ -66,11 +67,12 @@ struct UiState {
     target_path: PathBuf,
     target_icon: HICON,
     snapshot: Option<NtfsSecuritySnapshot>,
+    /// What stands on the disk, as `snapshot` was before anybody changed it here.
+    saved: Option<NtfsSecuritySnapshot>,
     owner_override: Option<String>,
     selected_idx: usize,
     scroll_idx: usize,
     recursive: bool,
-    dirty: bool,
     status_msg: Option<(bool, String)>,
     hits: Vec<(RECT, HitId)>,
     hover: Option<usize>,
@@ -101,14 +103,35 @@ impl UiState {
                 if self.selected_idx >= snap.principals.len() {
                     self.selected_idx = 0;
                 }
+                self.saved = Some(snap.clone());
                 self.snapshot = Some(snap);
                 self.owner_override = None;
-                self.dirty = false;
+                // Once is enough: the next change is not meant for everything below as well.
+                self.recursive = false;
             }
             Err(e) => {
                 self.status_msg = Some((false, e));
             }
         }
+    }
+
+    /// Whether there is anything to apply.
+    fn has_changes(&self) -> bool {
+        let (Some(now), Some(saved)) = (self.snapshot.as_ref(), self.saved.as_ref()) else {
+            return false;
+        };
+        now.list_differs_from(saved)
+            || self.owner_override.is_some()
+            || (now.is_dir && self.recursive)
+    }
+
+    /// Asks for `account` as the owner; nothing is to be done when it is the owner already.
+    fn set_owner(&mut self, account: String) {
+        let sid = ntfs_acl::resolve_principal_sid(&account)
+            .ok()
+            .and_then(|sid| ntfs_acl::sid_bytes_to_string(&sid));
+        let owns = |s: &NtfsSecuritySnapshot| sid.as_deref() == Some(s.owner_sid.as_str());
+        self.owner_override = (!self.saved.as_ref().is_some_and(owns)).then_some(account);
     }
 
     fn add_preset_principal(&mut self, preset: u8) {
@@ -152,39 +175,46 @@ impl UiState {
                 0
             },
             is_inherited: false,
+            stored: None,
         });
         self.selected_idx = snap.principals.len() - 1;
-        self.dirty = true;
     }
 
+    /// The selected entry, ready to be changed. `None` for one that can only stay or go.
     fn ensure_editable_selected(&mut self) -> Option<(&mut NtfsPrincipalRow, bool)> {
         let snap = self.snapshot.as_mut()?;
         let is_dir = snap.is_dir;
-        if snap.principals.is_empty() {
+        let idx = self.selected_idx;
+        if !snap
+            .principals
+            .get(idx)
+            .is_some_and(NtfsPrincipalRow::is_editable)
+        {
             return None;
         }
-        let idx = self.selected_idx.min(snap.principals.len() - 1);
-        self.selected_idx = idx;
-        if snap.principals[idx].is_inherited {
-            // Convert inherited principals to explicit (`DisableKeep`) automatically on edit!
-            snap.inheritance_mode = InheritanceMode::DisableKeep;
-            snap.dacl_protected = true;
-            for row in &mut snap.principals {
-                row.is_inherited = false;
-            }
-        }
-        self.dirty = true;
+        snap.own_entry(idx);
         Some((&mut snap.principals[idx], is_dir))
     }
 
-    fn apply_changes(&mut self) -> bool {
+    /// Selects the next entry that is shown, `down` or up.
+    fn step_selection(&mut self, down: bool) {
         let Some(snap) = self.snapshot.as_ref() else {
+            return;
+        };
+        let shown = |i: &usize| snap.principals.get(*i).is_some_and(|row| snap.keeps(row));
+        let next = if down {
+            (self.selected_idx + 1..snap.principals.len()).find(shown)
+        } else {
+            (0..self.selected_idx).rev().find(shown)
+        };
+        self.selected_idx = next.unwrap_or(self.selected_idx);
+    }
+
+    fn apply_changes(&mut self) -> bool {
+        let (Some(snap), Some(saved)) = (self.snapshot.as_ref(), self.saved.as_ref()) else {
             return false;
         };
-        let req = snap.to_apply_request(
-            self.owner_override.clone(),
-            snap.is_dir && self.recursive,
-        );
+        let req = snap.to_apply_request(saved, self.owner_override.clone(), self.recursive);
         match ntfs_acl::apply_acl_request_elevated_if_needed(&req) {
             Ok(_) => {
                 let lang = l10n::current_lang();
@@ -563,10 +593,17 @@ fn paint_window(hwnd: HWND) {
         let max_vis = ((list_bot - list_top) / row_h.max(1)).max(1) as usize;
 
         let is_dir = st.snapshot.as_ref().is_some_and(|s| s.is_dir);
-        let principals_clone = st
-            .snapshot
-            .as_ref()
-            .map_or_else(Vec::new, |s| s.principals.clone());
+        let inherits = cur_inh == InheritanceMode::Enable;
+        // The rows with their places in the list; those that go with "remove" are not shown any more.
+        let principals_clone: Vec<(usize, NtfsPrincipalRow)> =
+            st.snapshot.as_ref().map_or_else(Vec::new, |s| {
+                s.principals
+                    .iter()
+                    .cloned()
+                    .enumerate()
+                    .filter(|(_, row)| s.keeps(row))
+                    .collect()
+            });
         let max_scroll = principals_clone.len().saturating_sub(max_vis);
         if st.scroll_idx > max_scroll {
             st.scroll_idx = max_scroll;
@@ -574,14 +611,14 @@ fn paint_window(hwnd: HWND) {
         let scroll = st.scroll_idx;
         let sel_idx = st.selected_idx;
 
-        for (slot, row) in principals_clone
+        for (slot, (idx, row)) in principals_clone
             .iter()
             .enumerate()
             .skip(scroll)
             .take(max_vis)
         {
-            let (idx, row) = (slot, row);
-            let ry = list_top + ((idx - scroll) as i32) * row_h;
+            let idx = *idx;
+            let ry = list_top + ((slot - scroll) as i32) * row_h;
             let rrc = RECT {
                 left: left_rc.left + s(dpi, 8),
                 top: ry,
@@ -622,15 +659,20 @@ fn paint_window(hwnd: HWND) {
                 AccessKind::Allow => security_text(lang, "Allow"),
                 AccessKind::Deny => security_text(lang, "Deny"),
             };
-            let src_tag = if row.is_inherited {
+            let src_tag = if row.is_inherited && inherits {
                 security_text(lang, "Inherited")
             } else {
                 security_text(lang, "Explicit")
             };
-            let sub_line = format!(
+            let mut sub_line = format!(
                 "{src_tag} · {kind_tag} · {}",
                 summarize_mask(row.mask, is_dir, lang)
             );
+            // One account often has two entries that differ in nothing but this.
+            if is_dir {
+                sub_line.push_str(" · ");
+                sub_line.push_str(summarize_scope(row.inherit_flags, lang));
+            }
             draw_text_line(
                 mem_dc,
                 &sub_line,
@@ -706,7 +748,12 @@ fn paint_window(hwnd: HWND) {
         );
 
         // Right Column: 6 Standard Permissions Matrix
-        let sel_row = principals_clone.get(sel_idx).cloned();
+        let sel_row = principals_clone
+            .iter()
+            .find(|(idx, _)| *idx == sel_idx)
+            .map(|(_, row)| row.clone());
+        // An entry with a condition can be kept or removed; its boxes are only shown.
+        let editable = sel_row.as_ref().is_some_and(NtfsPrincipalRow::is_editable);
         let hdr_right = if let Some(ref r) = sel_row {
             security_text(lang, "Permissions for {}").replace("{}", &r.display_name)
         } else {
@@ -803,9 +850,13 @@ fn paint_window(hwnd: HWND) {
                     bottom: py + (prow_h + box_sz) / 2,
                 };
                 let hid = st.hits.len();
-                st.hits.push((brc, hit));
-                let hov = st.hover == Some(hid);
-                let fill = if checked {
+                if editable {
+                    st.hits.push((brc, hit));
+                }
+                let hov = editable && st.hover == Some(hid);
+                let fill = if checked && !editable {
+                    cr_line_strong
+                } else if checked {
                     if is_deny { cr_danger } else { cr_accent }
                 } else if hov {
                     cr_wash_strong
@@ -974,14 +1025,27 @@ fn paint_window(hwnd: HWND) {
             right: b_ok.left - s(dpi, 8),
             bottom: btn_y2,
         };
-        push_btn(
-            &mut st.hits,
-            b_apply,
-            security_text(lang, "Apply"),
-            HitId::ApplyNow,
-            true,
-            false,
-        );
+        if st.has_changes() {
+            push_btn(
+                &mut st.hits,
+                b_apply,
+                security_text(lang, "Apply"),
+                HitId::ApplyNow,
+                true,
+                false,
+            );
+        } else {
+            // Greyed out: nothing was changed, and what nobody changed is never written.
+            fill_round_rect(mem_dc, b_apply, btn_rad, cr_card, Some(cr_line));
+            draw_text_line(
+                mem_dc,
+                security_text(lang, "Apply"),
+                b_apply,
+                cr_line_strong,
+                f_med,
+                DT_CENTER,
+            );
+        }
         push_btn(
             &mut st.hits,
             b_ok,
@@ -1030,28 +1094,19 @@ fn handle_hit(hwnd: HWND, hit: HitId) {
                 run_takeown = Some(st.target_path.clone());
             }
             HitId::SetOwnerAdmins => {
-                st.owner_override = Some("S-1-5-32-544".to_owned());
-                st.dirty = true;
+                st.set_owner("S-1-5-32-544".to_owned());
             }
             HitId::SetOwnerCurrentUser => {
-                st.owner_override = Some(current_username());
-                st.dirty = true;
+                st.set_owner(current_username());
             }
             HitId::SetInheritance(mode) => {
                 if let Some(snap) = st.snapshot.as_mut() {
                     snap.inheritance_mode = mode;
                     snap.dacl_protected = mode != InheritanceMode::Enable;
-                    if mode == InheritanceMode::DisableRemove {
-                        snap.principals.retain(|p| !p.is_inherited);
-                        if st.selected_idx >= snap.principals.len() {
-                            st.selected_idx = 0;
-                        }
-                    } else if mode == InheritanceMode::DisableKeep {
-                        for p in &mut snap.principals {
-                            p.is_inherited = false;
-                        }
+                    let shown = |row: &NtfsPrincipalRow| snap.keeps(row);
+                    if !snap.principals.get(st.selected_idx).is_some_and(shown) {
+                        st.selected_idx = snap.principals.iter().position(shown).unwrap_or(0);
                     }
-                    st.dirty = true;
                 }
             }
             HitId::SelectPrincipal(idx) => {
@@ -1069,15 +1124,13 @@ fn handle_hit(hwnd: HWND, hit: HitId) {
                 }
             }
             HitId::RemovePrincipal => {
-                let _ = st.ensure_editable_selected();
+                let idx = st.selected_idx;
                 if let Some(snap) = st.snapshot.as_mut()
-                    && st.selected_idx < snap.principals.len()
+                    && snap.principals.get(idx).is_some_and(|row| snap.keeps(row))
                 {
-                    snap.principals.remove(st.selected_idx);
-                    if st.selected_idx >= snap.principals.len() {
-                        st.selected_idx = snap.principals.len().saturating_sub(1);
-                    }
-                    st.dirty = true;
+                    snap.own_entry(idx);
+                    snap.principals.remove(idx);
+                    st.selected_idx = idx.min(snap.principals.len().saturating_sub(1));
                 }
             }
             HitId::ReloadSnapshot => {
@@ -1119,7 +1172,7 @@ fn handle_hit(hwnd: HWND, hit: HitId) {
                 let _ = st.apply_changes();
             }
             HitId::OkAndClose => {
-                if !st.dirty || st.apply_changes() {
+                if !st.has_changes() || st.apply_changes() {
                     close_after = true;
                 }
             }
@@ -1310,7 +1363,7 @@ unsafe extern "system" fn ntfs_ui_wnd_proc(
                         if let Ok(mut b) = c.try_borrow_mut()
                             && let Some(st) = b.as_mut()
                         {
-                            st.selected_idx = st.selected_idx.saturating_sub(1);
+                            st.step_selection(false);
                             st.invalidate();
                         }
                     });
@@ -1320,11 +1373,7 @@ unsafe extern "system" fn ntfs_ui_wnd_proc(
                         if let Ok(mut b) = c.try_borrow_mut()
                             && let Some(st) = b.as_mut()
                         {
-                            let max_i = st
-                                .snapshot
-                                .as_ref()
-                                .map_or(0, |s| s.principals.len().saturating_sub(1));
-                            st.selected_idx = (st.selected_idx + 1).min(max_i);
+                            st.step_selection(true);
                             st.invalidate();
                         }
                     });
@@ -1439,11 +1488,12 @@ pub fn run_ntfs_security_window(target: &Path) -> i32 {
         target_path: clean_path,
         target_icon: ico,
         snapshot: None,
+        saved: None,
         owner_override: None,
         selected_idx: 0,
         scroll_idx: 0,
-        recursive: true,
-        dirty: false,
+        // Only when it is asked for: everything below then loses its own entries.
+        recursive: false,
         status_msg: None,
         hits: Vec::new(),
         hover: None,

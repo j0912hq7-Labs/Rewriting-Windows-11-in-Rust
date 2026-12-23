@@ -1,0 +1,1291 @@
+06c1ea9fddf591f1c44345c741b1f3002e8a59bf 2026-12-21 docs: ask for the version and system in Q&A discussions (#2378)
+0b1fadc8b8a0b0a384ff869d59c36f956847e65c 2026-12-20 chore(release): 0.14.1 (#2255)
+548ae6dd4b82d26920fef40e38ffb5b78b632761 2026-12-20 Merge pull request #2130 from Koimsurai/integ/0.14.1
+4b8b431663ca89e809b232b6f88549d26a1a26f1 2026-12-20 fix(index): save the journal positions after the changes they follow
+9f162b397c3e309b7968e8752716965cecc9aa08 2026-12-20 Merge remote-tracking branch 'public/main' into integ/0.14.1
+0cde96db9286d00977ac8be36e07e7d114f1254f 2026-12-20 docs(changeset): #1915's fix comes later, this is only its log
+333968a47f8762fb5685ddc7b2445f7c04b79f8b 2026-12-20 docs(changeset): link the window close fix to its issue
+06eb7e89d087ff4545de6fb7f06358973a4bf883 2026-12-20 chore(gpui): export the close steps patch
+0123217ff54c4539afee89057ae858599de1be76 2026-12-20 test: keep folder size walks out of the indexed share search count
+95db2f922cd95604de78b52fbe229f0a240b3807 2026-12-20 Merge branch 'fix/0141-close-hang' into integ/0.14.1
+e153c06dbde41042962fa17c57c05ca62c8fd331 2026-12-20 fix(gpui): let a closing window's resources go while it still exists
+2ecadc34084f27cd7782b51f4060c0b137992c8d 2026-12-20 test: a portrait photo's decode peak is checked against half the image
+b5bf3b74fb2c0465ddc3852cbd17f1c37fcf8680 2026-12-20 chore(gpui): export the resize border log patch
+478c8b0514acc77ad24ee16bbd8c42b814998800 2026-12-20 Merge branch 'fix/0141-resize-1809' into integ/0.14.1
+522b85f3992554f130ee79e58ff8f8320fced2f3 2026-12-20 fix(gpui): log what a window's resize borders are decided from (#1868)
+d8ebd7afd19b933c6442284b77bfce4287120b33 2026-12-20 fix(update): go through the takeover facade; try_update in a test
+3d6147586200f0810af56878d2547dc6567ab2be 2026-12-20 Merge branch 'fix/0141-update-exe' into integ/0.14.1
+d7500a567b78e88f9972d2f989d6b793b0fd3111 2026-12-20 fix(update): never end an update without arke.exe in place
+89106e7fae1f19e72a60e954621cc254ab0f3ba6 2026-12-19 fix(copy): find a long path's item when its folder is given in 8.3 form
+5b6c0457b847a58b94718f90e6d92a75b9ea0738 2026-12-19 chore(typos): Windows' EXCED and an 8.3 short name are not typos
+9b023978f711b2117f250339d4eeeeb659d93aa3 2026-12-19 test(index): a plain time for the compared files' dates
+8f770424210ea8e96144dd1aa3691ab4eabd268a 2026-12-19 test(index): the delta finds what a fresh build finds, every query
+bb4d5414e60f1b4a120fc62a5dac2c576637cf79 2026-12-19 fix(index): leave out a folder made since the build when excluded
+a241480c50f50889668785e9b4d0eeb970c43042 2026-12-19 fix(index): leave Arke's own data folders out by default
+ebc3b268e2d03c20d4e3bff44dbd429ad45076ce 2026-12-19 Merge branch 'fix/0141-preview-explorer' into integ/0.14.1
+5ca4a4a93175bd45b7a63269d5a222e4658406be 2026-12-19 fix(preview): keep a dragged width as a share of the room (#1684)
+e6cb719620c37898b8fe863610a61104a2366309 2026-12-19 chore(gpui): renumber the resize border patch after the IME one
+af07391201d1905c9af8f237eefd598b0c3c0bfd 2026-12-19 Merge the Windows API fixes for 0.14.1 (#1868 #664 #1915 #2140 #1888)
+b4054dceafbbed61f8cecedb0db3c6ad149872b9 2026-12-19 fix: build the Windows API batch
+e7a4a83ddd09fcb82c644d70f7194a22d1b3a89d 2026-12-19 Merge branch 'fix/0141-rdp-clipboard' into test/0141-winapi
+49b6e48717e3b2d2842bc820bea02c1096835a0a 2026-12-19 Merge branch 'fix/0141-ime' into test/0141-winapi
+14d56bd4b61dc9bb057fbf804da942d6ba57922a 2026-12-19 Merge branch 'fix/0141-win-e' into test/0141-winapi
+a8eed25193bd5412666d0bc508fb0b8bbe55b863 2026-12-19 Merge branch 'fix/0141-ltsc-resize' into test/0141-winapi
+7512ad3aad9a3a80209cc48f3355cb080f908ff1 2026-12-19 Merge branch 'fix/0141-layout-2' into integ/0.14.1
+1d3d1f18e5145a4f01d51ccf7e91f5ae059983b2 2026-12-19 test: follow the batch's intended changes; known names in parent columns
+5336b7c2c0c8b4e9ecea9019e949df6c61feb747 2026-12-19 Merge pull request #2139 from Koimsurai/ci/top-requests-min-3
+b712ada07e5f9672037cc78b7175daebba79c936 2026-12-19 fix(path-bar): predict the slot from the measured row room (#2129)
+dee86a96d797e19c6aacd0572dce7d4ef53b6e83 2026-12-19 fix(clipboard): never keep other programs waiting while in background
+673259875c0e6841d14cb8e5d9d81731eec3145b 2026-12-19 fix: build the merged batch (one folder label, virtual paste helper)
+f0aeae1cd57cf6526b60e29b7009db1d69ea6e69 2026-12-19 fix(ime): place candidate windows and keep the IME on in text boxes
+e163c051f2787bb66af7bca12f550fd755b1a057 2026-12-19 Merge branch 'fix/0141-known-folders' into integ/0.14.1
+fe6e571ff212ce633c8fb88a762457da08511815 2026-12-19 fix(explorer): known folders keep name and icon where they were moved
+0ec1cd6cb10385a8b9368de4988183ca144ff503 2026-12-19 Merge branch 'fix/0141-kvm-paste' into integ/0.14.1
+76d4a77bc5706c667b22b3a1faf58f296a360545 2026-12-19 fix(paste): tell a virtual paste's source it landed; cancel its waits
+5fb29e6d1a5195f85f4523bf902d505116d015ee 2026-12-19 fix(win-e): say why File Explorer opened, a press the hook never saw
+93b4809948e897e403033ee7148b7979439b098d 2026-12-19 fix(windows): reuse only a window on the virtual desktop in use
+713dcc13b674b73357304972bc59c2aac57614a1 2026-12-19 fix(gpui): resize borders on every edge on Windows 10 1809 (#1868)
+5db9c25919fc0c6a05f46bbee0fcea3abb675f21 2026-12-19 Merge branch 'fix/0141-layout' into integ/0.14.1
+2dcbf1aa6dc672cd51e8fc31bc09ea056fc401f6 2026-12-19 fix(sidebar): a height line under the tabs when they come first (#1866)
+f0bb5c91530a58bf1bd933e012a765f9165526e3 2026-12-19 fix(preview): a dragged preview width isn't capped by columns (#1684)
+f831d63c86f0e8e3942811ed1468fedd1f9b94b7 2026-12-19 fix(path-bar): fold levels for this frame's room, not the last (#2129)
+731c02f4d14b50ba4561d2ffcf360fbad2d12062 2026-12-19 Merge branch 'fix/0141-places' into integ/0.14.1
+dd2f681df4b7f9a4d61c6dd516d8ecb6b1a9833e 2026-12-19 fix(drives): list disconnected mapped drives of any provider
+62cb33d0675f30d217133f480f0e52f3af51491c 2026-12-19 fix(places): hand saved searches (.search-ms) to the shell
+ef25c28a20aba9ac0c632e5bb10be7ffc40212a0 2026-12-19 Merge branch 'fix/0141-dav-index' into integ/0.14.1
+c95d06668c2b1e700fd57741b1fff9651ab5db84 2026-12-19 fix(search): don't index WebDAV drives automatically
+33fd3e40764d7f90ff81095923451643d1fa9629 2026-12-19 test(tabs): a menu's open in new tab stays in the background
+9f04845fc77b673c0f33244688fc5551546233f5 2026-12-19 fix: keep the drive letter test after the code it tests
+77463e241afcba3abcbf72f3ae03dcc8a517e42b 2026-12-19 Merge branch 'fix/0141-dav-daemon' into integ/0.14.1
+2401c5fd6cf535b23abb80d4e1f608b9e81b6c70 2026-12-19 fix(tabs): open in new tab from a menu stays in the background
+06e71ffbcf3d81cd262b65501c4922da541a0e81 2026-12-19 fix(drives): look at the drives after every eject and device removal
+e948263408bfcf8b3ef77b2dae858e0037a30969 2026-12-19 fix(remote): follow a WebDAV redirect that only adds the folder slash
+c798bea7b3e2d4d0769ce7eebcb8ab106a57d0e0 2026-12-19 test(top-requests): the threshold is three votes now
+a4f0b6468f148597ade055fffe4a922fa0593d86 2026-12-19 ci(top-requests): list requests from 3 votes up instead of 5
+bca88dd945c52affa90b51e6f587263becce00b4 2026-12-19 fix(settings): lists in Settings show the focus ring again
+8848fcf2231a9081511dffc4ad547c1540334cdd 2026-12-19 Merge fix/0141-index-start-trace into integ/0.14.1
+afc642a3d85f98eca99d332317bb14ce768f7df2 2026-12-19 fix(index): trace the start and stop a slow drive watch holding it
+9d4ced3f98d7c0f0e79ffc977068b8f4e89181b3 2026-12-19 ci: installer typos, a Linux import, exe size budgets for 0.14.1
+1cbc33cf522af13cf4a9ef568a47d23e883caf46 2026-12-19 fix(copy): split finishing one item out of the long path retry
+51741fd39f332ca6f6bab2c2e7fc43b210d31527 2026-12-19 Merge fix/0141-long-path-2 into integ/0.14.1
+5f88f7412a25d7ecc61dcda3051e338da30a8912 2026-12-19 Merge fix/0141-size-on-disk into integ/0.14.1
+6cf58deefab9e05cf4a99b572980b03ef53c584b 2026-12-19 fix(copy): finish an item the engine stopped on for a long path
+3147d6303b5e923f512ad8c6630bfa7faa868c64 2026-12-19 fix(properties): refine the index's size on disk in the background
+eabaa16c3e0170c170866fee727cffa3b0954dcf 2026-12-19 fix(properties): size on disk is not counted from the search index
+1e2ac96b3ce234c9067fdcd395a7a0aeac8954e8 2026-12-19 Merge fix/0141-index-legacy-stall into integ/0.14.1
+6bd19891cfc0782928137f41ec0321b3a28eecca 2026-12-19 fix(index): align rule changes made while the start held the index
+dded7c2149b1945384864789bfdca53e4933e85c 2026-12-19 Merge fix/0141-index-rename into integ/0.14.1
+1cf93b8dc58f83c4fdedd5ef55c3c1d290c3ec41 2026-12-19 fix(index): clippy items and moved folders in exclusions and pruned set
+ce60b0a361c5344120f838b73ab1c8db7a48b3ef 2026-12-19 Merge fix/0141-index-rename into integ/0.14.1
+bc94aba7dd88aeafb299902106ab1900217b020b 2026-12-19 test(index): send a change and the rename after it as one batch
+50a7e90978513ffbb7bafc18b09c35e8beb73ab4 2026-12-19 refactor(index): tidy the rename code for clippy and rustdoc
+b1a95f57ee5051e7538a146114f90ed9da1e3abe 2026-12-19 test(index): cover renamed and moved folders end to end
+36bbb74324d4d8c537a180a53fcca3375befa638 2026-12-19 fix(index): count each moved folder once in folder sizes
+fc938cf2dc94127349852ed73d39d9ba7c054b32 2026-12-19 feat(index): apply journal renames by id and log them as one record
+4c95c2c28098406f56285852e6ab49feeb4a6ddb 2026-12-19 feat(index): move a renamed folder by its id in the delta
+94773304863612c7a81b3c172d8abcecc4449f8f 2026-12-19 feat(indexd): send a folder rename as one change with its old path
+d66122866d44346a794c5e6264467b36238a5ba4 2026-12-19 feat(indexd): agree on protocol version and capabilities in the Hello
+514f7830c9d0fb2d0ea545822cca74672332ec4d 2026-12-19 Merge fix/0141-zoom-order into integ/0.14.1
+e72cb4e692ea3bf28bab97b168150a32580c958a 2026-12-19 fix(view): Ctrl+wheel zoom passes through List between Details and icons
+7dec41cf765ca02e8e49a89bedf3ec37ce1ebf36 2026-12-19 Merge fix/0141-sidebar-export into integ/0.14.1
+0a0831c4b4dea046c950737f4745f880f33dfc02 2026-12-19 Merge fix/0141-ftp into integ/0.14.1
+04ff14d1ba7c1166ecf75e516bba7bdc7eb3153c 2026-12-19 fix(ftp): accept a 230 greeting and read existence replies in one place
+32dcab43aba7ce69ad9661a00b6fb466596c3abb 2026-12-19 fix(settings): show an exported backup in a new tab, keep Settings open
+c910c56ce17db6daff0fda5d5ac075ec0b45817c 2026-12-19 fix(sidebar): align the Recycle Bin under a Shelf moved to the top
+b0334fbda3697b8fe45808e6517f3a1f327c2fb0 2026-12-19 Merge fix/0141-index-split-2 into integ/0.14.1
+0a515e35b0a406fab048c52d8292c48852263580 2026-12-19 test(index): sound seeds, names stored once, fuzzy hits allowed
+c97f99e026be386b9e0ffade66bc1952370aaf68 2026-12-19 fix(index): keep why a search thread didn't start
+27e7303f1cbcf20e1147ae2e72d7fb55c8386cf0 2026-12-19 Merge fix/0141-index-split into integ/0.14.1
+3363422a99631646e97e6f46a2d6516350cff418 2026-12-19 perf(index): drives search at once and build at once off one hard disk
+417a3acc762eef943079f132be6b9046db4f152f 2026-12-19 fix(index): clippy for the drive set and the streaming merge
+9d176e5a1be0fcb90d2bcaaf895d1e12d935261d 2026-12-19 Merge fix/0141-index-split into integ/0.14.1
+2729cc74017083938a160c6fe525ddd12542d2f5 2026-12-19 fix(index): pass the roots check as it is
+907ee9fca25d90c1c993ce16327c7a303bf473a9 2026-12-19 fix(index): drives split off at a merge go on from the applied positions
+1a6322014af63e8899f0d1b89f8edfb38c4ccffe 2026-12-19 test(index): a split per drive, and a merge's real height of memory
+9a958129239bf7c728f00efd06c18b08edc9644d 2026-12-19 fix(index): name checks the pedantic lints accept in the drive set
+1ef7d3e8aa4acc554669425450522de04abe415e 2026-12-19 feat(index): a saved index per drive, searched as one
+22ed130236ac023d29300a928c4ef66e9e73e3e9 2026-12-19 perf(index): a merge writes the new index as it works it out
+dbf9c4e835abb8f32fe64e622ea87ed960fb11bc 2026-12-19 fix(index): clippy names in the large folder lookup
+560a17fa2235b170baa294aae02258ac79bfa267 2026-12-19 Merge fix/0141-index-wire into integ/0.14.1
+382dab02ab415b620680993c8eee3f4cd648ac8f 2026-12-19 perf(index): a large folder finds its children by name through a hash
+203076a791643263cf45b37daca21211976c6415 2026-12-19 fix(index): clippy for the delta's wiring
+3cf892a7e804245d51d723aa97f619a4f11647c9 2026-12-19 Merge fix/0141-index-wire into integ/0.14.1
+1691411a5f61a11d33bbdc592a46793c7be7ef02 2026-12-19 feat(index): the delta records every change and the overlay goes
+c7f149eaeaddddc63fa9daf9ea4b5ef8c7d07f6c 2026-12-19 feat(index): the delta records by path and changes its items in place
+c1cf9a8bafc21c065c29bc9a18b8947f80355a51 2026-12-19 fix(index): clippy for the delta's base
+680203a1d2b7de00296bbd42ffd2518cc2a0459f 2026-12-19 Merge fix/0141-index-delta into integ/0.14.1
+d8d246b53401b3c93317a30434e11834b27fe736 2026-12-19 feat(index): a columnar delta that the index's own scan searches
+cb1b34368d99a560e7ac7043a5fe9d687a9fcbf0 2026-12-18 Merge fix/0141-index-3 into integ/0.14.1
+0d03b01b4cf333ea184c105eab1caec823664df5 2026-12-18 fix(index): current checkpoints without a journal, rebuild at once
+4a6234e9d929733721e98cc63360423a1c3b94db 2026-12-18 test(index): wait for the log of changes, not the old checkpoint
+ece89cc80924b738b00293811ab6718044b43fb6 2026-12-18 fix: clippy after merging the second index branch
+8f27e47285973e98c8e01052eb04b3db4a2c60e0 2026-12-18 Merge fix/0141-index-2 into integ/0.14.1
+a5bfc4168e9bf7aa2e23f28d5dce72c485eb8f76 2026-12-18 feat(index): merges reclaim the name pool and log real memory
+2fd632f1fa29badacfc11a0cad558bd71c18c5c4 2026-12-18 feat(index): saved index format 9 with an extension area
+0402bd2d3cbffee4da0bb933b84d0b3ef467d140 2026-12-18 feat(index): an append-only log of changes replaces the checkpoint
+acd4c5023ed1fe49473284cf307e230616dc06dd 2026-12-18 feat(index): turn skipping build folders off without a rebuild
+ef305cae74c2f99e7ac6edeab5fdb75a8162ad42 2026-12-18 test: the search box's edit menu is read on its first row
+72bcddffa0369e31b54a3837e577a3078877fe70 2026-12-18 fix: clippy after merging the index, phone and a11y branches
+4f34aebf11c622b375a8c651a71938f56f70ab76 2026-12-18 Merge fix/0141-drives-a11y into integ/0.14.1
+9639ce1326a127e80c11b9d524958ca098fcb2ad 2026-12-18 fix(a11y): report the edit menu's chosen row as focused
+a10b293e31aa385e71ec6e1cff317be31f67fb16 2026-12-18 Merge fix/0141-index into integ/0.14.1
+e843bfa3d77a8f98bf9ba84cc33688e7504fa1a9 2026-12-18 Merge fix/0141-mtp into integ/0.14.1
+fd90adf6dd62b2dbaa1b2785365f67e852267852 2026-12-18 test: fix the new tests' setup and lists after merging 0.14.1 branches
+0dc5f7b2c42aa4c0fabe6f97bc441d0772ba96da 2026-12-18 fix(phone): date a copy with its original's last change
+22130a6f47e6e244ce4aad4c7c5906efde374431 2026-12-18 perf(phone): send file bytes through the host as they are
+fa989cf49e208e37641c990a8dcc2b4492c40fc2 2026-12-18 fix(index): don't record a removal again for an item taken out
+5435597b3cd54eb5efa16425c14fea3129ed9f13 2026-12-18 fix(index): a walk gives way while the disk is busy
+360fe75509394d34150a2ffb0f98b71f9d7e7859 2026-12-18 feat(settings): busiest folders per drive, steady list, exclude several
+449528d15f7077399e15aeb9a47d183f1d13a754 2026-12-18 fix: clippy after merging the menu editor and progress branches
+bbc9f000a7ceb68951acde94eb1b4305f07cb0df 2026-12-18 feat(index): exclusions and default exclusions without a rebuild
+05d8a5bc60243c373a67717609e9a829b7a4ceae 2026-12-18 fix(phone): reach devices from a host that outlasts Arke
+e15a605828d030442c2b53cbb65472bb6219d22e 2026-12-18 feat(explorer): say why a slow folder waits, give it up when left
+5fb4d9f11edd85b90ce68a72fe746c934828d0d0 2026-12-18 feat(remote): tell a stalled phone, withdraw what waits on it
+51a060ccb2001e01ed04552e818e1aaa390674d6 2026-12-18 refactor(app): share the helper processes' pipe code
+753e4af6c36489e1461a9033e8ea9e8bc6839a2b 2026-12-18 chore(gpui): keep the side button fix as its own patch
+73a4f90f0ffe616caf366af2db2b7f56c1c0cac2 2026-12-18 Merge fix/0141-progress into integ/0.14.1
+bc897b37293c1daf49d744e2d1dcf5951c058bb4 2026-12-18 Merge fix/0141-menu-editor into integ/0.14.1
+d5a8f072a5a50171f6b4e6bb1582d5b16545ac9f 2026-12-18 fix(gpui): keep the app command constants on their own lines
+6258c93523ebfb49b6b977efc922a2a4223e6cdf 2026-12-18 refactor(ops): one progress API, always finished by the runner
+f15ca5b259c0aeb95426a0b99cea84918d3160aa 2026-12-18 fix: clippy after merging the first 0.14.1 branches
+30229085462c4ecf85fa55a74399d071576017cf 2026-12-18 fix(settings): menu order lists by keyboard, and a calmer page
+6619982e0a864a55fa312f0e46a8c0741747254f 2026-12-18 refactor(settings): share list keyboard stops and the insertion mark
+6ed1a6a499f198dc542fc9ef8ff3267b00511ab9 2026-12-18 Merge fix/0141-menu-copy-update into integ/0.14.1
+0a083fa434e35ea758b7b959e8794bfd71fcd96c 2026-12-18 fix(update): look for a replaced program when a window is activated
+208a208cac33e38a958ce866a84599855da9ce0e 2026-12-18 fix(copy): copy long paths here only after the engine failed on them
+b447d997734235b11e0247d3ea8a460642806a9c 2026-12-18 refactor(index): one folder rule for build, merge and changes
+aad5d6713540ef61592e3e82cad94531b1793587 2026-12-18 fix(update): offer a restart when a package upgrade lands while resident
+fbb94b620483d67b8b58d02fdc1c1fb90e16a5f5 2026-12-18 Merge fix/0141-nav into integ/0.14.1
+666c6d1a8ddc15dda3522293a78627ace83ee6bf 2026-12-18 fix(copy): copy paths past MAX_PATH here when fast copy is not taken
+72f8b2d1dc7b2f2bd94f25e0528704b70bbd50b7 2026-12-18 refactor(tabs): one place decides a page needs its own tab
+7bf85ee48dc8423b3bd234a7d8be23f0f63bde6b 2026-12-18 fix(windows): keep mouse-device app commands (#1872)
+975ebaf161ba38170affd806b420c5ddb3f88eec 2026-12-18 fix(index): record changes by the build's rules, merge by ratio
+2e1083e855b638ec011b2dd7d33f5a0d50e3ffe9 2026-12-18 Merge fix/0141-drives-a11y into integ/0.14.1
+cb936fe3d4739ac144e308cc8e973f7e947103d2 2026-12-18 fix(tabs): a pinned tab on Home or a folder is not navigated away
+0d960e9ec35b9819d4405c319522693370132ec5 2026-12-18 fix(cloud): refresh the mark when pinned attributes change
+0bd5fd4873aa46c4101639afc7d00e5f1bd972c8 2026-12-18 Merge fix/0141-ops into integ/0.14.1
+0d6f051ec4da0e75e5b3d6bc01b62f5cd794ec02 2026-12-18 feat(log): summary line with time per file for archive operations
+222ce2e83a469dd76730156a9a071f742a127f8b 2026-12-18 fix(preview): touchpad pinch zooms quick look pictures smoothly (#1921)
+2f64c7e1df8e96b0d4eb5a94c98a38ec1e086e2c 2026-12-18 Merge fix/0141-installer-webdav into integ/0.14.1
+3ad7f815d3c1223edf0702fc32ba241222941eea 2026-12-18 fix(tabs): a folder shortcut from outside reuses its target tab (#1891)
+a766792e7ee18e10139cb06a2b205ceb78e00c0c 2026-12-18 docs(faq): say what to do when a tab add-on takes over new windows
+206141ccf25864afdb8270a40880fe66f462e913 2026-12-18 fix(a11y): Properties space card is reachable by keyboard
+cc4387d8afa1bbd0d8808a7630286d9c097b82fc 2026-12-18 fix(delete): permanent delete progress counts what folders hold
+44e1f025122b7c0b61db2d896985751a049ba171 2026-12-18 fix(remote): WebDAV behind a proxy: 405, own folder, user in logs
+e9e2a39b0fa0c9af18bb528a077163d2f89de169 2026-12-18 feat(menu): log which extension is slow and what the host did before
+71fedf64f5f96752bf889977bdd296545d608dc6 2026-12-18 fix(a11y): text box edit menu opened by mouse is read as focused
+e69fefda433b5caca92df4a80a36d3c76c36e40a 2026-12-18 fix(quick-look): Delete always moves on to the next item
+cd43ed8104fe1e530ca3d3f46ffceeaedbeb65af 2026-12-18 fix(sidebar): follow the open folder on mapped drives (#1830)
+4ea963c4fee58c90b5aacf3c448502b155ed4a52 2026-12-18 fix(properties): size on disk of compressed files matches Windows
+3a02f164707ec683dbf00797484062df1f9025ce 2026-12-18 fix(recycle-bin): list the bin again when a delete recycles into it
+c349cfce238e8680152218f4d447a102fdd54c96 2026-12-18 feat(installer): add every app language Inno Setup has a translation for
+f344849ba067031157d3d26d672437bd5f52e8fd 2026-12-18 fix(windows): side button double click no longer steps twice (#1872)
+1d1593b06648480d6ec9b62395b9735d5e92e2b1 2026-12-18 fix(sidebar): say a disc was ejected, not safe to remove
+e0c08e707c18bc76b8563713ca3499097b07c801 2026-12-18 Merge branch 'main' into integ/0.14.1
+9b32d3f2f003e0d6b50d49cf118b2f1f237bfdfc 2026-12-18 chore(release): 0.14.0 (#2050)
+a8c1eecbd8ab13a51e118f711b790501b17fde39 2026-12-18 Merge pull request #1938 from Koimsurai/feat/0.14
+1b4a0e764f87b7567bc14c1b63c18200eb03b6ca 2026-12-18 feat(remote): sign in with a password typed in an FTP address
+914240958677cc21879b4013e0d49668249e8ed7 2026-12-18 ci(issues): label triage when an issue skips the forms (#2028)
+89374091f2d70680ad47d34a6a4c2c23c2cf447f 2026-12-18 perf(recycle): the bin's watcher leaves records being written alone
+c4ca563a43a9deae223f6fe73e9b1cb6b3eaefae 2026-12-18 feat(recycle): log where a fast recycle's time went, step by step
+4617dd849f39d0c958ffca5298afca268b2f9e28 2026-12-18 fix(ops): end operations on 20,000 files without freezing
+f1d3b2c941bf572dce42c8ba1bb499bbba331906 2026-12-18 docs(benchmarks): drop the stalled run, an error dialog not a time
+b4249a08f5b9be11251c2bb102b1901770ef9dad 2026-12-18 docs(benchmarks): numbers with Microsoft Defender alone, on an ARM PC
+76cc236b38e6addc84b6f8dfb238a957a9b8b7b9 2026-12-18 test(source): list the menu host's log sink as shared state
+bf768a511d7276fe2d6eb3d2bf4037fffbbf9871 2026-12-18 Merge fix/1877-send-to into integ/0.14.1
+98f212bd07b44b0f2f497005560b7c2196a7717c 2026-12-18 fix(marquee): build the Ctrl selection without moving a borrowed set
+e55a1d566eb8dee4ee8e2dc06b0f24c58a33525e 2026-12-18 fix(menu): keep a command's menu thread alive after Send to drops
+fbed5bb30b82df30b052bcc890c7608acbda9be0 2026-12-18 Merge fix/1955-archive-names-one-line into integ/0.14.1
+2d8da2af6a8dbe867537c269d51777f7bd342163 2026-12-18 fix(preview): show archive entry names with line breaks on one line
+74e3fa9a044035beeaa498dc5cb5f88df9a56b6d 2026-12-18 Merge fix/1950-ctrl-marquee into integ/0.14.1
+967917c3640019b84b6cd700c2e4d5949908f5fb 2026-12-18 fix(explorer): Ctrl+drag marquee flips the items it reaches
+ef9e5ec5658d3106e62610b13c75c7ef9b9cd653 2026-12-18 Merge fix/1949-hover-keeps-selection into integ/0.14.1
+cd3533649788d283a7db7c85328e6b5a945ea9cb 2026-12-18 fix(files): pointing at a selected item keeps a multi-selection
+94326a5d9a8593ee8e606e8d91d9d4e4ce8db462 2026-12-18 Merge fix/1948-recycle-bin-columns into integ/0.14.1
+b008565ab0f4e5cd9a889c65fb8b24f01c5bbcf3 2026-12-18 fix(recycle-bin): keep the columns from covering Name in a narrow window
+0766e538790f4086af3192b501ada9f1114379ff 2026-12-18 Merge fix/1979-open-together-folders into integ/0.14.1
+b7ea169b4db412fd697f8e50035956081cfbe84e 2026-12-18 fix(open): hand files from several folders to their program at once
+72d889723b422e92774fcb46a01f699a0e535b5d 2026-12-18 docs(readme): delete, move, ZIP and network share measurements
+c1e5327d3f7f91df45a24a71201dd3117947e972 2026-12-18 fix(sizes): don't walk a folder while an operation deletes or moves it
+01e34dfa9790ef1d39544723f45ed23cbe0e04d4 2026-12-18 fix(home): Home from the other side of a split tab opens there
+45a2829babffb9f9230c9dff79d938340b6bd56c 2026-12-18 fix(views): a folder remembered without a size takes the default one
+32228aa90d22de5c49cf6f9c6cca6ac3ac9c8937 2026-12-18 fix(clipboard): paste Arke's own files without opening the clipboard
+b7e29128efa8a7a98505e32c35ff74b5004328c5 2026-12-18 chore(app): a demo phone for screenshots, behind demo-devices
+79bc0fc6b72da1e9a6ee89541e05c61155167f39 2026-12-18 docs(changeset): What's new highlights for 0.14
+13961ae28e049364b7779912923ec55c747b0b74 2026-12-18 docs: wildcards, languages, Linux preview and a tab add-on in the FAQ
+5cfca30848b8199fb6c2b996a8a513c8c628f90a 2026-12-18 docs(readme): new measurements and recordings for 0.14
+2268393982cb4133dfc7abe986ed7b8f93b13a2f 2026-12-17 Merge remote-tracking branch 'public/main' into feat/0.14
+668e68e00d06edbff20f2ff7a1b750d2bdcd505e 2026-12-17 docs: documentation index and common questions (#1944)
+b56120a481cea19b467a2eaa79f1376997e73cc4 2026-12-17 docs(contributing): translations section, votes, releases, nine languages (#1941)
+ee6434d972f2e0555d33c996d59dd817580abc22 2026-12-17 docs(readme): give the Linux log path in every language (#1940)
+cb7ee5bb2ce807e22bf31de19226e10269344ee8 2026-12-17 chore(github): refresh the top requests every two hours, require the log (#1937)
+8a2e0dd3338e74dab9fd398ee4f6f34524ee1d08 2026-12-17 fix(remote): date what is made on a phone so deleting it doesn't stall
+124f4b31675ad40033b0c9d3f3e90e2ce4e26593 2026-12-17 perf(remote): read a phone folder's items in one batch by their ids
+c784beaee3fdde1f6467ed7b41d36302178708eb 2026-12-17 test(remote): a real phone taken away halfway through a write
+fe2f9ad5150f1de61c994a22bb996effb978b0a5 2026-12-17 fix(app): paste files copied from a phone or a server
+7a798fdceb2d4f6fe3038fcaff991a3514e3fc7e 2026-12-17 fix(remote): copy within a phone via the PC, read what it refused
+b4bb442a85e260bb63afa6a12a717066ef9c05c8 2026-12-17 ci(perf): raise the exe size budgets for 0.14
+bc1fb82005c51a2f34058f569c4420efbfa6a504 2026-12-17 revert: read a big delete's items on a few threads
+7cd8ad50155ca25eaa1a72e6b2ff4b2dc81d3de8 2026-12-17 Merge branch 'feat/014-media' into feat/0.14
+64d4cf577185eb9390ff33bec0fb90a246669887 2026-12-17 build(size): drop zopfli, build the SSH crates for size
+53cb35f29d6e14b40e52f7bfcb67d06a22b40730 2026-12-17 perf(recycle): read a big delete's items on a few threads
+37c050e97d29410f4e93e21c09086c5d5c8176ea 2026-12-17 fix(app): call a phone by its name, stay on Home when a folder fails
+082f2f27ef4d46124751e3e5d0220e5ad4fb0e4d 2026-12-17 fix(remote): free a device's object id once, not twice
+677205abf58f833eb3a6b1d61fb33d56e847b2e6 2026-12-17 fix(gpui): drop the hover when the pointer leaves
+2e28cdb91316e24b520b6d6188645b306da80a5f 2026-12-17 fix(preview): say a JPEG XL picture's size without a codec
+fb5f1439abfec23c3cbf9a83555c545c3185311d 2026-12-17 fix(settings): wrap the license line in a narrow window
+31a8a05518153d06f7b3e66d3cf6a973f0b51a52 2026-12-17 fix(properties): list the apps for Change on Windows 11
+a0a08bf895169d95f41d9239bb3c474b43878242 2026-12-17 fix(app): show a file link with its target's icon
+acce073c9305580f45b77a8170803a5d39235d9d 2026-12-17 fix(app): close Start when a folder is opened from it
+789f10a830c431cdc24d65b813364b6e7541141e 2026-12-17 test(a11y): a grey choice has nothing to press
+db7a64758fd6a873e4c1d89d53c559a0cd49ac4a 2026-12-17 Merge branch 'feat/014-rows' into feat/0.14
+4d713a37e1a151774563219eead1c08db44c6b2b 2026-12-17 fix(takeover): keep Win+E out of "Open in new window" (#1528)
+97a10cc9b3c21c3e17e1104f37f21aa3c7db1fe3 2026-12-17 fix(settings): keep room for a row's title in a narrow window (#1825)
+0293da4435bc5af9e0af3a9492e95bdf002b06c2 2026-12-17 fix(a11y): no crash when asked about a closed window (#1810)
+653123edf619c074c4c5d578ed8ccc5d169d78f2 2026-12-17 fix(list): put folders in the letter groups when grouped by name (#1814)
+88b13c1bfff8a61226ccec07e9727f98d44550f5 2026-12-17 fix(takeover): open File Explorer's new window in Arke at once (#1528)
+54b7c9c5b96d6e573a36ab80e2941962c130ccdc 2026-12-17 fix(shell): Windows 10's own open-with window, with Always (#1004 #1019)
+7f78fe660a88052f442c320ae4c8b303f110e331 2026-12-17 Merge branch 'feat/014-recycleask' into feat/0.14
+624fea4b19fa1b35852395051870fbc6029bc67a 2026-12-17 fix(fs): know TrustedInstaller's folders by its real SID
+ae57f61e23714ea71ab927fa98bfb7c81ede9025 2026-12-17 fix(archive): one copy for those who ask for a file at the same time
+642cd5cb3336a987d5f61f937a708af0962aa315 2026-12-17 feat(fs): offer permanent access in the Windows folder too (#1718)
+d5a9ec2327b3e3cdd6aa67e1c848186e8fd51ab7 2026-12-16 fix(ui): whole-width rows in long dropdowns, a shortcut's own icon
+c4ce19e4a5b00e56f4fb6522b57729095ce28f37 2026-12-16 test: list the sidebar's server icon among the server checks
+27f8d9ea890c95c3d7c7be583632e8f5018802a7 2026-12-16 Merge branch 'feat/014-polish' into feat/0.14
+6f17df5add1e9e2afd360bcb52a7d63010230b1b 2026-12-16 fix(tabs): show a drive's icon for a drive, not a folder
+ad4bebef813a7d5645bfb9d7a7fbb3319862060f 2026-12-16 fix(icons): draw the shortcut arrow like the shell's overlay
+0ef72acac274706fcfd6a91b37cec5f5de3862c6 2026-12-16 fix(network): choose the drive letter in a dropdown
+d370f452ca48fd8145e7f825b7acd09a40084510 2026-12-16 fix(lang): Italian's file manager row has its key on Linux
+5c96bceef433d7b1689c7c1fe15deeb0a730d2fc 2026-12-16 feat(theme): selected rows stand out in the dark theme (#1308)
+a2b68829bf13b4d889b667ec141c7dca30542bff 2026-12-16 fix(lang): one Ukrainian word each for folders and favorites
+203fda47deb5f747d65bb9bf5c1f8b10a2364119 2026-12-16 test(archive): wait until both extractions stand in line
+e28dfdf1b30abf26b3435bcc89e8ad59102c01bc 2026-12-16 Merge branch 'feat/014-lang' into feat/0.14
+18b8be3ff59760a6119aa9c0a10f812307a795a4 2026-12-16 docs(changeset): four more languages
+987eba48f2b870f241ef867759c5fb2cce055f04 2026-12-16 fix(lang): fix access keys and tests for vi, it, pl and uk
+8ee6f8b9a00c03c6ecf517ce960d5ec1b81dcac4 2026-12-16 feat(ops): a third answer and the names of what doesn't fit (#1132)
+d133ba0a568e09ed19fe583089cc0c7f1fa8fc74 2026-12-16 test(tabs): wait for the watch before the folder goes
+6684f7622a51936429ae99b9b5743d87e73211eb 2026-12-16 fix(preview): a held Space an input method took is one press (#1801)
+30e88dee6554c70744e04432296b014f86472702 2026-12-16 feat(lang): translate Vietnamese, Italian, Polish and Ukrainian
+a3b6cd133e43b50c447ed00cc207ffe43a540c47 2026-12-16 Merge branch 'feat/0.14' into feat/014-lang
+bcf4a64fcbfc13862d45d6aa7cb816c7075b4ab8 2026-12-16 feat(settings): hide other programs' items in the menu's box (#1431)
+b648906a6960ceb5fac4bf75cd1badf792444ec8 2026-12-16 Merge branch 'feat/0.14' into feat/014-lang
+852068bc4dbfc6e5b5c74108ea9491768598cdab 2026-12-16 test(preview): hold a key that isn't typed ahead
+be678b1b564649e58a395e6280c8a18aeb0a07eb 2026-12-16 fix(preview): the window tells a held key to the command (#1801)
+376d5df1b3d9858a9990bb6b3312dc2aacad6a65 2026-12-16 test: let go of the closed window, and a name clippy refuses
+ca90050a96b538c92f18bd15b76fb64aac630978 2026-12-16 feat(lang): Vietnamese, Italian, Polish and Ukrainian, from Files
+f7b17f01025c11d37ff8948707cf33d274c840cd 2026-12-16 Merge branch 'feat/014-small2' into feat/0.14
+44500d044b204f75c675c0361ec1eeb5d3821e6f 2026-12-16 fix(menu): a row shows its command's key only where it is built keyed
+de34cdc805a00ff0935f51df945a2bee77f28de4 2026-12-16 fix(dnd): say that the folder of a shortcut is gone (#1786)
+6c7e9b938468d012fcc4a1723c3c7797982a71d4 2026-12-16 style: what clippy found in the menu's keys
+2488504b57cdae68ce36e08374b39c6efdc27b37 2026-12-16 chore(github): shorter issue forms, and label Linux issues again (#1812)
+a936d9e2104e9267798626b6f6efb69f25df55f5 2026-12-16 Merge branch 'feat/014-small2' into feat/0.14
+fde1fae41ebcf165e35d5ed7f68b1aef9aadf8c8 2026-12-16 Merge branch 'feat/014-disks' into feat/0.14
+b371253bcf2c7d57f0381d03fea7b5e279d09120 2026-12-16 fix(menu): keys only in the list's menus; clippy fixes (#1778)
+45caceae69e0f7cc04b79fcf77a31d798ecc38e4 2026-12-16 fix(drives): look only when a drive fails, never on an empty list
+fd3ab902f5dafc1a8a0b42921cd7b5522cbfba94 2026-12-16 test(drives): no drive is taken for gone on an unreadable list
+bdf45e28a009c8f86560abbbb1eb10fd66442ebc 2026-12-16 fix(menu): inset the icon row, not its end buttons (#1431)
+1b9e21c79ca4e65e9ee27f80b5216f9d160bce5e 2026-12-16 style(test): a moment by its date
+7e31c7d528f9a88226449e90bf5c26fad69cfac9 2026-12-16 fix(ftp): read listed times by the server's clock (#1169)
+dd834aec852042d05adfd1a1d3850dcbebdaea04 2026-12-16 Merge branch 'feat/014-small2' into feat/0.14
+1df01aec5ed402ad9bc5e902948fe11f49599cae 2026-12-16 fix(dialogs): the pane's commands do nothing behind its dialogs
+6dbd8aec61bad9a1f2e546af28d8132954dc3b5a 2026-12-16 test(dialogs): the pane's commands must do nothing behind its dialogs
+37ae0eec1fb949e814d7e59741d3e4523a8f7d25 2026-12-16 fix(menu): menu rows show the key a command has now (#1778)
+b08844ac59a66b0dcc1f9c624bd8c1a4955ed413 2026-12-16 style(test): a name clippy takes for another
+5a13380f16fb3f7326ceac144b323fb55c376994 2026-12-16 style(test): what clippy found
+e73cdb1bacc30f80405c13795f5254fc054e85fb 2026-12-16 Merge branch 'feat/014-lnkdrop' into feat/0.14
+33c1361c3c8784fdc8d559e14546286bb5d945fd 2026-12-16 fix(dnd): leave a missing file's shortcut to the system (#1786)
+7c0b0c394236b885c14496f433ccd654f2ca849c 2026-12-16 style(test): no lock held through an if let
+d2efccbdbc158e855bb30ad93aca056fd2491bdd 2026-12-16 Merge branch 'feat/014-small2' into feat/0.14
+0d74a2f000e37e2ccf9852b31319feabdb1736a6 2026-12-16 fix(texts): name the key a command has now in tooltips and hints (#1778)
+05c624409e3fbad3da754a127ae3fcc703cd06b3 2026-12-16 Merge branch 'feat/014-menuorder' into feat/0.14
+5c50434e63cdf6cd390b3ab8ba33e2584e704270 2026-12-16 Merge branch 'feat/0.14' into feat/014-lnkdrop
+5cb6f01be634447bd50e5dc10d824df5d5b7ef01 2026-12-16 fix(menu): keep lines and icon labels as the menus have them (#1431)
+98c0f6c48a5866652ac518296f017326ea05c163 2026-12-16 fix(dnd): files dropped on a folder's shortcut go into it (#1786)
+9dbb1f39d7864e39ed4b41324cc521bf93965d72 2026-12-16 Merge branch 'feat/014-recycleask' into feat/0.14
+667d37595384084bfa38f8d9fe583319bb548873 2026-12-16 fix(archive): no New folder in a .7z that asks for its password
+99716ac2bd9e7670953f0f3c8afb53651b777369 2026-12-16 fix(ops): ask about what doesn't fit the bin before deleting (#1132)
+69dad74ecb50740e9e36bc0c621a8a3ec743dca4 2026-12-16 test(linux): the window loses the keyboard on purpose
+b8eb659399c381bebcb18ec25339e940d21256f2 2026-12-16 test(dnd): a drop on a shortcut to a folder goes into it (#1786)
+17533170425b7d86b6791102a9cd63e3ab362f6b 2026-12-16 Merge branch 'feat/014-small2' into feat/0.14
+7f6706c7ca4494a5b5aedb3fb5152c16310d8336 2026-12-16 fix(recycle): weigh a delete's items before any of them moves (#1132)
+399d36505344c6987998652b3fd48f42f9008e42 2026-12-16 fix(preview): say Windows has no PDF component, and ask once (#1729)
+79b61af2ef67713fcff6de6f3888fdfdc05014c4 2026-12-16 test(preview): a Windows with no PDF component must say so (#1729)
+8a8b6b7eee8ade4d1e85b2837d597209fc728291 2026-12-16 Merge branch 'feat/014-disks' into feat/0.14
+67f6d03af0b5a38148c984d1a0b64bbfd057e894 2026-12-16 fix(drives): follow a drive that goes without a notice (#1782)
+7f8b3f8021882cdc8c1d134c9f3d8351a415f15f 2026-12-16 fix(status): the hidden hint names the key Show hidden items has (#1778)
+21d2289b6d57d18d4191e0453159b2a01bcd5716 2026-12-16 test(recycle): a no when some items don't fit keeps them all
+031cecaf797d8f276afb55558e57764733876500 2026-12-16 test(status): the hidden hint must name the key Show hidden has now
+42a6174488093e4c2d752b669819855f809a49b3 2026-12-16 test(drives): a drive gone without a notice leaves Home and its tabs
+eecdf043ded4f2dc55c3e551038b98732ed6cac7 2026-12-16 fix(preview): zoom Quick Look, not the other split side's list (#1802)
+dbe0cfbcb88ec57da56d785f0853e455074a5c78 2026-12-16 fix(errors): don't say File Explorer can't open a folder either (#1718)
+df513a86e2d0a86f003c679ebd2f6e5caa6f2a82 2026-12-16 test(preview): Ctrl+wheel over Quick Look must not zoom the other side
+ad1993c2f9c26a3496f43199bdd4ae7f243e622f 2026-12-16 fix(network): list a place without a server through the shell (#1804)
+3c31478007aae92b87a8f0e8ced6fdb048bc73e7 2026-12-16 fix(fast-copy): copy without a flag the target refuses (#1804)
+5e8573c0334a4b33695aa317b7b5a5c51fd7f8e4 2026-12-16 fix(preview): a held Space toggles Quick Look once (#1801)
+8a06e86354677eaea2ff0274d025a281c8709429 2026-12-16 test(fast-copy): a target that refuses a copy flag still gets the file
+76273abf5f7873c73dfadcc21bdf7a21658bac08 2026-12-16 test(preview): a held Space must not toggle Quick Look again and again
+c12b2512ca5a43d1487cf816f569c7cc428a157e 2026-12-16 Merge branch 'feat/014-linwatch' into feat/0.14
+b9b6a52c55298fa4f9c1270b1afd61ec03157ee5 2026-12-16 test(linux): let go of the list's input handler before a window goes
+732e81de7c5324202b6ecaa62764accd9faf67ff 2026-12-16 fix(columns): the same margin on both sides of the rows (#247)
+cbfb6b01cd5855b249fb7f7f40205b1b095af30c 2026-12-16 Merge remote-tracking branch 'public/main' into feat/0.14
+2bb6a39682cade72f6cb7ed807f12c581e26af52 2026-12-16 Merge branch 'feat/014-menuorder' into feat/0.14
+97ba3406f1d50de0e04f853e488e4f0fc6fa71dd 2026-12-16 fix(settings): a first change to a menu moves only that (#1431)
+a92e0c7f1b94b2a0a9903eeb16a1012a45336f4c 2026-12-16 fix(settings): the context menu page's first rows are in a card
+1313335eadff653d5a78492fd4d93ca701948cd9 2026-12-16 fix(github): make the bug report form load again (#1808)
+5eab45e942d7365ff880a13326e2ad78c5b72c97 2026-12-16 test(linux): a watch let go of, and Windows paths
+dd313095b4656e618ca3fb51398d71b20c076948 2026-12-16 fix(columns): rows fill their column and line up (#247)
+0ce7b946c73ff2eb8b15a27f8d5a8034805646da 2026-12-16 test(columns): rows line up and the wheel passes a divider
+318397a6d4c0238834cd0fe111e773f26551f52a 2026-12-16 test(a11y): list the column view's folders above as a surface
+f50cd9666d3b04db21181ea44b7b759ee957c1e8 2026-12-16 test(columns): show the preview before looking for it
+41ac9a8ea0f8b2bbd5ed3e6fd7b84fad1e0cab60 2026-12-16 Merge branch 'feat/014-zipflake' into feat/0.14
+f398b191f0e9104f6b36a78426dec29d78f37e67 2026-12-16 fix(archive): list again what changed before the watch was open
+3b57752f966bbda1a06f2d40d10e1b04b788b839 2026-12-16 refactor(columns): a level's icons on their own
+5f81f16a8bfe124503dbb6a0a7c8294044cd75ca 2026-12-16 fix(settings): one drawn row per focus on the menu order page (#1431)
+3e710b1d237b394f7d81717aa255eb16d77b8097 2026-12-16 fix(menu): draw pins in two places as the menu opens (#1431)
+78d3f41b4053500e84c05a9f2e81ad3734f59723 2026-12-16 fix(archive): name the zip of same-named files after them
+28f69ab4f6b3b26d7c953e230f65940249f3e311 2026-12-16 style(menu): what clippy found in the menu layout
+28ef591d33c9deb49bb72d0a8492bfdec7a31a21 2026-12-16 Merge branch 'feat/014-views' into feat/0.14
+e03be41d1a5f2734c51849b7682858785b137214 2026-12-16 feat(columns): a column for every level of the path (#247)
+adc02fb557c395618e142b914d6cc41a40cad8d2 2026-12-16 Merge branch 'feat/014-menuorder' into feat/0.14
+90f598fa993fde7e897c843ccaf35a891403ae7c 2026-12-16 style(menu): what the compiler and clippy would refuse
+ce76b807269986117d148e7d1f38a7bb89c352d5 2026-12-16 test(menu): name Properties in the layout the test expects (#1431)
+4d95a0f597244ab4537cdf34eed9cec106bcca7a 2026-12-16 fix(settings): draw the drop line where a row lands (#1431)
+0a61baac58035a39bda87c38ff6350d1887fcc19 2026-12-16 fix(menu): keep the menu open when Enter is on a greyed row (#1431)
+4c1a74222ff1e43e0233060b6d11f76db6b23740 2026-12-16 fix(dnd): take files a source denies having (#699)
+cbd1d2eaba709ae425bcf3d6a451bfc5c4e73dd6 2026-12-16 style(remote): what clippy found in writing to phones
+d9416b01f090995bec1084404cb9f6ffe787b05f 2026-12-16 test(columns): a column for every level of the path
+7134a8cec12b3285db8a81722844ff3b8162828a 2026-12-16 style: format
+bc7a0f0c495b8147da66312055c91b759fe57e0a 2026-12-16 Merge branch 'feat/014-mtp' into feat/0.14
+7661ee8c43d85f65e748948f734130aa18102f1b 2026-12-16 Merge branch 'feat/014-menuorder' into feat/0.14
+484bb0a87f2cb98f47f9eb3168fe78bf6027c5ea 2026-12-16 fix(linux): only Windows says why a drive can't be read
+f872649df805630c5ebbad7a33f7fbbb4fd29c13 2026-12-16 style: format
+aaac73f9f72510ce057a55c334cf07119f0ff6b4 2026-12-16 fix(menu): grey a pinned command not offered, in its place (#1431)
+ac51e7b21c985c9600e8b262c6145ba497263209 2026-12-16 test(menu): pinned commands not offered stay in place, greyed (#1431)
+81c313d00c81904710dc0fc13aa80b7c410a5da4 2026-12-16 Merge branch 'feat/0.14' into feat/014-menuorder
+c5a70ce4879d5aa8f643fb865b0f4d742abd3181 2026-12-16 fix(phones): list a phone plugged in again (#1713)
+b9f094a1ade28fe59bbd475ba47c7b136b677129 2026-12-16 test: what CI found on Linux, in spelling and in a race
+60258e3d7e4fe171e1d4b9d4fac08f2ef8e847a0 2026-12-16 fix(settings): open the menu order page from the search's results too
+a5b72787f0709512d7508d8556f96875c9d65295 2026-12-16 feat(settings): customize the menu order on a page of its own
+cc257dfedcad3002bc0bee87e9df9c5557126ed6 2026-12-16 feat(menu): pinned commands among Arke's own rows
+f72009f56b6f41c8080f4852bafcc9d0ae967aaa 2026-12-16 test(menu): a pinned command is drawn where the layout puts it
+c78b33df1fd63229b17f91624c7750aaa38ec151 2026-12-16 feat(menu): cut, copy, rename and delete as rows of their own
+b7b2880f3a9293eae0688beeb1a081d521eb93bd 2026-12-16 Merge branch 'feat/014-webdrag' into feat/0.14
+613ac962c763f53f6f6f0c3afbd5bd707e3ec8c1 2026-12-16 test: tests that assumed a name, a size or one hook at a time
+34c90a232ec75b94ba60fcf8cf8fcfaebea1668d 2026-12-16 test(menu): buttons taken out of the icon row are rows
+b259b5fadceca4e576b666f33d9a82dee4e4200c 2026-12-16 feat(menu): arrange the menus by one layout with its own lines
+e3ca054b4ebd0f9e037e2229a88624ef3a73ec25 2026-12-16 fix(dnd): save a file dragged out of a web page, not a link to it
+96318a153ed7341e352ba5e6cd4523591281a44a 2026-12-16 test(dnd): take a browser's downloaded file, not its link's shortcut
+29b9af0860e5bd4090a8ab088d2e30c90f49a31a 2026-12-16 style: format
+f0ab5f8d7d844e1db57c253cb22eb69b0b3fd34c 2026-12-16 Merge branch 'feat/014-sniff' into feat/0.14
+58430de4aa9159025977794deb9d9cbdf1e6c316 2026-12-16 Merge branch 'feat/014-notice' into feat/0.14
+811a0c25dda2a171566ddfb0a60bb6e39b6e306d 2026-12-16 fix: merge fallout and what clippy found
+3c46f3a298d57f03fe08d8751c5aeba3a9433169 2026-12-16 fix(preview): peek the archive's head from the stream already opened
+5e98ac28627145ed7b81ad058a604b2e801f83c7 2026-12-16 fix(archive): tell an archive's format by its first bytes, not its name
+890abbb8fbd19dec081ee9963e784fc58b7dbe77 2026-12-16 fix(ops): the card goes back to the running copy when the later one ends
+3c58abab67c259aaa14004446f9eee982c1fbe3e 2026-12-16 test(ops): a finished paste's card stays while an earlier one runs
+5ce7dbdc929d377512240b010ffd9fa8cec637d2 2026-12-16 test(archive): read an archive as what its first bytes say
+b40383076c035013a24ec6fc0b188bcccb2a76c2 2026-12-16 perf(remote): ask a storage what it allows only the first time
+9b75adf62673de075bd54c5fb8c3136c826a2f0b 2026-12-16 Merge branch 'feat/014-tabs' into feat/0.14
+1168486cf5927113c58b52ff10e1d6252ebc122a 2026-12-16 Merge the network thumbnail lane (#1606), its default left as it was
+a8cbe4742920046a71cba6e4be4ff360ad9f78ac 2026-12-16 Merge branch 'feat/014-views' into feat/0.14
+d782e5bea72133ba22f63f431c5b2c63175fa2f6 2026-12-16 Merge branch 'feat/014-results' into feat/0.14
+82d74c113f957f0cbaab87c74ff704bccd6efab8 2026-12-16 Merge branch 'feat/014-drops' into feat/0.14
+9527a14bfc9d3d1f6a73fcf5eed4ed4439b1d822 2026-12-16 test: fixes for what the merged work's tests assumed
+656c967b5c7c6e636849f73040fed70a730aae75 2026-12-16 docs: writing to phones and other devices (#737)
+efec5348437fbad6fc29979c91bc9940efeb93aa 2026-12-16 feat(app): write to phones and other devices as far as they allow
+6b77f14c50f534e76771b7c47d8150109095ca17 2026-12-16 test(remote): a fake device refuses names too long for it
+567af3ca687d2f37a3d854245e6c9395e6271e0f 2026-12-16 fix(list): measure only the columns drawn, place the rest (#1736)
+7993434359339638c9567b4e971fbe06a827fa38 2026-12-16 feat(tabs): a double click can close a tab (#471)
+899599f978c4fd963141feb0641e5196981dcab4 2026-12-16 test(tabs): a double click closes a tab when set to
+f1f2b20d5992ebf2b068395b2d1471bbcae7125b 2026-12-16 fix(tabs): tabs show a folder's custom icon (#1176)
+547dfb236f34374c9b99c65f32213321c956e600 2026-12-16 test(tabs): a tab shows its folder's custom icon
+0f4bf21ecf43a4a418a171267a1156803094ce6a 2026-12-16 fix(panes): a split made by dragging comes apart into both tabs (#1300)
+e30e5ad41f12819156ec5b1075065c6fdb0f4f5c 2026-12-16 test(panes): closing a split made by dragging gives both tabs back
+12c6162527bf863d7d5eb4d44aa2433ad911984f 2026-12-16 fix(panes): Home in a split tab takes only its side (#1031)
+a7e92bcf0e2279faa5331a08b22234fa2a3322e4 2026-12-16 docs(session): restored windows keep their taskbar order (#1730)
+c3177414365f4cb0cd34601945c4e8bbe2888b75 2026-12-16 test(panes): Home in a split tab takes only its side
+26e0e9dc8bb92387c77d112e5627d4f22bfcb118 2026-12-16 fix(tabs): Home from a pinned tab opens in a new tab (#1558)
+e99f10eae8935154be1a95ccede2f4ae2b6c0298 2026-12-16 test(tabs): Home from a pinned tab opens in a new tab
+08066956d7d93b68a844f4923787f7518e0c7c6f 2026-12-16 fix(session): windows come back in their taskbar order (#1730)
+9979ab0d0e55fadace5e3c43f5e12c873b2fd6a1 2026-12-16 docs(thumbnails): point a comment at the right function
+cf57342fe3c0543ef7264a2c15775acb0663faeb 2026-12-16 feat(remote): write to phones and other portable devices
+3040411fb26c4cc4f32edf0979e7b2120e03aef8 2026-12-16 feat(settings): thumbnails on network locations on by default (#1606)
+cce08af89c074a2aafe6bbfbe06d6df9d4f81a92 2026-12-16 feat(thumbnails): a lane of its own for the network (#1606)
+116fe7d8522555690d977e009f9583a4df495a4c 2026-12-16 fix(sort): one name for each submenu, and what clippy found
+3d0cc740eb7480894885faecddc6b3954df89279 2026-12-16 feat(recycle-bin): icons view at any size, remembered (#1042)
+31463cc6f722eaf77ed47ee611c44b5f3b84d702 2026-12-16 fix(dnd): copy a program's placeholder folders through the shell (#699)
+a80d5f4c541ccd6b368ff0f935fe98dd90049790 2026-12-16 feat(settings): set the default size of icons and pictures (#1287)
+26ee2ffb4134e0e4cf848df7657506b7db57b228 2026-12-16 test(folder-views): new default sizes reach picture folders, not picks
+e7f81ad67beca30a8f14d54922d3231df9453c4a 2026-12-16 test(dnd): a program's placeholder folder goes through the shell's copy
+6670278c03d4bd43719a47f2835cd99aa5c25fa1 2026-12-16 test(settings): a default icon size of its own still shows its view
+98abc8af3e55978739f4d90504a322ba66ef5ded 2026-12-16 Merge branch 'feat/014-sortmenu' into feat/0.14
+dbbb56e8ab2b770912aa26f81bf3868c371e932b 2026-12-16 Merge branch 'feat/014-report' into feat/0.14
+ca13a9a03a6d0f4058cead7166fec2f7458dda34 2026-12-16 Merge branch 'feat/014-small' into feat/0.14
+8709b9a889485a8990e5a7f4512963d42c109a71 2026-12-16 style: what clippy found in the places work
+856c6da5b1e803a51c6486189bc897fe892ff3dd 2026-12-16 feat(thumbnails): a shortcut shows its target's thumbnail (#1660)
+69c140943cc936eb72152b2f8e94092bfba4a694 2026-12-16 feat(list): size each column by its own longest name (#1736)
+5353dcd5a76e431879bce583dd674a8f65472abf 2026-12-16 feat(home): list phones among the drives (#1713)
+845bdb5fa897c9db6eb759ef96c0da4209e2de48 2026-12-16 test(keyboard): press a flyout's choices in one window
+85c0825a3b99cd00e4a38f2404faa56b786596f3 2026-12-16 feat(sort): sort flyout in one column with submenus
+791e57a09ca8bdc718397967385e569ffafcf580 2026-12-16 test(home): the drives list phones and follow them (#1713)
+1cf3b298112328b0a6e7b2029fa7a683cf98d19f 2026-12-16 test(redraw): hidden command that makes every window draw anew
+5ae761c17744ffeec969bd9ebbce0ec046addd35 2026-12-16 Merge branch 'feat/014-places' into feat/0.14
+f0c41b1eff013a97b0979a06449c43235e6a14f3 2026-12-16 Merge branch 'feat/014-repro' into feat/0.14
+9b3852ecf418c8c94f9b0140a79a027dfc1c6cc7 2026-12-16 style: format
+2b7a6d4ef255df8f5e9fa56f6d0dd3ea8965692d 2026-12-16 feat(report): show the Directory and Drive open commands (#1646)
+16d45dd3d3380255d2d2e6c79a3242988584e0c0 2026-12-16 fix(scrub): mask a drive path after another in the same line (#1646)
+5a32f8872bbb94cfba2dd9b52d94218ab72e1be5 2026-12-16 feat(network): add a share as a network location, no letter (#1291)
+60a70dea4121ba74b43018845cb99cd42c537260 2026-12-16 test(scrub): mask a drive path that follows another in a line
+5e76d05c694062058d5741b1afbd70e8924524e4 2026-12-16 fix(sidebar): scrolling side tabs leave no strip under them (#1631)
+46dc3b2602982720aebfe8533bdb463ab60e4f4e 2026-12-16 test(sidebar): no strip under side tabs that scroll (#1631)
+50335cab534676eed06d1574a7a8ee5dc6ee87ba 2026-12-16 fix(archive): show an archive's own icon wherever it is a place
+86b21cf0a54a94ea5cde714916e314d1f417036d 2026-12-16 test(network): a share without a letter becomes a network location
+a83a79c5cecb3219980a3c1dbacd5d3c2290b150 2026-12-16 refactor(view): the view switcher's segment can be drawn elsewhere
+156f7c99c1dcfc221e78e993995cc77862b436e7 2026-12-16 feat(preview): JPEG XL size, preview and thumbnail (#1657 #1661)
+a7473c7d0d7afa78128ad99e1426ecd64dd10d71 2026-12-16 fix(drives): list unreadable drives and say why on opening (#1516)
+b4ae578fd1e390e8cc12fa63dece9a20e1bf0d0a 2026-12-16 test(list): each column is as wide as its own longest name
+0a1efb6285f606763738710b7b79237c1679d2ff 2026-12-16 ci(perf): compare the listing service lines and the cold-start listing
+7bb1f103cb4e2842b2dd9d0721d1d5466be8e441 2026-12-16 feat(archive): mark what is extracted from a downloaded archive
+95a09c2c24f6f0d199ca7cb4e3fc277673844335 2026-12-16 test(session): restored windows keep their order in the taskbar
+5c05671bf99dc57bb03c37c877ecdb030ace1aa7 2026-12-16 fix(text-input): wrapped rename box selects by row (#1593)
+a4b018d45247897c2a10627f2c58172840d2e638 2026-12-16 feat(path-bar): history rows show a long path's last folders (#1724)
+03ac9631b3f9c1272bd39d248e2fc1e4fee770cc 2026-12-16 test(drives): a broken drive is listed, says why, and holds nobody up
+7b053ad447d16355ed979eec7729a448811bc606 2026-12-16 fix(installer): an update makes no shortcuts (#1712)
+d6f4fc56fce39fca1864980a3e5d2eef157104b8 2026-12-16 fix(quick-access): read pins right after a Windows menu command (#1735)
+8e5753ee73c3022f6ee6f0628f987cc7ef905660 2026-12-16 test(quick-access): a Windows menu command re-reads the pins at once
+0c1dc4cf7a498dfcca588cc8a208b189d65f996a 2026-12-16 test(sort): one-column sort flyout with submenus
+476583d03dd1ffd511caf9fe9ac1702fc3fa16f0 2026-12-16 feat(home): hide a part from its heading's menu
+e0fd34ea1dc69ae05acc034deee1bbd2a9e993c6 2026-12-16 fix(settings): a short dropdown shows all its choices
+89966526206653e5a60dc1d4be56e69c2edd3f06 2026-12-16 refactor(settings): the default grouping needs no description
+edae32890b46b47ec2605d48ce6b225e6bf625bc 2026-12-16 feat(settings): default grouping with the toolbar's Group by choices
+6299f8daf8abade832e99b8953413f0ea274ccdd 2026-12-16 docs: say why Arke won't show Windows' own context menu (#1758)
+ce270ae58c986db32c706bc7c656ec9db70f6c91 2026-12-16 fix(folder-views): grouping isn't passed down to subfolders (#478)
+cfb1bcff397851e966358e55277d6e04970b4672 2026-12-16 test(folder-views): a subfolder doesn't take the grouping above it
+aef58d16674322e98d14078d96dcbc2315545c91 2026-12-16 fix(gpui): lay a window out for the size it is shown with
+0e2e5eae10cc5cd81db806aeb041be88c70635cd 2026-12-16 style: format
+94e07b9fc25ed2b63c90c90fd239e7360062eec8 2026-12-16 docs(report): wrap a comment
+a40c21dde6ec130f1f91b3e96b1c59d622797c19 2026-12-16 feat(app): arke --check-listing <folder>
+fa6acd98031dbee141ffdc0f58c24da545606e30 2026-12-16 feat(core): compare how Arke and std list a folder tree
+6d475b729f022750eee99343dfcb32d542261f22 2026-12-16 feat(app): ARKE_OLD_LISTING lists folders as before 0.14
+546e42c3b73a0781370a60a36516fc79713530b9 2026-12-16 Merge branch 'tmp-m1' into feat/0.14
+5acf2ae2f395e193b06c229141334e3ea236e9af 2026-12-16 style(menu): what clippy found
+e061b0016bc6aeaaf5438a058abf7ef6a9876a96 2026-12-16 Merge branch 'feat/014-menu' into feat/0.14
+a42689b3d4f580839d1f2fa215741dd3234dd98b 2026-12-16 feat(menu): open the menu with the items it had last time
+24d991d5aab535214a7c4c86a36e9e8760eff932 2026-12-16 Merge branch 'feat/014-speed-list' into HEAD
+174e03deb145608d6884e96e15853ab548a955d0 2026-12-16 Merge commit '9e0fb41a' into HEAD
+0d9e521fcdd472f4c6d80cab2dfc66df243720a0 2026-12-16 fix(archive): ask how far tar.exe read without moving it
+8cfb51554f209be9041a918a486d21817dc99cb7 2026-12-16 test(menu): the menu opens with the items it had last time
+4dd3b282d059e68bdabfecb33538867015b000b6 2026-12-16 fix(menu): keep what was learned of the menus for the next start (#726)
+728bae74853c0431daddcd7369980e1d5bb308c4 2026-12-16 test(menu): what the menu hosts learned outlives a host
+324ecc017f8f33bef908c1f5fd4838f56ddeabb4 2026-12-16 chore(menu): mark in the log how a menu comes together
+5816f1768b7ead2b96cf04f7be26463765405ea3 2026-12-16 feat(app): drop files on a zip among the favorites
+167e671aaaa5fc32f7015f5873e3cc0b9db32eee 2026-12-16 fix(archive): replace files in a zip that have no date
+e6d2cdae7098bc5bf782e3e9c2a3d39a783202f9 2026-12-16 style(archive): shorten the parent column's drop target
+08762c0b4be5fd82596fa2f8c954f94863418dbf 2026-12-16 Merge branch 'feat/014-arccore' into feat/0.14
+5271ebfc493d4b7fafa45eda3593c302d76b7fbe 2026-12-16 style(core): what clippy found in listing by handle
+7fa5988d6e4f3a9e2058501c2ee49fb6097eb9f0 2026-12-16 fix(archive): say which files couldn't be read into a zip
+f993532d43bcbf83ece1e6d132630a8dc607e167 2026-12-16 feat(app): change a zip like a folder
+485a1f0ea9251acd26daa0d4cca822890ff4eae7 2026-12-16 feat(archive): change a zip through the service, one at a time
+d7f3e924aa54503a442e9d46cdeced0cd6c07120 2026-12-16 fix(archive): build the listing's answer for what isn't a folder
+1d3a3028272821fcd27153ff9a1d31a277cbe37e 2026-12-16 fix(home): no empty step back once Home is off
+9e0fb41a0ed8716f7284fdca7222090d99092ffb 2026-12-16 perf(open): list the folder before its window is there
+46629a587d1e446682828d0bf7921ec03670c845 2026-12-16 Merge branch 'feat/014-arcpath-fix' into feat/0.14
+f8d8fec95c3700c41ef7db48bc577e6993dc48ca 2026-12-16 style: format the language list and its tool
+6ce64cf947843b45e321e21c6198b8c104ba79fd 2026-12-16 docs(changeset): big folders open faster
+52921decd48a0e732bf41017c3d7fbb115235a2d 2026-12-16 perf(explorer): free a big folder's list off the UI thread
+11124158e7e370ff47fb9fe5c7b357a2410db8f6 2026-12-16 perf(core): make a name's sort key in one call on the stack
+832ab7c0fe32877a11dd4ba20c8436fc235f9a76 2026-12-16 perf(core): copy a growing list less, and keep little spare room
+5bd9d6ace1c875276e8c54f114bfaad99bec4bad 2026-12-16 fix(archive): a path with a separator at its end opens the archive
+f790f6f9b069874fe85a7f4c56146efc534203c1 2026-12-16 test(app): a type Arke can't open stands for the .7z of the log
+bde444d6aceb6c75f499a46c6019d4832bacb517 2026-12-16 fix(settings): a zip's column widths are written once sized
+c2a5aaa82c049808b6eda34401e4eeb567f5fee8 2026-12-16 test(app): Extract draws its button as the others of the bar do
+4c2cffa936b65f332b0530747e119d9bcd499ca2 2026-12-16 perf(core): read the clock less often while listing
+d66239f9cfe0f0d98de87682bf2f5f420f71f3c4 2026-12-16 perf(core): convert big folders on threads while reading on
+984df9cdc3d2ffa6d213bbe0f762f917f931ad5a 2026-12-16 perf(core): read local folders by handle, a buffer at a time
+19cae5c4fdb8597fc4becc0c5084245d1588580f 2026-12-16 Merge branch 'feat/014-i18n' into feat/0.14
+229865e48a420c3f409c69628e0094aeebdfc104 2026-12-16 feat(home): turn Home off altogether
+244ac88d7c8ac4f8444d2167ffe479e9254ea3ac 2026-12-16 perf(core): list an item without spare allocations
+f5346391535b26c3f478d5a3ba49cd736c5b1218 2026-12-16 test(core): listings match std for awkward names, and a benchmark
+6e45c81efae56beb7df7908cbd1868f9891215c9 2026-12-16 perf(open): log where the time of an opening went
+ddf1d1eef2e799906ae7e0c29c05b2aed760566b 2026-12-16 docs(i18n): the changelogs' languages are their own list
+49355ee48ee1269f392e3c5c3ba724387f5b8ab4 2026-12-16 feat(xtask): i18n add, check and report, with Files' glossary
+497719aa6eea720ab3e0641744e5aefd3b7333fa 2026-12-16 chore(archive): clean up what clippy found in the tests
+bf2fc42bca6d7fd5d717f75c4dd88b22c664b179 2026-12-16 Merge commit '43431cee' into feat/0.14
+43431cee3306341d4d86ac2ad4870a9b00e8b894 2026-12-16 chore(archive): tidy what clippy found in taking files out
+adbfede1943c058e04772c2da4c63f14e7d2e7e0 2026-12-16 fix(archive): build and format what takes files out
+cc8770d2e663a4aec8512a386577011ff491a714 2026-12-16 refactor(i18n): menus and tests take their languages from arke-lang
+a5306d469fe302e4a6923efe327ef6d171113b2a 2026-12-16 refactor(settings): the language setting and its list use arke-lang
+51bf06f8f9ffa22d1133093ecb6f22bfc2d44b58 2026-12-16 refactor(platform): system locales map to languages through the list
+9676fb20d5fd217acfb0e2803ff4f3219528bf2a 2026-12-16 test(app): list what takes files out of archives in the source checks
+01e7c19a01f6884401f6057b4ec3e5a157188541 2026-12-16 feat(lang): one list of the languages Arke is in
+eafa3c7f96a72ad67dd584d9f483b5595e9b6bb4 2026-12-16 Merge branch 'feat/014-arcpath' into feat/014-arccore
+c80e6c965c364c7fd2e396031ccbacada493bd76 2026-12-16 feat(archive): take files out of archives that are open as folders
+99d7131d59bdfe110d7f57869d70d0fdcc730942 2026-12-16 docs(changeset): the issues of the window buttons
+b37252225b2c386cdffb1b5c6d02f437f53ce6f1 2026-12-16 test(app): tidy the archive tests
+e4559b2532c05bc5c5a3031245c84879c90d8f71 2026-12-16 feat(takeover): what was selected in an archive is selected here too
+f683227dafbd44dcc0f4ec65c2474adf4b5953dd 2026-12-16 feat(app): show what an archive says of its items
+a877a496fe60afcbf84f449a93390f1b970e6c84 2026-12-16 feat(sidebar): archives keep their icon, and the tree their folder
+a99555c56e2d52f48eb91f9777873a2f7e67d340 2026-12-16 feat(path-bar): suggestions and menus look into archives
+b52ad7d83617530cdcfa53f02ceab2cb03c9ba55 2026-12-16 feat(app): archives open as folders
+af8028c1d62f3268162433b3218d2cdfcfd66f20 2026-12-16 feat(archive): keep open archives in memory and answer from them
+5a497113cafe5131a47bf2ad76692f8457aee21e 2026-12-16 feat(archive): take items out each to its own path, or as a stream
+d4c5a981cfe0da15c9cc000ddcf822659db0ac6c 2026-12-16 feat(app): ask what opens an archive
+4ef7d7d84ef9c1c20c9a75d3977d67fbf76d2cc5 2026-12-16 feat(takeover): archives File Explorer shows as folders are Arke's too
+c258c4c60881498f62634dfc3ab06beb777392b3 2026-12-16 feat(core): a path through an archive leads into it
+d27df8a790ce36224d13df99729c6dedf3317f86 2026-12-16 feat(core): what an archive says of a folder's items
+4cad40ee2b63a7b6bec084c3e57eff5e8dc6f7a3 2026-12-16 Merge pull request #1747 from Koimsurai/release/0.13.2
+33f8b13d3b8f236885225b5f97791ea2f12f0386 2026-12-16 chore(archive): tidy what clippy found
+1ffa4318928bc850f0d58f755f8d9756554e17a0 2026-12-16 Merge branch 'feat/014-arccore' into feat/0.14
+b6a0aec460c35a7f3ff4e46a89ad5eed36aa1a06 2026-12-16 chore(app): the visibility of what a media read gives
+ae9d8e4c1f0318ed70963ddb56a29de9e7d8d34e 2026-12-16 fix(app): a song has no size in Dimensions, and two 0.14 tests
+7ba46f5112c4149229927189f615bf4d85014c30 2026-12-16 feat(archive): change a zip in one rewrite
+deff4bc2326a7bb94d4e05e64a5d0ca2912a37e3 2026-12-16 Merge branch 'feat/014-length' into feat/0.14
+a92bcf746651b68d553093c9fb59552671b7bc7c 2026-12-16 chore(release): 0.13.2
+550c02e8b0f23887737083bb34eb7229786d1a20 2026-12-16 Merge pull request #1681 from Koimsurai/fix/0.13.2
+c5e85a8ff13aed3c86be12ffde8faab5a5d4851d 2026-12-16 feat(app): Dimensions column shows and sorts video sizes
+b6a55eb12e8ddd487139a03f28f2a57a52da46d1 2026-12-16 test(app): Dimensions shows and sorts video sizes, read once
+9c3c4b069161fa9fac0c8485b816b6b0eba653ff 2026-12-16 Merge branch 'feat/014-arcpath' into feat/0.14
+50d7ff30d5b4a7a16fb91c696a7a666226a55182 2026-12-16 fix(platform): a video filmed upright shows the size one sees
+5986c05fb388e66c6c73d98eb0ca6f1b19683366 2026-12-16 test(platform): a video filmed upright has the size one sees
+5c3db2e92ed821712a39818822f3f1b1b8c5408e 2026-12-16 test(app): right the expectations of five 0.14 tests
+a39233216dfeb1dd5c3abd14315e18aac1a669cb 2026-12-16 docs: say where a path can be
+66fe424453390b753fd42cec2f1da1143988aeb0 2026-12-16 feat(app): show places in archives as paths through them
+5a2452aac6d8ccd63cbd2ac520622dd06a4f1444 2026-12-16 feat(core): the folder an item or an archive is listed in
+1f5271a69eb821e3c3ea2a6e8a62237e01a9c2a7 2026-12-16 refactor(core): one spelling of a path comes from site
+7bd535bf7db1dac57157420c1641ef3d545d591a 2026-12-16 feat(app): windows, menus and history know places in archives
+3e20dde33d6fe93cad067cc9ad9545895e913195 2026-12-16 feat(app): refuse in archives what can't be done there yet
+deae6813b0610e3cdf3a9170e558a62cf58313e4 2026-12-16 feat(app): read archives no further than servers
+8bde1490de003ef24e9bede7aa855225d3cf91ab 2026-12-16 feat(app): give tools no path in an archive
+1ae1c8635ed463464eb333b18f1062fe7d6e0600 2026-12-16 feat(app): keep places in archives from the system's shell
+35051c69165542cd2ee96232c6313f922b4f5ec1 2026-12-16 test(app): places in archives at every entry point
+d0bd40e7a6c387ac851853e530a46657f87ff633 2026-12-16 refactor(archive): put files into a zip in a place of its own
+e02eef1dbed51b4cefc645ab52783a3b4aa2d43e 2026-12-16 feat(archive): take single items out of an archive in one pass
+2cca2ddcff9bb0a79b226b8a6790c6fc6e051d89 2026-12-16 chore: tidy what the compiler found in search and FTP
+9d97ca140f0dfbf301903d42f14ba709f71d2412 2026-12-16 Merge branch 'feat/014-ftp' into feat/0.14
+dd97d1612d49d574f1591482cda6a10ddeb494b7 2026-12-16 Merge branch 'feat/014-search' into feat/0.14
+ffac1bf2937dff33c2dbd70abb03a8312860ad2a 2026-12-16 chore(app): tidy what clippy found in the merged 0.14 items
+d9bf39a973c8fc1ab3b715074e258338f50525ba 2026-12-16 feat(archive): list everything in an archive as a tree
+434a4071000f804efed1a0891bfb5478b77f6e15 2026-12-16 fix(remote): give FTP host name lookups a time limit
+dd4eb3e492913c3d96d290ff0326567deea2d8b5 2026-12-16 refactor(remote): tidy ftp refusal mapping, note FTP in settings docs
+40595a8267393b698a67f93c5ab644a24d485938 2026-12-16 feat(net): add FTP locations in the dialog, ask before unencrypted
+e49ccb0dafbc04bb5760c5a464ee70ce13d7002e 2026-12-16 feat(platform): know places in archives in menus, reveals and the log
+ee76b396b2ea7c3a317bb535c0a63496e889296e 2026-12-16 feat(remote): send places in archives to the archive code
+d890342999373dcaf54b298f2646684d70e6378e 2026-12-16 feat(search): mark what matched in the names listed (#1133)
+21c3b28e0f61b8e9c8c947f8ab181a2147d85ee3 2026-12-16 feat(core): write a place inside an archive as a path
+e204cc4e17fea4a5045541f098c8c90f53d09973 2026-12-16 feat(core): find a search's words in a name
+ba17b6a9313e8e533caeb76c62b542748c2e6a29 2026-12-16 feat(remote): FTP client with a fake server and tests
+56ad7889e4ebfe1cd7975d07d000605f4620f873 2026-12-16 refactor(archive): read and write central directory records in one place
+3ff87d2fc9cf452ace07806e2d6163fe8132cf0c 2026-12-16 test(search): no view marks what a search found in a name
+5ce5a2150fcbdd815283e0fe7e0e3df4b170a6c0 2026-12-16 feat(search): list names as typed first in this folder (#1364)
+5e52c373555f2cb494db05b67248a789488a43ba 2026-12-16 test(search): this folder lists similar names among the real ones
+c32a924769fb64d29628d870bd8da846b6b839d9 2026-12-16 Merge branch 'feat/014-sysmenu' into feat/0.14
+b3cba2048c582bbca8524fbb45004f354c60ad90 2026-12-16 Merge branch 'feat/014-length' into feat/0.14
+d328df0df786b3708b57a16369bfe64923f23add 2026-12-16 Merge branch 'feat/014-home' into feat/0.14
+2d4e9c2c999117622d5d00f192a792520679a1d9 2026-12-16 feat(app): Length column for videos and audio files (#1497)
+e939383612b791421d5fdb8231d9481e56486030 2026-12-16 fix(windows): no WS_SYSMENU on windows with their own title bar
+739e99d5ec0026cd4ae22fb9c67214dc3ff911b7 2026-12-16 fix(search): find text starting with digits in any case (#1364)
+45b0d3f55c2d8121c4d3f5f2a3c9f38cb26a1a40 2026-12-16 test(search): text starting with digits misses the other case
+eb57466fe145561d79edfbaae27148b74284b5b3 2026-12-16 docs(home): note the hideable parts of Home (#1551)
+2d47b3b9d835209ae000d574e660ca7339ed2a2c 2026-12-16 feat(settings): one card says what Home shows (#1551)
+565bf2be0482347181f2d042cf1f2f1c408d75cf 2026-12-16 feat(home): hide each part of Home on its own (#1551)
+2e365bc2f4b9f7f24b28a850d1c7b8b55806786e 2026-12-16 feat(remote): ftp:// as a remote location scheme
+78205a37c4efd9af4528da54ff34284d82b7c9ce 2026-12-16 test(windows): a window with its own title bar has no WS_SYSMENU
+d8fcd69a3e5e851c0d379e845221d5c86b4082da 2026-12-16 feat(settings): keep which parts of Home are shown (#1551)
+49f8dcb6189cf151b0ebdb7165986ee68c033a2c 2026-12-16 fix(sidebar): open the tree to a favorite that is the folder (#1486)
+38ca9214679dc33ec8096536794e808b38851f99 2026-12-16 test(sidebar): the tree opens to a favorite that is the current folder
+7515bf9d2a5fb2acd6174fc78b8450317e68ca56 2026-12-16 fix(installer): update around programs still running from Arke (#1739)
+98cfb14d4fe46ce088867cc8cc62eb014c14e2f1 2026-12-16 fix(installer): bring the old version back when an update fails (#1723)
+f5b1bf396050b6cef7472b1528319fb9026adc56 2026-12-16 ci: keep the most requested features issue up to date (#1717)
+8e7a4a337efd4d267ca99960077dabf84375579c 2026-12-15 feat(menu): open several selected folders in tabs or windows
+9c37a71362391c004b51ce87dac07392a77b2fba 2026-12-15 fix(eject): let Windows finish a writable disc first (#1678)
+7e78cb6b3d8aabad24795364e29ee71a23e4858a 2026-12-15 fix(report): leave out Windows' own libraries that name no company
+ae9287438951bcbeba6a83748e6871c5b563c35d 2026-12-15 chore(media): an import only Windows uses
+dd1e8d5731e619eefc54aca19258f19a130a383e 2026-12-15 fix(menu): ask a packaged command for its state before its flags (#1691)
+d96d1ab4180525cb2f5b9365f68a46de99f385c5 2026-12-15 fix(sizes): tell the lists that show a size, not every window
+cb3b0f9e0155524a93248c623ffafcffc458373d 2026-12-15 test(remote): delete in the left pane itself
+c2de20e2d12c5b61fedbbea56daa7b81d77e8568 2026-12-15 Merge branch 'fix/0132c-g-misc' into fix/0.13.2
+2167258fe05db9f13b6ea5b688404d9678591678 2026-12-15 Merge branch 'fix/0132c-f-report' into fix/0.13.2
+bf0e22e7cda8453acf6c955a0af2dd02e69ceeb2 2026-12-15 Merge branch 'fix/0132c-e-a11y-linux' into fix/0.13.2
+37e31969d65c198adb3d2fd7320e032350a8f2ba 2026-12-15 Merge branch 'fix/0132c-d-remote' into fix/0.13.2
+bd988ede1a971b1c2215c73b3b0f897bd5a274da 2026-12-15 fix(cloud): show the cloud on folders holding online-only files
+5fb87d9d4e1e69fe058483247f1cb600a87600e1 2026-12-15 fix(menu): stay open when an extension's window flashes by (#1707)
+bd3d7f5751e817c821bfc23c8198d07d9bf07c91 2026-12-15 fix(ops): keep no cell guard open while asking for a drive type
+f9ed2e9da1b7de972c9c0054faad7cfd3a662251 2026-12-15 test(report): use neutral library names
+a2467004ce21af3ba52bcb1e19e936107dc494e9 2026-12-15 fix(menu): list nested submenus of a packaged command (#1691)
+0b3a22d6a6fb6405dfdcb5402891c04df23c8056 2026-12-15 fix(report): add version, libraries, crash, menus and scaling
+e15a1536ead74e6ce46499050dbfbffa375dce06 2026-12-15 docs: typing in the list makes a sound when no name matches
+61f044e4c0b6acb8c16088abb959fcd07c44da0e 2026-12-15 test(menu): a packaged command lists nested submenus (#1691)
+02f0e657139f8750313fdc607e78822146012b2e 2026-12-15 fix(layout): keep the keyboard on an item of the editor (#1690)
+2097488abc6554161d274760e1a1f32888cc4e70 2026-12-15 test(report): the environment names the version, libraries and display
+47f7c9a1e6969f652ce2c31860d231e7ff36239f 2026-12-15 fix(sizes): update a row's folder size when its contents change (#1349)
+1e5f6e09b5c9c90a8763a2c03bc9211c03708339 2026-12-15 test(layout): the keyboard is always on something in the editor
+8906430532eb6e397f51bb93ef079a1f33ba6fda 2026-12-15 feat(platform): read Windows version, libraries and scaling for reports
+834a3c27876c2a6924762c55a9d7a77937b8aa0f 2026-12-15 test(sizes): a change deep inside a folder updates its row (#1349)
+b3c4796d092a18d53766bb96d08c57ca434ac700 2026-12-15 refactor(media): use core's is_unc instead of a copy
+573142d7a0b73e6ca109905f4da6c7e3f9dfcde3 2026-12-15 refactor(net): fast copy's network check uses network_hint
+df23f709360c2c32dfda44cdbd3b5cd00ffe421e 2026-12-15 refactor(net): the platform layer's network check uses network_hint
+9b75b6201d027f784aaae75f9d0b9b88c7da3961 2026-12-15 refactor(net): core's network check reads paths through network_hint
+ac84899952abf20ef08ad6e68e7022581b0467b7 2026-12-15 test(net): every is-it-on-the-network check must agree
+2db9369be510d5df3e61f501e712e84f6a6190d2 2026-12-15 fix(env): follow the system's environment variables live (#1568)
+42fc50464ae655737f038db50c9619d79c20b6f6 2026-12-15 fix(ops): one log line per failed operation, with no names
+6e799c70aab98c1efe5a8067a68ac5beeecd034b 2026-12-15 fix(sort): offer no created or dimensions sort on a server
+2a2cc72f610b6bb926dc5f915da619429416dbb7 2026-12-15 test(sort): no created or dimensions sort on a server
+a351789210b0bc3c7115363122461dd105d7b438 2026-12-15 test(env): variables changed while Arke runs reach its children (#1568)
+bc836121a196b96a3baa78e53a5b7656fd58fb10 2026-12-15 fix(a11y): read what the view shows of an item (#1687)
+ae11ce539be70d626ce9ad6b8678f7928226e409 2026-12-15 fix(remote): a change in one pane reaches the other on the same folder
+04736dd4fd08511a4539bbdfaf8fa4c542a42242 2026-12-15 test(ops): a failed operation should leave one line without names
+1bc6bd95ea4f08c59ef8f80837032caff0c26502 2026-12-15 test(remote): a change reaches the other pane on the same server folder
+f84944a532fad9331f750d9880b472cfe292d40d 2026-12-15 fix(remote): Ctrl+N on a server folder opens a plain new window
+af322ebff4e4bfe4764ca658e7a8ef20aa4f2c83 2026-12-15 test(remote): Ctrl+N must not open a window on a server folder
+b060c9630e3184e0d534c178faf9074a0a479d21 2026-12-15 fix(remote): Alt+Enter opens no Properties window on a server
+4e9b8b4c038ee7a89e76f62bdaeb3310597ae925 2026-12-15 test(a11y): an item is read as its view shows it
+3c4be9f3619a3e27963a2fbd0ed8824cb069fe31 2026-12-15 test(remote): Alt+Enter must open no Properties window on a server
+9e8de3c944ecf0fbfff436aea627e464359ab3f2 2026-12-15 fix(photos): pictures on a server show their icon, not a blank tile
+454506bd07504117f822e013bccf099bd5cc9d51 2026-12-15 test(photos): a picture on a server must not wait for a thumbnail
+49f7b8726dca7c2023b98079e92cb8b14b49db5d 2026-12-15 fix(list): keep the dash of a cut name that starts with one (#1345)
+c4541462006aa5b408306972c5972e8fe6d0411b 2026-12-15 fix(release): ask for a new problem report if the issue still happens
+cd7d4fa55fc0e9dae2224beb71335cabfcfdf32f 2026-12-15 test(release): the release notice should ask for a new problem report
+ad9e996a4dbe5988cb0773ed1143071610b37529 2026-12-15 test(list): a name cut after its leading dash keeps the dash (#1345)
+8c1f89a8356f3627ee5b8f1696401398ecc4028a 2026-12-15 fix(report): say how to bring the whole report into the GitHub form
+a9da23bbef2416701a36991874f31da6362375ba 2026-12-15 feat(list): a sound when no name matches what is typed (#1693)
+2ac7d530316729a8cfe722946e81f6c5220a18d1 2026-12-15 test(report): the page and the form say how to bring in the whole report
+57a8055a36a3ed718b409d37d2af26e3e4dd0ebc 2026-12-15 test(list): a key no name matches plays the system's sound
+f2c7f3f62f540bd36524ba79013dffef7ecaf6bd 2026-12-15 fix(report): put errors and their surroundings first in the address
+d65e21e89460f435c61d0a5688485f8ecd354639 2026-12-15 test(report): the issue address keeps errors and what surrounds them
+11cfe1fa2ad31ee4be5f4f441ed3e18b916a27d4 2026-12-15 fix(core): treat a symlink to a folder as a folder on Linux (#1703)
+86cda067ae136b1a73cf6ed7995f02aca78a27f4 2026-12-15 fix(remote): RoutingFs forwards the local folder size walk
+938e2e400d3192795507a05b20e79fd9fe619153 2026-12-15 test(core): a symlink to a folder is a folder on Linux
+c88b5136c78a42d68b522612b33fc9a22fb4af49 2026-12-15 test(remote): a local size walk goes through RoutingFs unchanged
+2162da92beb72d96731b58bfa8d3fb7108c587a3 2026-12-15 test(source): wrappers must call through, RoutingFs included
+b7f01d1b45b16bf136e5b00a0f540c1ad81d58ab 2026-12-15 fix(places): skip only the sync root that can't be read
+21455481f5023af06ebe754795f8bfc1c05c8d22 2026-12-15 fix(hotkey): record Alt+Shift with punctuation as a global key (#1688)
+36c53de4416101c4417e84ce8244f09d17e32c18 2026-12-15 fix(linux): refresh the icon cache after install.sh (#1704)
+27092e33e7c5823453108ff9959181b937b6acd9 2026-12-15 test(hotkey): Alt+Shift with punctuation as a global key (#1688)
+37c7413bcccccea7ed55fd4077ee794f26ef595d 2026-12-15 test(places): one unreadable sync root must not drop the list
+f8b1511e73d4bc8fc9d702fe8cd3b5b5b8ae2ee3 2026-12-15 test(linux): the installer refreshes an icon cache that is there
+d91d04787d3830dbf58cd876ed297b72c3ca1cd6 2026-12-15 fix(pages): show the covered pane's notices on every page
+33e6f8a94121ed230aedda1d99de3187ae6b9340 2026-12-15 fix(undo): Ctrl+Z on Home, the Recycle Bin page and in the sidebar
+85462c115a1e136f78b4aadf912614b5ecb57609 2026-12-15 fix(ops): say what was deleted for good once Windows had asked
+983771483082a144dee0e78a037d0032bd37755a 2026-12-15 fix(ops): never let Windows delete a batch for good unasked
+ecfd3585827f507cfd65b3c8ed525a391a6ad863 2026-12-15 fix(sidebar): keep the tree in step with undo, moves and renames
+b32dceb655abb3bef92465f49ba1e4c3e0d0c770 2026-12-15 ci(perf): room for the shared marks and menus, and a lint on Linux
+70d70cdfd5f13be1ab1f795615dd33fc1bb1975b 2026-12-15 test: menus with the row of buttons, and the Properties question
+689c80f75ee8e3fb76f5314e0a19a75ea3c74382 2026-12-15 chore: format and lint the second batch
+cc42264c392fcbdd6a9ea025e607073f5859c7e5 2026-12-15 test: a lint
+d43de941b252ff351d09cddf098bf01bcb665371 2026-12-15 fix: join the batch's renames, undo and phone rules
+76da326b4eeee9255a3832437b938247f3d56526 2026-12-15 Merge branch 'fix/0132b-b-menus' into fix/0.13.2
+4382ce22b67838d923cec34ac702ef4420a17f3d 2026-12-15 Merge branch 'fix/0132b-c-actions' into fix/0.13.2
+3ac61de0b3f9e9a64f1ff0ad6e0c4c4e73186440 2026-12-15 fix(sidebar): offer Paste wherever files can go
+d65e7c4d7c86dc0aba43d3ffa54daa09cf941f02 2026-12-15 test(sidebar): Paste is offered wherever files can go
+29e0ae09bee75473a73a592bee89201526bcb167 2026-12-15 test(drag): list every place that takes a drop
+67ad350cfcdf31ffb10c819705ea273cd1f5947a 2026-12-15 fix(workspaces): bring the replaced tabs back together
+a74d49ec5260208d9aad7df69bd79f7078bf1a47 2026-12-15 test(workspaces): one Ctrl+Shift+T brings back the replaced tabs
+7687d7dcf622a43ca940886a6487991f9a9ebaa0 2026-12-15 fix(undo): shortcuts, Move to new folder and restored items
+d2293b06ca3b0e1fe25fc97919066e9ace97e59d 2026-12-15 test(undo): shortcuts, Move to new folder and restored items
+f97d72a4043f7c6a50c1fb556fdd05a78c0356b2 2026-12-15 fix(archives): undo exactly what an extraction made, or say no
+afcffadcba8aaef5ced34aeaccea3b571fc6047a 2026-12-15 test(archives): an extraction can be undone, or Ctrl+Z says it can't
+a8d997495aa916111b65f055b9e72d14b8b36b53 2026-12-15 fix(paste): refuse a folder pasted into itself
+29e293f2ce97a806af149b077da13050fbaeb528 2026-12-15 test(paste): a folder is not pasted into itself
+c2ef51f57cc7bd1127093fc291590f74b4276082 2026-12-15 fix(tabs): Ctrl+Enter opens every selected folder
+2f7596c33157c4fa47b6276465c6d6d2a4a6ce29 2026-12-15 test(tabs): Ctrl+Enter opens every selected folder
+b64418aac4221e276574663f3a64eb480c210e0d 2026-12-15 fix(sidebar): say why something could not be opened
+812b0a46b8c467b3a5edb822c95846fc4563f0e5 2026-12-15 test(sidebar): a place says what could not be opened
+93dc9384cc416c773e226c9ac7d23d1265d17f01 2026-12-15 fix(favorites): undo a removal from the file list too
+ca29b7b25c6857a5d026796c30ffba457d4ef33e 2026-12-15 test(favorites): removing one from the file list can be undone
+0c12327a0974243ffb5cc5425d2b01f6e227328b 2026-12-15 docs(design): where an item's look is decided
+f5320960f7c9930564f66c608ed1f0949f11b048 2026-12-15 test(menu): a row has the same icon and key in every menu
+9e31024c7ad5abadedb34e6945a7028a76f7984d 2026-12-15 feat(sidebar): cut, paste, rename and delete a folder from the tree
+cadc9a11e41e6bbb2b47dd9046779816c358eba2 2026-12-15 fix(preview): list a folder by the file list's hiding rules
+e714a30fe1edb6903fd327d7b83e0d86335dd337 2026-12-15 test(preview): a previewed folder hides what the list would
+ae90afbd4cf94ea150fe35aa1202224440254f25 2026-12-15 fix(home): name recent files by the extensions setting
+f52d5d0f4d6d9b4f1944e8edd70b35bd029c1945 2026-12-15 test(home): name recent files as the list does
+837069129d5b00a9abf5332cfa66f52c8c0d03e3 2026-12-15 fix(search): check boxes in the results when they are on
+9783292c3b94337ee12f3271096d255ba095643d 2026-12-15 fix(search): show the folder sizes that are known
+c1cf8471f6e9736c76e5ddcf415dd6bfe7b8a049 2026-12-15 fix(search): draw the results as the rows of their folders
+b760836e7f33c82760d1250b125cf5fd823a901d 2026-12-15 test(search): name and tell hits named by their whole path
+c4040d875d1ad624b0fed7e7bd3785642b696854 2026-12-15 test(sidebar): cut, paste, rename and delete a folder of the tree
+d0399472f89da94928434763840a7ba423c583e3 2026-12-15 test(search): marks, folder sizes and check boxes of the results
+2c524158b20e605f5257819f7d26cef7b6a00f01 2026-12-15 fix(photos): mark items as the other views do
+ab4dba1f7c246970a2135b7889adc1e4bbe538a2 2026-12-15 fix(home): copy a recent file, or make it a favorite, from its menu
+ed5afd5c702a0810c82e86bd6fdf5c600c6bb4c0 2026-12-15 test(home): a recent file's menu copies it and adds it to favorites
+6f93c03d46c8b7419021bd77458007ae13fb470f 2026-12-15 test(photos): a photo's cloud state, and a hidden one faded
+5061c0103afca44e1a0e56aea3eb8b3a95053fa2 2026-12-15 fix(list): show the cloud state in the icon views
+f584faebc3c994cf19d5b84edadf6199c8214c86 2026-12-15 fix(menu): open a place's menu as the file list opens its own (#1535)
+56e0a574cc91650dd07d0754e56d003728d96d0d 2026-12-15 fix(list): dim every item the hiding rules call hidden
+2ed7cb6ef4df1ae6b3600141622c0b11e16fc7ba 2026-12-15 test(list): dot names that count as hidden are dimmed
+0d119e496a039ea7d5ac71150322e1a07c8260ce 2026-12-15 refactor(list): work out an item's look in one place
+43798bc5e9a50e35fc90c8659a8d4a71d144f862 2026-12-15 test(list): one table of items through every view
+c3d8f7b5159aaa749ae90d1792b44867edafa476 2026-12-15 fix(properties): rename by the list's own steps
+a566f540b9bea5e84ee1a72ecfd70607194a9436 2026-12-15 test(menu): one table over every folder and file menu (#885, #1535)
+4180b01bbc3d279772c6b730c71b6605e49b2cd7 2026-12-15 test(properties): renaming there asks what the list asks
+e589275e0d965c34389c2fe0ccf7f6c9f2dd3f68 2026-12-15 fix(paste): make the pasted file in the folder it was pasted on
+031acadd1ed68f1a31d0aed227a18329028b8af0 2026-12-15 test(paste): a folder's menu pastes a picture or text into it
+fddd1c9d2f86ce2bbc8a1cde4bd7ee73fce015e9 2026-12-15 fix(tabs): favorites and every tab follow a rename made in Arke
+0374d8b351e8e8fa7b0bbd67186cb131ffed1e9b 2026-12-15 test(tabs): every rename is followed by tabs and favorites
+8f59c9edf304c074abecd5998eee2882c35aa4eb 2026-12-15 fix(path-bar): open a web address in the browser (#1627)
+907e27e5330dabec284c55e9a49a30386e2019b8 2026-12-15 test(path-bar): a web address opens in the browser (#1627)
+4225011cb490b6636e4260f0cbdf85f622a64a5c 2026-12-15 test(tabs): the pinned tab test is written with Windows paths
+1c922a695c8149df21a200b103d25a8ca0d0357f 2026-12-15 test(tabs): measure a pinned tab by its title, not by the font
+7fd1f86a693fcb5c0bc48b575aca230a7bdf6198 2026-12-15 fix(list): a double click needs both presses on empty space (#1675)
+aed1ac9f2585fe9fe7cd2570c780c91f72bc0080 2026-12-15 test(list): wait for the refused page to come back, and a lint on Linux
+b8bb53ceedf1cc1a7ca4af9898ed60b758e7c658 2026-12-15 fix(net): keep the user name as typed, and remember .\name too (#1650)
+ded8c1c2a837d61e0ca545811a9c34d68fd060e0 2026-12-15 chore: format and lint the merged fixes
+f3862fb809c41543134f1bdbe7dbee1099a1ea7d 2026-12-15 test(preview): cut the UTF-16 head inside the pair, not before it
+6e121ebec25b9931d24cc550f079ba1d1c8e0487 2026-12-15 Merge branch 'fix/0132-e-preview' into fix/0.13.2
+e3b24b74bd172dd3bd5addcb1d80e9b1a7ee49df 2026-12-15 Merge branch 'fix/0132-d-sidebar' into fix/0.13.2
+7fc128e174ce6fe2a5dc64ac7b56f84ac75889d0 2026-12-15 Merge branch 'fix/0132-c-window' into fix/0.13.2
+1669014885deca949fc68e9075269e79d23c92f0 2026-12-15 Merge branch 'fix/0132-b-ops' into fix/0.13.2
+effb213930be11b9b639146ea5d98ecac1ef47f1 2026-12-15 Merge branch 'fix/0132-a-loader' into fix/0.13.2
+5da5473173b22e339e34d0502888bc7a83b4f97c 2026-12-15 fix(preview): keep the frame's least height in a tiny window (#1625)
+f36f4e342392f741582ecccd93df327992c1056d 2026-12-15 test(preview): roll the window up to a few pixels and back (#1625)
+938d5541b50e88789b05e1c6f887f781237afd14 2026-12-15 fix(update): put a background update in off the UI thread
+d696fde3898d9f90caf9844b581168af9461ebdb 2026-12-15 fix(list): buttons over the empty page are not empty space (#1675)
+c8e4e2747b741f45a6ec40a29f3341ace6ae0c5c 2026-12-15 fix(dnd): move dropped files once they are written whole (#1656)
+b3cab25bbaa579c3f3cfcb10394582b1b138ce72 2026-12-15 test(list): a quick second press on Retry does not go up
+72fda54fad1273b3d4c88a619c618cb7d35b5670 2026-12-15 fix(toasts): the toast stack takes its presses
+2419754cdf750d1f9b2bdd947f10e6c1f36f55d1 2026-12-15 test(toasts): a press on the notice does not reach the list under it
+bb5157fd876c3178dc5263eff1afca6dee54b895 2026-12-15 fix(eject): detach a mounted ISO with the shell's verb (#1622)
+23b0f0ccfbc4af317cc801dfd482c471b4591d66 2026-12-15 fix(nav): don't select the folder under Home when opening one (#1506)
+fdc5737b746c2b2655e0c411dc1473c3e2f70bda 2026-12-15 test(eject): detach a mounted ISO instead of ejecting its media
+90afae3efe10ffb211619c541641d0348944164e 2026-12-15 test(nav): a folder opened from Home has nothing selected
+ae58d4a0237d21636f58590aa1e6592644f9841e 2026-12-15 fix(tabs): size a pinned tab on top by its title (#1513)
+8bf7b931552bb73471c085d17113337a9881be3c 2026-12-15 test(update): a background update leaves the UI thread free
+284b1db79a3dcef5110a1f28ddfdd8fb304702af 2026-12-15 test(tabs): a pinned tab on top shows its whole title when there is room
+6f09a1ecc8dba536caa53a5b4e09014615d7924a 2026-12-15 test(dnd): a dropped file still being written arrives whole (#1656)
+06e8ff11780b4229737ba3f4943b5a9db5a6a2e7 2026-12-15 fix(sidebar): show the whole name of a cut-off row on hover (#1672)
+4a22262ddbcb1d485ade3b0fda42402d01d766cd 2026-12-15 fix(ops): refuse to rename a folder still being copied into
+a12b718bf83e5ab567f130dec73fd2b3d663793c 2026-12-15 fix(dnd): let File Explorer copy dropped files in the background (#1583)
+78c59ac7c9ab84d764aaceb69c81c10c12784c01 2026-12-15 test(sidebar): a cut-off name shows whole on hover
+c7bc6cd12da8e335587c0d4274cfa1dad01a8513 2026-12-15 fix(sidebar): check pinned folders for subfolders up front (#1585)
+232cfdf11132d06991b7207f74175ded54c8e5ef 2026-12-15 test(dnd): a drop of dragged files can go on in the background
+f481e3ce931e01e087757c2a309bda38ff253ec0 2026-12-15 fix(net): close the dialog when a login could not be remembered (#1650)
+72daf7d1779b9e0d125d7fab6693240c818357f1 2026-12-15 fix(app): open later windows beside the one in use (#1652, #1185)
+623356fe0f0921deaca79df91b4a9aafd288ae0c 2026-12-15 test(net): an unremembered share login still connects (#1650)
+5e9c017300965f707761f9da8810f7c5773d8484 2026-12-15 test(ops): a folder still being copied into isn't renamed
+d1139a1275b9222b86450d9174636eda2822e609 2026-12-15 test(sidebar): a pinned folder without subfolders has no arrow at first
+588613f43472c28e182e942695dd68483a3a8972 2026-12-15 test(app): place a later window beside the one in use
+7c0286ecd97e42149d00eeb631a3dbb4cc068282 2026-12-15 fix(sidebar): list tree folders by the file list's hiding rules (#1570)
+728592b53d843104ac846cfb4a586c8bcc97b7ab 2026-12-15 fix(list): select the item after several deleted ones (#1587)
+60c4525e1397e364a5f788d1c356651c3126878c 2026-12-15 fix(net): remember a share login as server\user, report failure (#1650)
+a127afa02278ee89dab5aed8842711a8fa1a5d50 2026-12-15 test(list): several deleted items select the one after them (#1587)
+ea041caf6a578752c5e47781a74bf75492d83508 2026-12-15 test(sidebar): the tree hides and shows folders like the file list
+b13fbaa016f4e5797f4eae0bfb6a798758dd6406 2026-12-15 test(net): credential names for a remembered share login (#1650)
+b6fdf1792286006efbd4bed799d3eb4aa5fa4c55 2026-12-15 fix(remote): say why an empty SFTP password found no agent key (#1628)
+5f4d8c826950e02cf5c5a7b5add7b93f036bdf5d 2026-12-15 test(remote): empty SFTP password says no agent key was taken (#1628)
+76587b56ac278b5d3465e1912bbbdffa61fe1b1e 2026-12-15 chore(win-e): log what became of a Win+E the hook took
+91203d44240383ba4063b4c1d4147e6bd8a593c9 2026-12-15 fix(ui): Shift+Up/Down select to the ends of a one-line box (#1593)
+12a30cdff89ef6274527f03f2797491d0c74b55d 2026-12-15 test(ui): Shift+Up/Down select to the ends of a one-line box (#1593)
+8bc1c14b2283171127215171bad30064a5d68733 2026-12-15 fix(shelf): make each key once when applying a check (#1648)
+302fc2e21b687e9ab85bdced949f414dd80030a2 2026-12-15 test(win-e): cover whole Win+E presses through one decision
+35e24ec94c0acef8287e1b08fef2444a8428e7b6 2026-12-15 fix(preview): cut UTF-16 text on a character boundary (#1573)
+e06431d6facbc429a4cd790264a99f26e9d436f1 2026-12-15 test(shelf): applying a check must not remake keys per item
+91708c45dc13aec2ed8b0fef1f8bb116753d842d 2026-12-15 test(preview): a UTF-16 cut must not split a surrogate pair (#1573)
+5a28f1f2586229a76b6e126648c24d8e5f243e5c 2026-12-15 fix(search): match text at the end of a non-ASCII name as typed (#1648)
+e6e3de551daa95479417dd9e96496bbe3085856f 2026-12-15 fix(types): tell go.mod and other .mod files by name and content (#1607)
+c46bda29366ba8da808a0c73077b82d8adc56fb1 2026-12-15 test(search): non-ASCII names ending with the text are exact matches
+54ebe60e016d0affb6001886c46c4b6d14f1ba77 2026-12-15 test(types): go.mod and .mod files by name and content (#1607)
+f40cf986a0aa55653f495853b3c9fc5682790639 2026-12-15 fix(loader): remember a result taken before work returns (#1638)
+ad8e82bf2307f8baa9bd206923f6ce30e9476776 2026-12-15 test(loader): acknowledge before work returns must allow a reload
+e603ffd4a6db80aa7f6cf0a32afac6c4cd1adc3a 2026-12-15 chore(nav): log only the first message of a sideways burst
+8d89c76a40b0c19e12bc8787bc2ad100abb8eaf4 2026-12-15 fix(nav): take a precision touchpad's swipe in pixels (#1635)
+964b09b17e0c13793ec492e7bd989c7c0eeea656 2026-12-15 chore(nav): log what sideways scrolling a swipe is made of (#1635)
+bed81cd4256df94d73d3085cf91716669eec5ab2 2026-12-15 Merge pull request #1668 from Koimsurai/release/0.13.1
+208b958f4bc110e8597341e5a8e78b85eee73569 2026-12-15 chore(release): 0.13.1
+e0d5760b3c4fa64e50a6e1749b899667b1cccf6d 2026-12-15 Merge pull request #1647 from Koimsurai/fix/0.13.1
+2489b337dba13a0b8289c766effabe1658c7544c 2026-12-15 docs(changeset): items too big to recycle are asked about (#1132)
+44811a029c7754d788b81e24a5d79b68f5928c19 2026-12-15 fix(ops): ask about items too big to recycle, as File Explorer does
+96c85c3519bd754fa2100171e6bd8133d309537e 2026-12-15 test: name the dark red the sheet colors test draws
+188921fc1c39825c543079d828397597bc48651b 2026-12-15 test: list the menu's kept shortcut texts among shared state
+ed81e208b71e1339db91853461f930767a573acc 2026-12-15 fix(preview): keep colored sheet text's hue in the dark theme
+fb4fdab7b2a4f3b444fe55b2afbedf88601bd140 2026-12-15 fix(menu): keep the window's icons and keys in a folder's whole menu
+3a1a48053ec2d0fa33381b1b5b7c0c7e49c65d36 2026-12-15 ci(perf): raise the exe size budgets for 0.13.1
+3ea94b99c708db9fca0439abacf7759a56713fac 2026-12-15 test: make two tests hold off Windows and between frames
+3e45f7389bd5091cb55f327c2d9bbdd250aa75dd 2026-12-15 fix(menu): drop Windows' Terminal row from a folder's whole menu (#885)
+452fc9bd6ea6f8e9abd7af5e25fcbb2c9f2e075e 2026-12-15 fix(preview): show a sheet's borders, fills and fonts (#1402)
+0df0fbfe6332150440dd530eea32a5d219d8a41b 2026-12-15 fix(menu): show More options' items in folder menus of the window (#885)
+835ed8052a1ba368c6b0b09bb56ea704b895f40b 2026-12-15 fix(thumbs): ask again what each drive is when drives come or go (#1380)
+06f52f40d313d6d54addaa4304901ee01c87f6ac 2026-12-15 fix(report): copy no more than a GitHub issue takes
+6fb925f2eb5326dc30c3eaeb22655026c47b16b6 2026-12-15 fix(thumbs): ask OneDrive for online-only thumbnails
+8c74367961c8391cb5d15d1632bd287b5d040287 2026-12-15 fix(menu): open the share panel from Arke's own window
+1c497d3374f72fbfb17e39478b8e7ec8187ab52f 2026-12-14 fix(archive): give extracted items the archive's dates
+98de8674e3a665fd147f5b8bfa6de70a90f03e34 2026-12-14 fix(home): keep the favorites while the sidebar lists them
+bb3b933b5c0aa4b73c5e42aa197a75faa2cd9458 2026-12-14 fix(confirm): take Enter while Shift is still down
+560f332d949303b307520c097e57513f942a5efd 2026-12-14 fix(menu): Send to never moves the files
+99f55cbcc69059b8d11ac4bf26518efcc47ceebb 2026-12-14 fix(photos): don't settle the wall before its headers are in
+a46964e81208607e7505d05aeae8258db80bb766 2026-12-14 docs(readme): say how to support Arke (#1620)
+dc73028b14fdc97905f67912e80e2ccc8ec8c761 2026-12-14 fix(thumbs): ask for a larger thumbnail when the icons grow
+49d07a8a7f52fa7509fed10841abfd4f199263ab 2026-12-14 fix(ops): name Arke in a portable copy's notifications
+e392d346aca0719cb3b1aa6119d80a84df3ac37b 2026-12-14 fix(ops): count a minimized window as not in front
+69363a7fe9f763c0bcad76d3fc61577062226867 2026-12-14 fix(menu): give extensions a folder only for its empty space
+52584ae0f3ee666de7502887e4b46f68660b623b 2026-12-14 fix(cli): open a drive started from PowerShell
+b6fa0a778f77a944c027cfaeba3dfd135c010fc6 2026-12-14 fix(ops): notify too when Arke is only minimized
+8d49866845fae2d97413102e9231340a2f33dc14 2026-12-14 test(tabs): stack the tabs while the highlight moves
+29369206b0db570791836a1ae47fb08100995278 2026-12-14 feat(ops): notify when a long operation ends in the background
+d0ece8429912f4e437fa64232a69670e20ddabb1 2026-12-14 fix(tabs): keep the tab stack's card under its title
+5bf61b5f86741b6c060d40dcd83034ca42cbd143 2026-12-14 fix(photos): lay pictures out from left to right
+7a1ebee7d8aef3108aa176011dc929809f5ac45f 2026-12-14 fix(tabs): let the new side of a split pinned tab go anywhere
+887a35af63f6f69454469f58f8e3ef376832af15 2026-12-14 fix(photos): lay the wall out anew when sorted back
+eff31c2e20d0c775a6dfe6df0220ba4a8a99a406 2026-12-14 fix(a11y): read out how far a long file operation is
+ffcbff180ebc92cea09f948928c45fd355f8244c 2026-12-14 fix(a11y): let Enter go on after a choice for all taken names
+4debad219a66ee0b2f26d8587e825abf6392c342 2026-12-14 fix(photos): leave no holes at the wall's end
+569041462ac01a14b2c897f78001ae4e5d3583df 2026-12-14 fix(menu): keep Delete from deleting while a context menu is open
+039d9eab72786203f81d75b2c8184a42b243fc64 2026-12-14 test(clipboard): a copy asked for during another goes after it
+f8312e9fa695913ce295915f07af89b2b1850f3d 2026-12-14 fix(preview): line a merged cell's edges up with the cells beside it
+b9d40a30912e6d24784c560564528c6b29d2a065 2026-12-14 test: list what the clipboard copies share
+aefd528b1f19962a0ab65db0b70a43ed5c679264 2026-12-14 style: settle what clippy says about the preview fixes
+b96f6236356cc7c3bdd69edc9ceecf22a6a4684c 2026-12-14 Merge branch 'wt/0131-index' into fix/0.13.1
+bdfdf221e0dd8f0c8b61fd5c7aacd1eeb6b1061a 2026-12-14 fix(preview): make only small HEIC pictures again, not video frames
+acf81e9009723fa12941a2df3a5be12d79d8db5f 2026-12-14 fix(search): index the other drives when one can't be listed
+f95778233ab668af46773c559d79526ddfdb02e2 2026-12-14 Merge branch 'wt/0131-preview' into fix/0.13.1
+b6aec05fb17d361215c6f1259a634e4fabfeb4d2 2026-12-14 style: settle what clippy says about the 0.13.1 fixes
+f391dda9755f1f7846a4ac2c3a3a782510738ade 2026-12-14 fix(preview): draw merged cells in the spreadsheet preview
+94577c1dbc3ca5b9d67c9b84ab2427ff5ec30cb7 2026-12-14 fix(installer): name the right installer on an x64 PC
+7d64b4742438ac47a4549fb945cdcac8e59c322b 2026-12-14 Merge branches 'wt/0131-menus' and 'wt/0131-keys' into fix/0.13.1
+5e6b28bd4c3d4cb2398730ad7737281488fa5502 2026-12-14 test(sidebar): wait for the favorite's folder before pressing F2
+d02e99afcea9831ad3bcb03a6653354d3319625c 2026-12-14 fix(sidebar): line up a split tab's folder icon with a single tab's
+f966be76e11cba49811a1b428860a421fea16bd9 2026-12-14 fix(menu): show the rows turned off in settings on Shift+right-click
+f9e437cfe6bbd5bd5e8d68969afa9c180e34e4ac 2026-12-14 fix(sidebar): line up the Recycle Bin and Shelf icons with the rows
+d232b72d8c599f809cdfedd93018e7b92df77330 2026-12-14 fix(clipboard): put a server's files on the clipboard at once
+c2dc0b539246c9da0f21da0ebd8be5e4dbb737a9 2026-12-14 fix(preview): ask Windows for a picture the size of the preview
+7e44ac876d6e0a688a30c09a5fdb300fbd5c7381 2026-12-14 fix(settings): make the shortcuts list one Tab stop with full keys
+dd6a00f84cee8da997c3ce349053879069521759 2026-12-14 fix: keep the preview pane's room while Quick Look is open
+8b4cc823cf9538028468b4335eace67a786277bc 2026-12-14 fix(menu): hide Sort by with View in the menu settings
+519529e964ca0254bb60d5dbac39fc9819a9cb9b 2026-12-14 fix(a11y): give screen readers the search scopes' shortcuts
+42f7b74e195eca94cf3f0ec8ee7f67798b788c30 2026-12-14 build: give the version only to the app and the index service
+11a423538dcc4866582febace37fbf83c2442c25 2026-12-14 docs(readme): add a Linux beta badge (#1557)
+53ffb1232380f340095d44a1e69ce06e848e84d7 2026-12-14 docs(readme): use Trendshift's dark badge in dark mode (#1555)
+8a1a3fa042592cd3a462ec100fe517057791c984 2026-12-14 chore(github): ask for one problem or request per issue (#1493)
+2f9181e36e1dc12c8f387365fd9bc54406926349 2026-12-14 docs(readme): add the story of the name, rankings and star history (#1553)
+2a61a5d3348b47fd65145ce564886a84bc4fc95f 2026-12-14 docs(readme): catch up with 0.13 (#1547)
+20473fe4a9297c510bd8abe89cb74c77b3079207 2026-12-14 Merge pull request #1549 from Koimsurai/docs/readme-pictures-0.13
+df7f02dfbcaa9b9dbd0ec75df04388db00b83019 2026-12-14 docs(readme): pictures of 0.13 with its new file icons
+6b6d500f691bc3ca1f09eed1a6cfc7e79f7d3107 2026-12-14 Merge pull request #1543 from Koimsurai/fix/publish-in-one-go
+04ad843189a0d056717ef63aeed8730db64da4cb 2026-12-14 fix(release): publish only once every file is up
+7db1aaf2412e0f65cb93cb7c0c99de43bc2f611d 2026-12-14 Merge pull request #1521 from Koimsurai/release/0.13.0
+7177f1f5ea483ad9d52024ad9afc4bf20ae1e325 2026-12-14 chore(release): shrink the highlight pictures
+50c8ebeb2d4eefbd8169e60bb17525a7339a4c0e 2026-12-14 chore(release): 0.13.0
+b7254b96c246b9927871c9611f3a24505cf2d61f 2026-12-14 Merge pull request #1498 from Koimsurai/feat/0.13-highlights
+300a94e783d22532a33d1d27cee001db7460b8f1 2026-12-14 fix(dates): write this year's dates in the region's order
+1e725b5acf340ffd2046e278a96127d247298e04 2026-12-13 fix(drives): list a BitLocker stick as it is plugged in
+0eccce3bb403774638df6fe7e74a294e22555f9d 2026-12-13 fix(home): show the hand only where one click opens
+551503679b81ffc43115dc25b3ac81eef410b3a5 2026-12-13 fix(quick-look): keep the volume and mute of videos
+807e67e24866458cbd08fb5f4a927cf82682fa05 2026-12-13 fix(list): select what the marquee covers far down a list
+07635544e38a1155e16b66c9a9e3771edca8aa89 2026-12-13 fix(sidebar): open the menus' submenus beside them
+3e32475031985ca90997ebdb556a4bf03cb99a52 2026-12-13 docs(changeset): highlight cards for 0.13
+cc56eb5e245774664d725320222987cd3031d705 2026-12-13 ci: tell issues listed without commas about a release (#1484)
+a0d6fe84fb0c8c3865b60decaa9d27506015b3d3 2026-12-13 Merge pull request #1473 from Koimsurai/feat/0.13
+0d4e89f48fbb60698f436c8bcb43c20eab9c092a 2026-12-13 fix: draw glyphs with the font their ids are from
+fc5f5fd7df72d555bc19bc66af41836e2ef15267 2026-12-13 fix: bring a minimized maximized window back maximized
+77510f860a453e990eb3bcad71eeaed845db46cb 2026-12-13 Merge remote-tracking branch 'public/main' into feat/0.13
+3c0dc71d258ba805716e1b103078a184b1850a8b 2026-12-13 Merge branch 'feat/no-windows-icon-style' into feat/0.13
+cd050864539d8ad79225863f875d68852f764910 2026-12-13 feat(icons)!: drop the Windows icon style
+962fb4f34e8d1d31b394f9ecc5ebc09404dd0ca9 2026-12-13 test(archive): use a word the spelling check knows
+100ba76dd7047db4a17d878438eceda5ef01d4e6 2026-12-13 Merge branch 'feat/1433-remote-drag-paths' into feat/0.13
+3a545c312e06a0ec8d2985c0c4ca3cffefc3943f 2026-12-13 feat(remote): drag remote files to programs that only take paths
+2ee269afa7c2805b0c6b0a0f3186225bd3224da8 2026-12-13 Merge branch 'feat/file-icons' into feat/0.13
+646bd409b96c63cb0c7c1fa5411d872fee62bf42 2026-12-13 Merge branch 'fix/1420-collapsed-group' into feat/0.13
+542a2af13291300063d6cc74311459678d150db8 2026-12-13 fix(icons-view): don't look up the items of a collapsed group
+257c03971fa9abd88ddd85757263b043a468e4e8 2026-12-13 fix(archive): check RAR files against their checksums
+a84772d0ca044c03fd2cb57b2949f331147471ae 2026-12-13 fix(path-bar): keep a name under the drive readable in a narrow pane
+402ee44d55282a28e03d0bda30f845e9199d7c5c 2026-12-13 feat(icons): draw the file icons in the style of the folders
+7a9f5fb13a8e151613d9cc59d9cead31f9a6efdc 2026-12-13 feat(icons): draw file icons anew, each type with a shape of its own
+cc0e7e7747d540884a31194f0ae758669fcb202b 2026-12-13 Merge branch 'fix/1410-takeover-crash' into feat/0.13
+5a7e4ed47067067572d035071a9c107baa73c26d 2026-12-13 fix(sizes): F5 forgets asked folder sizes for good, CI test paths
+069c6f30f5d66442e9bde8cfda7995e434399242 2026-12-13 fix(takeover): don't wait on a process Arke may only look at
+d4de3eb29d6502be1a2f8b4bdee02bf52dead5ac 2026-12-13 fix(sizes): share sizes asked for between the preview and the list
+baec6814e810f9c492e953cbe283d76c4efcfcdd 2026-12-13 test(recycle): wait for the bin's columns before sizing one
+022c68b25cd6a4bd7a736491c35c4741ecbf5123 2026-12-13 fix(ops): time a cancel from the click in the operation log
+5adc413c1609113eb04fe4cda4c95af0a65e50fa 2026-12-13 test(webdav): a download handed to another server over real WinHTTP
+7d1075ca2651e101b207ddc8a91bf2b84dea15de 2026-12-13 docs(features): folder sizes on request
+01afee0cf2110ed7a1bb4f4807ca44b0f3af7ac7 2026-12-13 feat(sizes): calculate folder sizes on request when they're off
+d10c2c3351f8e7ae3e14fd9094ec05612581a866 2026-12-13 refactor(recycle): split the cloud check and sizing out of recycle
+6fdd4c1d212f5516002723685c155f73d6dabaef 2026-12-13 Merge branch 'fix/1213-live' into feat/0.13
+b3857cd84a30d947b9163d2e6c440108a723a66c 2026-12-13 Merge branch 'fix/1317-cloud-thumbs' into feat/0.13
+23d08b6b41d40fa23c0381d5b02f02fa6e9fc173 2026-12-13 test(recycle): live check against a real OneDrive placeholder
+540e39eeb5d2d5e67d6bccace3baab6fd8747d1f 2026-12-13 fix(thumbs): wait for OneDrive to fetch a new cloud thumbnail
+9a98e44a9c4871a22702f9e2dfea856587e4dfeb 2026-12-13 feat(webdav): ask before following a redirect to another server
+cbdb00b96090db01f77b82811c998720ea7a787b 2026-12-12 chore(github): bilingual issue forms, triage label, translation form
+c89390f94cc646e07731ebeef62f70a86935b347 2026-12-12 feat(thumbs): thumbnails of online-only cloud files without downloading
+0c5ebd8b1f41067d4fffb01178844dd7c62bd3d9 2026-12-12 feat(layout): choose the tabs' place in one spot, sidebar included
+83b2bdd4e8447f15e17eda8387db48dae4a262a2 2026-12-12 test: skip the 0.13 tests written with Windows paths on Linux
+94e2d7300992f8b2a76c27552b3c89701ea39637 2026-12-12 fix(linux): mark what only Windows builds as such
+43e42809cf23457a96f02500befb05bc77bd4ab2 2026-12-12 fix(linux): follow the 0.13 open request and clipboard paste
+b534adfe0f11abf37faff105f767d763c6a5f90c 2026-12-12 fix(linux): read the frame rate from ffprobe; allow two flagged words
+715a7246dbdc7413d4cddfc5055a133f1df32303 2026-12-12 fix(report): hide names in the Windows folder and in relative arguments
+d519f3fd3061ecb0619da3a9c156586c23c31e59 2026-12-12 chore: fix lints and formatting after merging the 12-12 fixes
+fa0f82ea99c7867f6d18e413afaff36bd89eea48 2026-12-12 Merge branch 'fix/1409-freezes' into feat/0.13
+639399252067dc9f44dbb65dd576afe5245d1c8b 2026-12-12 Merge branch 'fix/1389-index-catch-up' into feat/0.13
+dffab93e42114adef61cc6e4a9d960a80ec8e698 2026-12-12 Merge branch 'fix/1410-1384-win-e' into feat/0.13
+4c23e3b17c072a0d2071190c5be23e143cada223 2026-12-12 Merge branch 'fix/1397-1402-previews' into feat/0.13
+11d9c70f22b57a3cda42c4af14edacac854f6824 2026-12-12 Merge branch 'fix/1387-1317-network-thumbs' into feat/0.13
+f0d0de7c02634b19ec1033c08c2fa8df0302c5da 2026-12-12 Merge branch 'fix/1392-1377-thumbs' into feat/0.13
+1a0bc01a1bc988bb68f2b7b1545efd6de7c8e264 2026-12-12 Merge branch 'fix/1383-big-video-quicklook' into feat/0.13
+d0abef0fa6645be30d948511abc01a16037335a7 2026-12-12 Merge branch 'fix/1400-collapsed-favorite-icons' into feat/0.13
+87d5fb4489f184519dac3205f323b8883949040f 2026-12-12 Merge branch 'fix/1404-webdav-open' into feat/0.13
+0d3623d94144b5a1273904e4337dddb2196e8dc6 2026-12-12 Merge remote-tracking branch 'public/main' into feat/0.13
+48912c97197cb3565a587475fb81e13e4d081903 2026-12-12 feat(log): log drives that are slow to answer
+7594b2feb63017ef50c22d1c119addac5117641d 2026-12-12 fix(report): hide file and folder names on every drive
+32a6486b0cdf186e9fcb7602a46e78fee6690cf6 2026-12-12 fix(search): save index checkpoints while changes keep coming
+a72d8ba4a0096ed6bec2fab0cf040adaa82129a3 2026-12-12 fix(win-e): reinstall after slow answers, log why Win+E was missed
+cdb6b9dca3e3641f8d50424927d910ba1d54682b 2026-12-12 feat(columns): size the column clicked from the header's menu
+c7e89b9b3a8c73f4292d6a6e521c63b86208f97c 2026-12-12 fix(groups): file Chinese names under their pinyin initial
+2dd695add26c854ca4eac67551f28c5b344462a3 2026-12-12 fix(preview): use a sheet's own column widths and row heights
+6c816b879b55fad92589fbc687850a8ca3993138 2026-12-12 fix(preview): render the PDF page for the frame it is drawn in
+16dd37fb7a000d9bf22abde550e97eaa9af0a7aa 2026-12-12 fix(thumbs): treat \\?\X:\ paths as drives in the network decision
+a4120f1076d81fcd8542c9c0699f474716e2e138 2026-12-12 fix(photos): show icons, not blank tiles, on shares without thumbnails
+492edd4813c84cbc3f38e8d7f52e7c8874cc7099 2026-12-12 fix(thumbs): ask Windows' providers for HEIC and archives; draw .ico
+f6fad9241e16707f94058478832bf7bbcbb2b621 2026-12-12 fix(sidebar): keep pinned known folders' icons in the collapsed sidebar
+6a005b3407fc663ebd94023fe0ffcdcbde2695c8 2026-12-12 chore(video-host): log file size and time of a failed open and copy
+520bf98ed1a4b997b063ab150d66bae6762c895a 2026-12-12 fix(remote): follow WebDAV download redirects to another server
+32224720dcf8d94f27e9881b8658601e0489c466 2026-12-12 fix(grid): spread spare width between icons; tighter group headings
+3f40e8d707e8379b17cb75acae7b71041bde3f3f 2026-12-12 Merge pull request #1297 from Koimsurai/wip/linux-wave1
+566892330332340f53ef501470ca341b891caf3d 2026-12-12 feat(crashlog): log the crash's call stack and attach PDBs to releases
+06ecd980827af19c6f8a9c80e137e845a4ddde65 2026-12-12 fix(about): show the centered logo as large as before
+3c1b32268d9f75434a5aa9011debf6ea6c6e33b0 2026-12-12 fix(brand): center the logo's weight as File Explorer's icon does
+ad3469564c845a0f4f421442c7c360c0ef9d53da 2026-12-12 fix(ui): a permission page for refused folders; Pause seen everywhere
+dae27f13b9d775a752abdd13351f9cbd5e34b7c6 2026-12-12 fix(ui): clearer Get access page and Pause
+c089ce0232695aa814563e76d5879479713795c8 2026-12-12 fix: archive icon, Resume's tooltip, Retry and More options
+85d64ababe9be5a36d29e84cc7700fb3901792f6 2026-12-12 revert(brand): keep the logo as it was
+56f6b14ab2f17865a87008a5bbce6b532f65c8b4 2026-12-12 chore(brand): regenerate the icons from the new logo
+76dc33e9a22721c3eee51c7696e540cc5ddc708e 2026-12-12 fix: settle the 0.13 batch's tests and the bar's switcher width
+aa8a24f0e2e562d525c9e1c50bd95f14c481d3f1 2026-12-12 Merge branch 'feat/364-list-view' into feat/0.13
+1d7abe4118374bf48f0fbe03dead9e17274487e2 2026-12-12 fix: settle tests after the second 0.13 batch
+9a6896b89828730c1c68f9879007a9d39682154e 2026-12-12 feat(view): add a List view that scrolls sideways
+953e3c5a247d9e83424fced2ff6806200e1f3eb3 2026-12-12 Merge branch 'feat/sidebar-look' into feat/0.13
+3bb39ab869184c61c766892912df69354d948f01 2026-12-12 chore: settle clippy after merging the second 0.13 batch
+005976268c8b9bd3915cf3e90ee1594789565e17 2026-12-12 feat(sidebar): collapse the sidebar and Settings' categories alike
+8f1ce0e58aacc755b15067749474f2e407888e53 2026-12-12 Merge branch 'feat/op-pause' into feat/0.13
+af0fe0eefa48893f2680548707c58dae68c69abb 2026-12-12 Merge branch 'feat/982-multiline-rename' into feat/0.13
+125d38c8bbcb4b880c8447e9f0283159c5294958 2026-12-12 Merge branch 'feat/logo-groups-preview' into feat/0.13
+14a9ddbc5a5878466661879e32fedb4e40f3ba6b 2026-12-12 Merge branch 'feat/1085-folder-continue' into feat/0.13
+204192eafe72303922d564e0b7e3b530b4b47e6d 2026-12-12 Merge branch 'feat/sidebar-menus-shortcuts-list' into feat/0.13
+5571328a5b808c9d74c2142dab35d9056a821e08 2026-12-12 Merge branch 'feat/1006-preview-shrinks-first' into feat/0.13
+778856baababad021186f3a145303d2c7db7d2ab 2026-12-12 Merge branch 'feat/1281-direct-launch-note' into feat/0.13
+f3ddf7ca299cff94bba0f114da4450fee3b6846c 2026-12-12 refactor(ops): set the pause flag before the guarded state
+ed6c29a6bb3585005e58a51ecf1a2a5515e17786 2026-12-12 feat(ops): pause and resume jobs; only interfering jobs wait
+19687ac6ccf650443efaf5434106e19d5e3cdd29 2026-12-12 feat: wrap the whole name in the icon views' rename box
+f4187c6cc079afb43f515442516554be3edf0e91 2026-12-12 fix(linux): run the search service on Fedora's SELinux and on NixOS
+6f134a48c17e27606601580e0ad1ad7bad815427 2026-12-12 fix(linux): walk a folder again when another disk is mounted at it
+3ef44f1610e09bee5b0f3e785d0a7dcd479b37ea 2026-12-12 feat(scrollbar): reach the screen's right edge when maximized
+0b7bf76689289fa287a0ac3f695aa2f9ce7c245c 2026-12-12 fix(sidebar): line drive rows up with the folder rows
+4205566b16c2382443b3f2152b7fa22743bb36bb 2026-12-12 feat: get permanent access to a refused folder, like Explorer's Continue
+a4873fb6b256e244f25e1880c69c8376e29619e0 2026-12-12 feat(sidebar): show folders' own icons in the favorites list
+46398944320a4b5e6e1a7f6964c3be1353b004ec 2026-12-12 feat(preview): show a program's own icon for items with no preview
+0a68faf739a1da88c4c1fa0bd6f4aef3ab23c5bd 2026-12-12 feat(sidebar): open the collapsed sidebar only at the window's edge
+c65985b1de6a0c3c9bc233110904fb002867b59b 2026-12-12 fix(ui): make the active tab stand out in the dark theme
+a053b533175d2352a3cbff139080ca0adaccff91 2026-12-12 fix(ui): soften the shadow between the sidebar and the list
+3359bc221280acaf92b0444ac4f9f4f994adbeeb 2026-12-12 fix(ui): break up the frame's banding under Mica with a grain
+1e5709e1f3db57e3e52d2e32b56b60d18e8075a4 2026-12-12 feat(theme): add a white files area to the background tint
+30bfdcc933059692d18e28d4763477fc5b3cd8d8 2026-12-12 fix(recycle): leave sync client items to Windows, never download them
+da7ae7d16e5ba1467ee7c7e07114c9a04e1f0f79 2026-12-12 feat(a11y): keyboard shortcuts settings as a list
+47e3b19ecb217d3ae72d8b85e90a42f67338c699 2026-12-12 feat(sidebar): open Show hidden items on hover
+42d5cd53fde5472dd1c2c6a4cc04869a78f53e24 2026-12-12 feat(sidebar): More options on folders in the tree and favorites
+3078a56860d243b4bacac92aa75d9979fc0f551a 2026-12-12 feat(brand): taller logo with a shorter wing and shared colors
+d63f44461a3b8f5b06db1df73e605990641dcd88 2026-12-12 feat(explorer): shrink the preview pane before the file list
+3f19abd3fde65d1058d54ae8f5adeea0014198fb 2026-12-12 feat(settings): note taskbar File Explorer icon under takeover
+57aa4b2fcce702a261222d0822a86b751e4d3e19 2026-12-12 docs(changeset): say a VHD's eject may ask for administrator rights
+cfbff699770371110e2b34f73c59181b50a46eba 2026-12-11 fix(eject): say a VHD is ejected only once its drive is gone
+b93d2558f2d04cbaacdc72b0e82cbf944e392791 2026-12-11 chore: fix lints and patch bookkeeping after merging the 0.13 branches
+42d0d56bdbf0aa9af91aacb69b4fcef79831cabd 2026-12-11 Merge branch 'feat/ui-stall-log' into feat/0.13
+739051cf76958552e715c11f97798f1fb90a9614 2026-12-11 Merge branch 'feat/report-diagnostics' into feat/0.13
+b3dfe968a600d132b6a615e61ad6aff802051947 2026-12-11 Merge branch 'feat/diag-logs' into feat/0.13
+bcb70ad5b74466e29da03ae37bbbeb2385c02bb1 2026-12-11 Merge branch 'feat/op-summary-log' into feat/0.13
+079b309c7c67c73d89ec7c71e25becece12c2c0a 2026-12-11 Merge branch 'fix/1340-resize-frames' into feat/0.13
+50e502d1bc736031bf1d90f312c5cfb678e4c2c4 2026-12-11 Merge branch 'fix/1335-takeover-races' into feat/0.13
+d3e36810bf2bbcd0a4fef40e54cd36719f51beb3 2026-12-11 Merge branch 'fix/1329-index-hard-disk' into feat/0.13
+e085f704995b68c740ae5ce87e7f8bfad1f4cfb7 2026-12-11 Merge branch 'fix/1326-vhd-eject' into feat/0.13
+7b7a4994a2c2d6c9684d537dff4a9f022d3536fb 2026-12-11 Merge branch 'fix/1324-wrong-thread-paste' into feat/0.13
+09a1b16e0126e4f09c0d4a06b667c2bbab5dc82e 2026-12-11 Merge branch 'fix/1343-remote-local-path' into feat/0.13
+d667b697e59f3e3a0eeca502908affcf4ea6ea63 2026-12-11 feat: log UI thread stalls longer than half a second
+6bf94c305d7b9bb90d105ee41e07f34bb9e90842 2026-12-11 fix: paste virtual files from sources bound to the paste thread
+64f8dafeceff556d199a62236f2cc7a8d75a829b 2026-12-11 fix(takeover): don't open a folder File Explorer kept in Arke too
+d3fe3e4100eb0d11b80923539ed588719ffd9de0 2026-12-11 feat(report): add install, memory, security software and disks
+a2344f98ebb706643833edb79303f64ed04ccb36 2026-12-11 fix(takeover): open every quick click on a folder link in Arke
+883f8b259ccaafeccc812018132da04f043096ea 2026-12-11 perf(index): walk hard disks one folder at a time, depth first
+926906765bccec36990966861128e7dd61cb5326 2026-12-11 feat(log): one summary line per copy, move and delete in arke.log
+3f08fc6a309d77c283b932374bedf0c889b29d91 2026-12-11 perf(render): resize the swap chain once per frame while resizing
+e3bc78a9b4e0ea04d4b23ec460cdae2bae920e86 2026-12-11 feat(log): say where a window or tab came from outside Arke
+7a3a85389d7409a5e1d3ced049dc7bcf2955c1e2 2026-12-11 feat(log): say why and where a drag out ended
+15aea0ba5e5cbbdaeb21dcf9f8a7abc876c763f4 2026-12-11 feat(log): record the taskbar identity steps once per run
+562d74e9e9b2d1f9b6b19b6a07fa34f6174675d1 2026-12-11 feat(log): note odd text encodings and unusable .url icons
+8000f1f9145ee796711e17af2c6d7349192f81a1 2026-12-11 fix(platform): offer Eject on a mounted VHD or VHDX drive
+58cffb1023048bf6b27f3b13b04c6de3905c4f5b 2026-12-11 fix(path): local absolute paths typed in a remote folder go local
+bd4c6a64dccd3a12272cbb4621efb3358d016f21 2026-12-11 Merge branch 'fix/cancel-stuck' into feat/0.13
+3f03789057cbc14744cae63b25092af968691f8e 2026-12-11 Merge branch 'feat/network-fast-copy' into feat/0.13
+ac3f1cb22d7e679d6d81009f7283627ef26963dd 2026-12-11 Merge branch 'fix/678-vmware-paste' into feat/0.13
+24352bc167f1dad38da42f03d9e03d9aa4766772 2026-12-11 test(fileops): a copy stuck opening a held file, cut short by cancel
+1ddfd7b733008b3c2174edf315d582c3660cb3b1 2026-12-11 fix(ops): let go of a cancelled job stuck in Windows
+a0b727807376dada494aabc0decb5eebe791a259 2026-12-11 feat(fileops): fast copy to and from Windows shares
+123f36afd21a0349254d4ce1ab15c8c5a5e5c536 2026-12-11 feat(linux): keep whole-computer search current with a service
+a6c83a8bb96147590b5b1c4cc70395ac602856ac 2026-12-11 fix(linux): watch the index's folders within inotify's limit
+46188d51343b9948257c6af0862323b6ccd4ea48 2026-12-11 fix(paste): show what comes on the host, and time the copy on its own
+60d155ec174c0973df9e0603148976a927206472 2026-12-11 fix(paste): copy what a VM brings over with Arke's own progress
+f8a0a8b52161f8cae4ffde07379fd5fc7afd620a 2026-12-11 docs(linux): stop naming arke-bin before the AUR has it
+8c67868dc6fbf0a6dbd7a0a8e1dc633d8790924d 2026-12-11 ci: label issues from Linux and ask for the platform
+378529e20efc6de178f906cf8f8eb7384fe766d9 2026-12-11 test: list the repository check among the shared state
+0c617a33df4c6995125ca5bf1c1fa4b01251dde8 2026-12-11 feat(linux): tell AUR installs apart and name official channels
+681dc5acd3b695015e0c6ef377fc3157f73b1ef3 2026-12-11 fix(paste): let the shell's paste bring over files a VM still holds
+4e14950438f032b2caeef7eab174775dc32eccb4 2026-12-11 feat(linux): install through the package manager with --package
+b16164a8451aae5b16349c251becf2db9d6fee9b 2026-12-11 fix(paste): hand files a VM lists but hasn't brought over to the engine
+233e8d783300692196c61c3f0253d4f04e8107e6 2026-12-11 feat(linux): point package installs at Arke's repositories
+dde423286050e136ba3ca6ea0b0b5a85469cd809 2026-12-11 fix(linux): open links in the browser
+224f53ec5b81d6a9a7192217e4cfd150f85ad5a3 2026-12-11 fix(menu): drop pinned rows a source turned out not to have
+0fdbf8b5583c76758617015d2f6567b8a2cc4e09 2026-12-11 fix(list): keep the marquee box inside the list once it scrolls
+6eb4556e945948e0e04adf65b3e8e6fc261c4ce2 2026-12-11 build(nix): add a template for a community Nix package
+340f1426a6abd0ab03e5636ca4eac2619fa8df59 2026-12-11 fix(update): tell NixOS's configuration from a Nix profile
+2b2862c762fd5cb3bfa2d055ca8b551db9375111 2026-12-11 fix(linux): draw permissions in the monospace font
+2b34550c50315a61f2cd9d5859750f803d9dbc20 2026-12-11 fix(delete): give each share of a big folder only its own files
+fca1bc315af4bf4ffc7f0c12e6600ac4b8f05d2a 2026-12-11 fix(icons): draw large icons as big as File Explorer does
+d7e38e44bea69f132d8d2d03e2bf030690a10cc3 2026-12-11 fix(update): leave an Arke in the Nix store to Nix
+b96bdbae1b9329a91186d3d25317887c71eb4a3d 2026-12-11 feat(linux): describe Arke to software centers with AppStream
+992404a3637b247e910a86687be5365b5c0f521b 2026-12-11 feat(linux): show permissions in the Attributes column
+8143db9430241db304bf214c79060c371528cc91 2026-12-11 feat(report): name the card for problems and ideas
+196c830bbcbf10f1dbacacbad4f10516fa585e58 2026-12-11 fix(columns): keep full dates on one line when the interface is zoomed
+7f8d294fb0e2184c0d729ee790018dc9332b8a80 2026-12-11 feat(report): let a report be a problem or an idea
+a7e99789944b28cd593d19ba2106fd4d98408f00 2026-12-11 test: drop the temporary pindrop traces and stress run
+5c09b29a6217f0e7b62620da27252f0181535342 2026-12-11 fix(preview): draw the frame rate row with the outline video icon
+fc0eb9be0ff235f6326b94fbb291b8e622b93251 2026-12-11 fix(ops): give the progress toast's first line the whole width
+31141672e10762c8340d7fb5007bbbf566939a89 2026-12-11 test(tab_drag): release over another window in this window's coordinates
+6ec2a156cd0c670d70bd5c9b8d80e69d02613987 2026-12-11 test: wait for what three Windows UI tests raced
+1d53ef3a5fa09df53306cd524a81d74673fc4a99 2026-12-11 fix(ops): give the toast's time left and speed a line of their own
+31fffedb766324e5f5bbae0a71317af6ef59c886 2026-12-11 feat(preview): show a video's frame rate in the details
+bd8b57e516f4c35b9137c8ccf8616a935cb435e2 2026-12-11 feat(i18n): add Thai to the core strings
+23276af27b4855ff78e6c004bdb7d43f879f31f4 2026-12-11 chore: satisfy the source checks for the merged fixes
+2869cefc2c925186c6ddec8e0004ada49e5ad0c0 2026-12-11 feat(i18n): add Thai translations for every UI string
+9d6820484d93aaa5e72eb87c8b7e52846f11109a 2026-12-11 feat(i18n): wire Thai as a UI language
+e9c88053ce37e2a28be518e90816ae044ad480d8 2026-12-11 chore: format and lint the merged fixes
+ccb8bdc26416068a9cb89eb6384f6639b01e71cf 2026-12-11 fix(search): take the folder's own items from the pane's listing
+4a6b9410e796902626903be16cd94b81e677db8d 2026-12-11 fix(tabs): keep a pinned tab pinned when it is dragged into a split
+75e8ae829ef263651b5116bbed5ceed3b81e4ff4 2026-12-11 fix(icons): show the icon an Internet shortcut names
+71f9a9d36425ae5ff3e0c9ed05ee6cc65548be8a 2026-12-11 fix(preview): read UTF-8 text with stray bytes as UTF-8, not ANSI
+3fa2af462cd925990ec2f231309b3c491412244e 2026-12-11 fix(menu): show a submenu Windows lists twice only once
+57b07fe34bef2cfbee2d95297aa8877d6f6b16d6 2026-12-11 chore(fileops): log copy engine runs and why a fast path gave way
+5219ab7ae19a321d12ae10f4941b907e73d8cda8 2026-12-11 test(tabmove): trace where a tab from another window is dropped
+733d7ffdb5190dfdc01195b3de005b78b13c88d6 2026-12-11 fix(dnd): let a drag held still see the folder check land
+2a17f9765439c91206eebe94f31a6bb46c7acc0e 2026-12-11 test(pindrop): trace the folder check in a Windows stress run
+2120ca93cd1752ab5a144b6b581e4a283dcd9fea 2026-12-11 fix(places): list only the cloud folders Explorer's pane shows
+36615b2f9247f0bc5e9a56624f85934ac17bc428 2026-12-11 test: stop two Windows UI tests from failing on timing
+2dd4b4cba21e3a6af73f0e9bcd8a9d4638edfdb5 2026-12-11 test(update): read the exe suffix's extension from a whole name
+9d07a0ebd72483eef87481380bd4108a20ba638d 2026-12-11 fix(dnd): keep the mouse when a drag out comes back to Arke
+9b4280723384c8794a99fe16c840ea302aaeaae1 2026-12-11 test(update): check the x64 exe suffix by its end
+de0d0f03269372cf2647b9075716c0d3de844262 2026-12-11 fix(lint): satisfy Windows clippy after the Linux port
+7c829bb888dc5ce45a92d400e005e65997ebdd59 2026-12-11 chore(typos): allow thumbnailers and msg_controllen
+91231c655c27a3286e0b6ecf1ba5772d76c8a13f 2026-12-11 fix(dnd): hand a drag back only once the pointer has been off Arke
+76d892ffdd5cc70c9a5c5654a5897b6c79a7a974 2026-12-11 docs(changeset): record the Linux preview and fixes since 0.12.3
+2e99999f6ac166909e6e01ba71734f5d604e536b 2026-12-11 feat(release): ship Linux in release candidates until it leaves preview
+345f9033e5da75cc12e9d1dd3cc75d3a1643c86f 2026-12-11 ci: run clippy on Linux too, for the code Windows doesn't build
+195d29b2bee61d7c7e7ee5e374acac603b21dccc 2026-12-11 chore(lint): expect Windows-only code to go unused on Linux
+8e924b2c9369c1fa28b708efc19948fe9a373195 2026-12-11 fix(remote): sign in with the SSH agent on Linux too
+24efbcd1c126fded06d05d9faedd2d29ac075776 2026-12-11 chore: build the merged fixes and log how a drag out ends
+27a9db065c6848845ddf89463ae3d24032ee98bc 2026-12-11 feat(bin): drag the Recycle Bin's column dividers to resize
+baec61c90a9fe7818eef01207e4b46b2905659a7 2026-12-11 fix(archive): extract RAR5 with tar.exe itself when its stream breaks
+c307aa729cae880e65c0486cf52c20ee64423697 2026-12-11 feat(sidebar): show a lock on the icon of a locked BitLocker drive
+4e94270ad1c9fff068a06eb1060507467024c254 2026-12-11 fix(explorer): land on a locked BitLocker drive's page with Unlock
+75cf3a1a1a130411a5a8bb0691d7bc271983a249 2026-12-11 feat(menu): show added Open with apps' own icons
+f4d70bb5c7a8f5e1db4c308b5a4ef772732f732e 2026-12-11 fix(properties): fall back to the verb by path when the menu lacks it
+123aefd83144e6f13d3263c73ef1e561b15f0239 2026-12-11 fix(dialog): fit the snap hook within clippy's limits and its test
+5e38087630d5a7792ddf7ab47c152cf7c587077a 2026-12-11 feat(ui): move the pointer to a dialog's default button as Windows does
+fe5f1ee42c3a685eaf67012daa110f678e47150e 2026-12-11 feat(columns): Ctrl+numpad plus sizes all Details columns to fit
+deb272432c5baf567f6aa32c7c19641db60c5ab1 2026-12-11 fix(gpui): log input for a closed window at debug, not as an error
+8c8e20fa7e7b1c88576dbfbc8ae9e194d3026e47 2026-12-11 fix(bin): check a full bin against its folder before making room
+266d12c90457be4e4f2571b2d36ebfc73e4a69e0 2026-12-11 fix(dnd): read the drag state before borrowing the drop hover
+5f276c50328174ecbac737ef80d016d197b1e2ba 2026-12-11 fix(search): select on hover in subfolder search results (#1275)
+99d670bcdca6904c0d8ed10b37c23573ca6de59a 2026-12-11 fix(dnd): show the drop's cursor between Arke windows (#1259)
+f060eb625413734a8ec03737d00ce37310cd53af 2026-12-11 fix(icons): draw portrait photos as pictures, not system icons
+c14d1ea776aeb2d2afabd2c4eb706fe6173a45ca 2026-12-11 fix(icons): marquee follows the list's laid-out row height
+ce94f04648c6d069f2bdb7c71734112d82fbc64d 2026-12-11 fix(pipe): limit the resident pipe to the user and SYSTEM (#1278)
+0163d7920fd74ff5f315122c17a1e27c6d08aace 2026-12-11 test(icons): compare the folder icon size at the window's scale
+a78b9d79fd6aa20364946d14882d3d4c8be08f87 2026-12-11 style: format the integrated changes
+ec94a82db2453f7613a696d7cc30b7dbe7bfb100 2026-12-11 feat(search): support Explorer-style wildcards (*.*, *.png, a?b)
+a0033ba45b0ab975801acd984611c811cffd9e95 2026-12-11 fix(thumbs): fix the SVG thumbnail test strings and names
+8a415b99b35f0493c6718d4b0b658193529daf5e 2026-12-11 feat(thumbs): draw SVG thumbnails with GPUI's SVG renderer
+fe86a31eb5ce653f9f611968bdd9bb99fba91269 2026-12-11 fix(thumbs): show thumbnails for .cur cursor files
+d3801af63097cdd61e2251eeacda998f9bd9408f 2026-12-11 style(icons): build the folder icon key with then_some
+9e2dbf22574dafcb1d55901d70b89c879c0c78be 2026-12-11 fix(remote): retry a failed object read with fewer properties (#1235)
+e50b6955241734db5311f77971ac21197ac1440f 2026-12-11 fix(icons): draw custom folder icons at the plain folder size
+15253290d0300a4932dc82f7b0e733b3cc2bfd9e 2026-12-11 fix(open): select the item named by a file:// URI (#1255)
+aa85bc24bbc473105135ed0ee53a601033e1bc9f 2026-12-11 test(panes): a deleted folder goes up to the nearest one still there
+3c238f29f4df1bd29ef3450dcb3f840c2ae7487c 2026-12-11 fix(index): stop a rebuild at a memory budget
+b2e9b2ce46c213390f1c76b2f63ae75febc9a3e0 2026-12-11 fix(bin): offer admin rights for items only an admin may delete (#1218)
+1bb69ae4257bb14b4a335091ae60e9f5280c6278 2026-12-11 fix(search): walk again for a new search once the folder changed (#1216)
+5741e91fb6625171035daf00bac5c76b361707eb 2026-12-11 fix(places): name a nameless cloud folder after its provider (#1228)
+11eed52f22752e1db6bbd4a1db3677cb4e80ffcd 2026-12-11 fix(gpui): draw variable fonts at the weight asked for
+6e7f527bde741e41fbfc7d98742dc890e1637c6d 2026-12-11 fix(linux): start the video host and thumbnailers without a display
+9b7738da831f6eb3633898f1e9b4025875fa22e9 2026-12-11 fix(linux): show a key after a menu label only from the keyboard
+0a7731e77bb984594c41824b76056749271d13e4 2026-12-10 fix(linux): reap the process that hands a new window over
+8c382e8ef10a1ba9586c99362769e17d7aee0bad 2026-12-10 fix(linux): drop Windows pipe and .exe hints from Other programs
+f3ac4c2a021b7a38cb37892d224419c2a64f9679 2026-12-10 fix(linux): take file manager rows' access keys from their words
+543cb75fba082cf7b84ccebb9296752ad2e29fa4 2026-12-10 fix(linux): name the file manager's bookmarks on the welcome page
+e74051d885fe85fbbf77cb878bd276f8531adb16 2026-12-10 fix(gpui): stop logging a missing X input method as a bug
+9980045a9c4e905475e2d7ec43f16bfbaddb2ca4 2026-12-10 fix(app): cascade later windows when no size is remembered yet
+1439a9ce40663433309ef9d6a2e54bfe4e5078dd 2026-12-10 test(linux): skip the Win+E switch test where the switch is hidden
+ef22a1aacf100a092c462f5eb61783a81d6aa023 2026-12-10 fix(linux): call Arke a file explorer for Linux under About
+895424ad09a70de2ee07a6ea0847f3a071d70c7b 2026-12-10 fix(linux): stop offering Win+E and naming File Explorer
+2de878250f2609bd557d4f9e4be5b2f81b40d7ad 2026-12-10 fix(linux): stop offering the Windows search service
+f86b8048eb45e13727dfbc302d0ba25384c2ec83 2026-12-10 fix(linux): hide Fast copy and Fast Trash, which only change Windows
+25013dcade2a1b96a9c73e09740b3f7283767ef2 2026-12-10 feat(linux): remember server passwords in the desktop's keyring
+c6c0699492e0cec25a2f30aa40da032df63fdf29 2026-12-10 fix(linux): open the trash and server URIs the desktop hands Arke
+746d72590545165493d4172e26472d8b1fd685ca 2026-12-10 feat(linux): put the files Arke opens on the desktop's recent files
+d3ac43717c9cb62631e0797e85d9c2a86d0a3abc 2026-12-10 fix(linux): name the distribution, kernel and session in bug reports
+88fe8b43480a5ec6da6d9379102242539a557cc9 2026-12-10 feat(linux): offer Caja's and Nemo's scripts under More options
+11430c31500b8c1f63c6cdfd1bae29e30da8165b 2026-12-10 fix(app): open a first run's welcome page beside the folder asked for
+42485c794191f6c7ab7f0c16f2bd30902b5f8da8 2026-12-10 fix(app): step new and restored windows off open ones
+2f30ebcad3323cf9ba12a36829ca840696790056 2026-12-10 fix(linux): use the fonts fontconfig draws the desktop's in
+7bbd3a1021c584f67eb47e76398afe0688ed3b9b 2026-12-10 fix(linux): cut opaque X11 menus to their rounded panel
+2366f5e8f02862991ac2f4bf4623555742f3c38d 2026-12-10 fix(gpui): keep X11 windows opaque where lavapipe can't draw 32-bit ones
+2b5cbe6c571febf6cc003df3550407e4647dd182 2026-12-10 fix(video-host): judge early ends and stalls by playback, not frames
+b134df3b28b00b79d608bea75967d9a878b10bca 2026-12-10 fix(video): log a video's error once, not again in Quick Look
+e23ce1a83bba644d39ed6567b5674ed7d6a54554 2026-12-10 feat(video): log what the Linux video host says when debug logging is on
+8577e25329b6a599cf80ce06c0704ff8f09997ab 2026-12-10 feat(video-host): decode on the GPU where it can, else in software
+c3e3b130a8d39f0ee30876ea0e1f56b722329a41 2026-12-10 test(rename): wait for the operation before the change-notice timer
+b2abd28f89833197b7032fab8569c0fc61014678 2026-12-10 chore: satisfy clippy on Linux after merging 0.12.3
+7da910793e78ea7bd691f23a238281d94759b403 2026-12-10 chore(log): time the steps of opening a file on Linux
+5b62055943ad91cd020bdaf1e95ad0a78038daff 2026-12-10 fix(webdav): follow redirects within the same server on Linux too
+4a1fd0e62ade702ff7f5e90830d9577706d51682 2026-12-10 fix(eject): offer Retry alone where the system has no eject to ask
+6ce3300099655efe9ae454a51e3e7e7f2771edce 2026-12-10 fix(linux): stop extracting before the disk fills
+feae5b158d74063eae4caf76c65be72c62ec627f 2026-12-10 Merge remote-tracking branch 'origin/main' into wip/linux-wave1
+ceee9e529dd90275f539d8633f324f99f2d922a1 2026-12-10 fix(packaging): recommend GStreamer's H.264 and AV1 plugins in the .rpm
+4455ef2d4ce73153382751bc0a6ad7d0a991c1e7 2026-12-10 fix(core): preview files without an extension by their content
+33fa2c2da717c5b92a0934d986d8a8fd079fd656 2026-12-10 fix(linux): show the tray icon's pixels when the theme lacks it
+5b5f030ff33733fdbc623ef9f885a47b371b4a47 2026-12-10 fix(linux): raise the window the tray opens on Wayland
+4df3ea6acf96625607e759b496e51a3962b91dd1 2026-12-10 fix(tabs): give the space under the tab stack to the places
+0e576bff5310cd31d77c4969b4af6bfb2d079b4e 2026-12-10 feat(tabs): stack the sidebar's tabs when the window is short
+0e199f9ff9b7183de9030696b34edf3082706749 2026-12-10 style(linux): wrap the Windows-only properties test's ignore reason
+53bfa53b6354fc72e2c249619e8c90ea36beee0e 2026-12-10 build(licenses): credit the crates only the video host has
+f963bbf0c7036918a06d0bfaaa188d44f507b81d 2026-12-10 build(linux): package arke-video-host beside arke
+91049773456ba3de7769f31ca7cdba9e9c35d1cb 2026-12-10 feat(update): update the video host with Linux's program
+f856eee04eb7426575c97a683ef68ebf53b13523 2026-12-10 feat(linux): read video details and thumbnails with the video host
+4b64cdcf1488fc4de44334ef54bf9b880dba3853 2026-12-10 feat(linux): play Quick Look's videos with GStreamer in arke-video-host
+b3a6a654a4cda215f9133434d4dbadf233d5cca0 2026-12-10 feat(video): share the video host's protocol and frames in arke-video
+18e20ba406b279b023e766bbca7bc831f4de57bc 2026-12-10 feat(gpui): draw another process's NV12 video frames on Linux
+89c9632de0e4c296487d059fc0333c651ff365c4 2026-12-10 fix(linux): read nothing when offering to continue as administrator
+9cee05bbc00a1626535dcd24b76b3f703098cba7 2026-12-10 fix(linux): read all of pkexec's error output, whatever its lines
+607105af2ef83edd8d5359b418cec4439d07adef 2026-12-10 fix(win-e): don't count keys with old time stamps as late
+df5d5e9221b81577f59554d6b39a1c7262fa794e 2026-12-10 fix(panes): go up when the folder shown is deleted
+437ba7763bc723fe1a8782cf7dbd7af4f5231084 2026-12-10 Merge main (0.12.3) into feat/0.13
+c73737da561db88c2765a1d64595999e46f10a80 2026-12-10 fix(linux): run as root only a program nobody else can change
+0221fa89454b2336c6c329df60d29d6d36614cd8 2026-12-10 fix(linux): keep the root helper out of kernel, FUSE and network places
+a841c7f55e0b9b274ccd82aedcc04afff5b9b2fc 2026-12-10 perf(linux): check a root helper's request in time linear in its size
+3976fa1e4e92e990288313b01aeb4ea1ba39d2c7 2026-12-10 fix(linux): stop waiting for a root helper that ignores the cancel
+0a5173f31480b765df041f3f1fac90f8493f11c0 2026-12-10 fix(linux): keep deletes and root's copies out of mounts inside items
+8aa1035a178926967a65bebb5fa813df93266bf7 2026-12-10 fix(linux): copy or move as root only root's and the requester's items
+6dea4d4a72b02967fe20440b002d2617526b425a 2026-12-10 fix(linux): see ACLs and shared groups in the root helper's trust check
+2197d4248e1a876de72cd4dc5a488c9726c05266 2026-12-10 fix(linux): let nobody else write to copies made as root
+f6db48fbe3b4a1e7e5ef67606dbe5e49a6eb36d9 2026-12-10 build(linux): install the polkit action for operations as root
+cbb9accfe2ca7e09dc87d86b567b83cbd3979588 2026-12-10 feat(linux): continue as administrator through pkexec
+ef44878152dad8856ae0e40da9f6a56b9e7d81e6 2026-12-10 fix(linux): read and delete inside folders through open folders
+a122078234387afc7fa7ed79a1f6e45688bde9e7 2026-12-10 fix(linux): leave Windows properties out of the Properties window
+e95eaf14b370251d218616d42c9db3856b99667e 2026-12-10 feat(linux): sniff a file's type from its content with mime magic
+aac5b627481820a892f16a2a753d99680c41305c 2026-12-10 fix(linux): open X11 windows where they were last
+d1288adbd0baba7bef22c1d304038ccdb8918af4 2026-12-10 feat(linux): place and restore Arke's windows through X11
+5776aba2c8e8320ae6baf8fb39e6255fcf583a20 2026-12-10 feat(linux): show phones and cameras mounted by gvfs as devices
+e84344e0e15a0004109d7e0121ac79583be57eb5 2026-12-10 feat(linux): show a notification area icon through StatusNotifierItem
+5827e68cf68b22743d0fa491142a5fb706212eb2 2026-12-10 feat(linux): show Thunar and Caja actions under More options
+dddc71d8b53521e8201e17119d7fa1e355e17cd5 2026-12-10 ci(release): build Linux on AlmaLinux 9 and smoke-test the packages
+666050a4abe6e5a17aad73bea21c4e569ce75a32 2026-12-10 feat(xtask): build and publish the Linux tarball and packages
+76c686a25033e9a00b549d291631d36a1dbaca23 2026-12-10 build(linux): tarball, install.sh, deb, rpm and Arch packages
+61cbad32d31a932ea714deba6640c47e861394d6 2026-12-10 build(licenses): cover the crates in the Linux build
+fe7207d11cfa8bc5bb4784ffc423d1bedbc40bd7 2026-12-10 feat(update): update Linux copies from the release tarball
+5d8f0cb80f6a35536d32783da47974a957c78c11 2026-12-10 feat(linux): print the version and the menu entry from the command line
+b961532393de8473b9fd2641bb67ea2829b9f7a4 2026-12-10 feat(linux): name the programs holding a file or a disk
+5b3e92f03c9177ed9aa53a8c5eafe407d9f334ac 2026-12-10 fix(linux): tell names apart by case where the file system does
+718b60975e356e68fa56810e906d069df8a35352 2026-12-10 docs(third-party): point the xim-ctext copy at its upstream fixes
+9a340d6e39e1a6ee9d8d0f1c0818e0d2198c744d 2026-12-10 fix(linux): move a drag within one file system instead of copying
+33bce03734dcd8572b8717423d021ec09ca7c20c 2026-12-10 test(app): run the app tests on Linux
+34ea592b5de3737cbdc4e3b3f3a1b705f9b0bc9a 2026-12-10 test(app): list the Linux port's shared state and window refresh
+e2c8f727f8484dfb3db9795bb2e6ba1e5a704c21 2026-12-10 fix(settings): name the reveal row as the Linux menu does
+51856922f856b83bd6b12c1f3904c6b97845e92b 2026-12-10 fix(linux): take the desktop entry's words from the locale files
+58c25bf4499a08f54de6d600c9607d4868ee1496 2026-12-10 test(app): build the app tests on Linux
+16957a86a76cca7864b8305454d7097e95b676b2 2026-12-10 feat(linux): menu entry, folder takeover, thumbnails and drag out
+1b02e150f80f8840ff719a9caf06f67c41933434 2026-12-10 feat(platform): desktop services for the Linux port
+640f739470211204a63865e1bcb83e11a7b751f8 2026-12-10 fix(linux): stop ibus on X11 crashing Arke on Chinese text
+19c4ca70e8f23fdd7fcd0a9931fe0f03b7641ae5 2026-12-10 feat(linux): input methods, activation and drag out in GPUI
+7b73b99bfb80980391f8b872d0b77bf46f23255d 2026-12-10 ci: run the core, formats and platform tests on Linux
+d50aaa6ac77434d2f92a8fa3fb2d626adc9b132a 2026-12-10 test: run the core suites on Linux, skipping the Windows-only ones
+2c6a7892cefbcc117270f001b71b11e818f5e7a1 2026-12-10 perf(index): walk folders depth first, a hard disk's best order
+785b0edcba888121028a2602cff58e8d22d3c383 2026-12-10 fix(recycle): stop waiting on a big bin's first count to delete
+bac9424be03b1c6eed42a5b0d1d75d935f0cb2d4 2026-12-10 feat(media): show a photo's own preview while an HDD reads it
+1e8c96e88fff91b0793317d14811f5c0d80b3101 2026-12-10 feat(linux): call the bin the Trash, as Linux desktops do
+1f19f5c7d664b868e7736c551884bef81ef7f557 2026-12-10 perf(fs): read a file's head without the kernel's readahead
+20973c40ea938551a9a0a3fbff0fd0bce9c9ec38 2026-12-10 fix(linux): hide apps not shown here and translate their names
+1352a0dd9631086c2505cf3557bd9a986d7cdd69 2026-12-10 feat(linux): hide dotfiles by default
+741554190b89997aff660b1c92f1da3a59bcc2fa 2026-12-10 fix(media): find volumes by mount point and read HDDs in turns
+2b91254133b4210965ef5b7d924d4eef65f8fe2b 2026-12-10 perf(fs): stat big folders in inode order on unix
+5154b2159687a6cb91cc5315b259950b6db3ba66 2026-12-10 perf(thumbs): make photo thumbnails from their EXIF preview
+b4e0c2049ee2cdc6eeaeecbff0e7196f649a5674 2026-12-10 refactor(linux): build stand-ins only where nothing replaces them
+a31c8a0b6c87844b7b7dbc295e441fdbd974da6e 2026-12-10 feat(linux): copy, move and delete files with Arke's own engine
+ba228269e6cb347ff6dcaa15bd894c6d7ae6ff01 2026-12-10 feat(linux): draw icons and name types from the desktop's theme
+439a34c0f8ac1d106de758d2d3b4d859c0722467 2026-12-10 feat(linux): copy and paste files through the desktop's clipboard
+48cd0db50f26ac18f819cf09f2fe5ce13d8166a2 2026-12-10 feat(linux): hand launches to the resident Arke
+bfc97408cbe9bb7871e6576e27a2da34524f8c67 2026-12-10 feat(linux): lower priorities and read the desktop's settings
+d5e0b7d830a110e1d7fc3ac2983027b48d8c10af 2026-12-10 feat(linux): keep deleted items in the freedesktop trash
+0a11390b228d4875cf80e3a0f3886c35c242eb61 2026-12-10 feat(linux): fetch over HTTPS and reach WebDAV places
+c93574ff04000380cc758feb2deff8af9f4a4b2a 2026-12-10 feat(linux): tell spinning disks apart and follow mounts
+4ce3aba98e9c3dd9d6047bdbea8f6b8445a61ff6 2026-12-10 fix(log): keep the session bus client's handshakes out
+27e8c374507f6c521b129298a32dfc301355a883 2026-12-10 feat(linux): fill More options from other file managers' actions
+5291a47dedc7897220d3a73758eeecb4aa776df7 2026-12-10 feat(linux): show items in the desktop's file manager
+b6f513db640eda369cf7d011f59c8699a039f569 2026-12-10 fix(linux): size new windows for a screen under Wayland
+422b39c01c36bd50b272bd1054137c5973c42217 2026-12-10 fix(linux): read Wayland screen sizes from xdg-output
+6a6e2c8e7f4851f490a4314cccf9036b358639b8 2026-12-09 feat(linux): place menus with xdg_popup under Wayland
+5dc8fc50281fd6b641d853b9c2c3692197777b26 2026-12-09 fix(linux): stop scheduling frames for a window that closed itself
+00ea17f94ad5ccf0a479a2b6de14f677fef6f84f 2026-12-09 perf(linux): share GPUI's pipelines between windows
+982c75643a51aedc8c3cabd0b2a3c100177281af 2026-12-09 build(linux): keep a copy of GPUI's wgpu renderer to patch
+fa43609f6703b335c916017e6a20e456fae51da9 2026-12-09 feat(sidebar): add back default folders and undo removing a favorite
+cffb990d1e4f3dca0000951a8302874a58824b81 2026-12-09 feat(linux): place menus on the screen under X11
+e4b34f717835a8d3db4d22e264c64ea464ff7141 2026-12-09 feat(linux): let GPUI open anchored popups under X11
+792dc93392f523821412ef74ac589fa7a7a7645a 2026-12-09 build(linux): keep a copy of GPUI's Linux platform to patch
+022967b10db49896c3314b2ca11b7b136fce65fc 2026-12-09 fix(xtask): download with curl outside Windows
+1b6bcb80df507cf1ee7f559d6b9ec4f5636e26dd 2026-12-09 feat(linux): open files with the apps the desktop sets for them
+4dc36235d28d424dafc74adc78556297f31fa4f6 2026-12-09 feat(linux): list the user's folders and mounted disks as places
+edeecbc7e89de1b15c61554b69512d9677843e02 2026-12-09 docs(i18n): point the locale files at the shared locale_for
+d91eee10a924fb4860f596be0a09eff4bb7aaa94 2026-12-09 fix(linux): open folders typed in the path bar
+43f79162a170701c29f27f5e94693bf95d31a08a 2026-12-09 fix(sidebar): sync Quick Access pins only once the places are read
+635b17c2ec292541eab2cc731ba1ca04726781cf 2026-12-09 feat(linux): draw the interface in the desktop's fonts
+fff2bf7ebe87bb727d4676687bb02df1f99514ab 2026-12-09 feat(linux): read the language and the local time from the system
+696145dd0741e684473cf1d7a523a848130a2d0b 2026-12-09 feat(linux): keep settings, logs and caches in the XDG folders
+d9d256e23e5e45d53db2d475b93df272b8fd7f3c 2026-12-09 test: follow the merged sidebar work; moves skip undrawn sections
+b03abb85d7f9fe380f1e4eceaa77a929fa4fe446 2026-12-09 chore: build the merged sidebar work and satisfy clippy
+50d5dc84321fdcae8341b1e72b38b34b2fc81d98 2026-12-09 Merge branch 'worktree-agent-ae7854e9b9adc89a4' into feat/0.13
+0270181810770a0c35688cfe2c6f43c2ab6e97c9 2026-12-09 fix(sidebar): give the new folder menu rows access keys
+74b2e7b30cd7020be9229f4d313854d4b4b0a369 2026-12-09 chore: build the merged 0.13 work and satisfy clippy
+a5c451e179f0b7cba5db26bd6316764e8f8c744d 2026-12-09 feat(sidebar): hide a drive or folder of This PC on its own
+055c5cc0ea5cdf3fec61d3290368708cb87e1786 2026-12-09 feat(sidebar): make the Recycle Bin, Shelf and Windows folders sections
+f24a0c981b0ea689cf261c7ca6a84cbc894d6591 2026-12-09 feat(sidebar): hide Back, Forward and the sidebar button
+76b36477697de7c700d36ec497b413669d0fed59 2026-12-09 feat(sidebar): show network drives' free space and usage bar
+d5dafe633416469b5a4b2c70135520be104a2d3e 2026-12-09 feat(sidebar): favorite a single file, which opens from its row
+6dff082ce656c2a885c7f005f2ea48cdaf3f830c 2026-12-09 fix(sidebar): give the folder menu's Copy a letter of its own
+91a25d7ca0f2ed903e7fa15d036e2d7cdcaab2d4 2026-12-09 feat(sidebar): show all favorites as a list from the Favorites heading
+bd3f0953380630cec1fbd9d4909c1dbfdde01651 2026-12-09 feat(sidebar): add Copy to a folder's menu beside Copy path
+659d74bad7f3be957e789f7fc30b5effa40892fc 2026-12-09 Merge branch '0.13/small-items' into feat/0.13
+31e8b1d5f27f91b28d455a9a113e0a020d6fec55 2026-12-09 Merge branch 'worktree-agent-aae552cf0682fe1d5' into feat/0.13
+89d2b351b192170bfe86b336dfde4c4736f898df 2026-12-09 Merge branch 'worktree-agent-ac64800c37b056633' into feat/0.13
+205c2cdb094e38b5349dc9c6f6c9be23405ed065 2026-12-09 Merge branch 'worktree-agent-ab02d17e81ed1f080' into feat/0.13
+e3be5e4c84d4e158f7a814e2da65e25e36de0e73 2026-12-09 docs(views): note per-folder views, group by and picture folders
+e4b5f64a6d16174ecb73f95a11245831ef956398 2026-12-09 feat(i18n): words for group by, all groups and per-folder views
+02f1610dcd8f67f9c9f15d44d583a9277fbdfe31 2026-12-09 feat(views): remember grouping, folder order and columns per folder
+0e4efe1717c37fd9e86c507a14d2a8f44407f03d 2026-12-09 fix(linux): start in $HOME and root the path bar at /
+cfa4aac5ce70dfd7b812c917a75454a138670776 2026-12-09 feat(ui): move, resize and close the window where the system doesn't
+a145adfa6361a431dd0a8cf434d27f0f49c67af9 2026-12-09 build(linux): open windows through GPUI's X11 and Wayland platforms
+8b0247ebb1ee01509b9739d4311fc1bcc3574ecc 2026-12-09 fix(icons): parse an app icon reference's index as i32
+a772c862bccf2118c79d1d6510209dde39166350 2026-12-09 feat(icons): bigger pictures on folder icons, and video frames too
+28d378d35cdac7b4854d27d97b7dd429ec083926 2026-12-09 feat(places): list optical drives after the other drives
+2713ddf96980befb6c45153b93931812888eeb4d 2026-12-09 feat(search): show the scope keys under the scope choices
+a087624b922b55dac87dc2fc0e45e11ef4556f19 2026-12-09 fix(tabs): maximized, tabs in the title bar reach the screen's top edge
+d244633d300de8c83ccc212f98927d2bdb161e00 2026-12-09 feat(privacy): switches for each kind of history and Home's recent files
+9972952815a104e74949716904e61739f1b58106 2026-12-09 feat(icons): add a Windows icon style and app badges on type icons
+2cb05d165dd6b0b0960f10962d4fb16f892c0762 2026-12-09 feat(places): an Unlock button on the page of a locked BitLocker drive
+85da1db66c2bd8521c20972eb01cddfb7970684d 2026-12-09 feat(taskbar): show file operation progress on the taskbar button
+ca8b4b0d309bd58d391ee0d05bfed8bd18bf4296 2026-12-09 feat(dnd): copy beside the files on Ctrl+drag in the same folder
+535ca3d239a1caadc25cd52aacee635710672460 2026-12-09 feat(core): group a listing by a column other than its sort
+3dbecc3ac679af648dadce5352b6bad291a0fe76 2026-12-09 feat(sidebar): More options on a drive's menu opens the Windows menu
+953ba6a312776c8e2502b906c7c82f38c46f1c26 2026-12-09 feat(shortcuts): record Backspace and clear keys with a row cross
+d2e4c86bdb2654795e307b4865fff5c6b3b44afe 2026-12-09 feat(menu): show the whole Windows menu at once on Shift+right-click
+ffd59f50fb75780851972a94e3fd0234ae4afe9d 2026-12-09 feat(menu): paste into a folder from its right-click menu
+ab5b5987159e352aafb45e481472850e5c414750 2026-12-09 feat(status): show the modified and created dates of one selected item
+b2191becf555d960dde822f4870f17fd92f15ee4 2026-12-09 feat(sidebar): open a folder in a new window or split pane from its menu
+40d57c3f0acb9860637554ac27a8b2b596acf74f 2026-12-09 feat(list): never show a shortcut's extension, as File Explorer
+f077f4cf8d5fc511d94a2cc5267210f6ae24c63a 2026-12-09 feat(net): add a Browse button to the SFTP key file field
+6ecce34961c5d8bcd0f82dbbb72e2741fba6c6ad 2026-12-09 feat(icons): draw the archive glyph as a clearer zipper and pull
+1f723dff0ac38d2610935ebaf03bb050cc9a518f 2026-12-09 feat(selection): add an Invert selection command
+29dc50fb33c4a7cf7b555efeb1837a61bd9433b4 2026-12-09 feat(browse): regional date format and an all-KB Size column
+9d00dea130a068b35b1ab2e9283689d81d5a72c6 2026-12-09 feat(menu): choose how Copy path writes paths (quotes, plain, /)

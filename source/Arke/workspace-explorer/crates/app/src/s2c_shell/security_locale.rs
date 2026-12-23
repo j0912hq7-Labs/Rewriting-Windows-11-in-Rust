@@ -376,6 +376,34 @@ pub(super) fn protected_warning(lang: ShellLang, path: &std::path::Path) -> Stri
     }
 }
 
+/// `done` items of a folder tree were changed and `failed` were not; `item` is the first of those, with its reason.
+pub(super) fn partly_failed(
+    lang: ShellLang,
+    done: usize,
+    failed: usize,
+    item: &std::path::Path,
+    reason: &str,
+) -> String {
+    let item = item.display();
+    match lang {
+        ShellLang::En => format!(
+            "{done} items were changed, {failed} could not be changed.\n\nThe first one: {item}\n{reason}"
+        ),
+        ShellLang::ZhHans => format!(
+            "已更改 {done} 个项目，有 {failed} 个项目无法更改。\n\n第一个：{item}\n{reason}"
+        ),
+        ShellLang::ZhHant => format!(
+            "已變更 {done} 個項目，有 {failed} 個項目無法變更。\n\n第一個：{item}\n{reason}"
+        ),
+        ShellLang::Ja => format!(
+            "{done} 個の項目を変更しました。{failed} 個は変更できませんでした。\n\n最初の項目: {item}\n{reason}"
+        ),
+        ShellLang::Ko => format!(
+            "항목 {done}개를 변경했습니다. {failed}개는 변경하지 못했습니다.\n\n첫 번째 항목: {item}\n{reason}"
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,6 +443,10 @@ mod tests {
                     && warning.contains("Administrators")
                     && warning.contains("Esc")
             );
+            let report = partly_failed(lang, 41, 3, std::path::Path::new("S2C-test"), "why");
+            for part in ["41", "3", "S2C-test", "why"] {
+                assert!(report.contains(part), "{report}");
+            }
         }
     }
 }

@@ -15,6 +15,8 @@ const GPU_SELECT: &str = "graphicsAdapter";
 pub(in crate::frontend) struct AdapterListing {
     running: bool,
     again: bool,
+    /// One came back: a card that is not in it is not there.
+    listed: bool,
 }
 
 impl AdapterListing {
@@ -31,6 +33,7 @@ impl AdapterListing {
     /// A listing came back: true when another is to start, one having been
     /// asked for while it ran.
     fn done(&mut self) -> bool {
+        self.listed = true;
         self.running = std::mem::take(&mut self.again);
         self.running
     }
@@ -48,11 +51,13 @@ fn take_adapters(held: &mut Vec<SelectedAdapter>, listed: Vec<SelectedAdapter>) 
 
 /// The rendering GPU list for the adapters `listed`, `current` being the
 /// choice saved: Automatic, each card, and last a saved card not listed,
-/// as unavailable. Gives the labels, what each stands for, and which is
-/// selected.
+/// as unavailable; or by its name alone while the adapters were not listed
+/// yet (`complete` is false). Gives the labels, what each stands for, and
+/// which is selected.
 fn gpu_choices(
     listed: &[SelectedAdapter],
     current: &GraphicsAdapter,
+    complete: bool,
 ) -> (Vec<String>, Vec<GraphicsAdapter>, Option<usize>) {
     let ordinals = adapter_ordinals(listed);
     let mut choices = Vec::with_capacity(listed.len() + 2);
@@ -77,7 +82,11 @@ fn gpu_choices(
                 } else {
                     clipped_gpu(&saved.name)
                 };
-                labels.push(tr!("settings.motion.gpu.unavailable", name = fallback));
+                labels.push(if complete {
+                    tr!("settings.motion.gpu.unavailable", name = fallback)
+                } else {
+                    fallback
+                });
                 choices.push(GraphicsAdapter::Adapter(saved.clone()));
                 Some(choices.len() - 1)
             }
@@ -127,7 +136,7 @@ fn adapters_listed(
     let again = listing.done();
     let changed = take_adapters(held, listed);
     if let Some(open) = open.filter(|open| open.id == GPU_SELECT) {
-        let (labels, choices, selected) = gpu_choices(held, current);
+        let (labels, choices, selected) = gpu_choices(held, current, true);
         open.relist(labels, selected, gpu_pick(choices), again);
     }
     (changed, again)
@@ -215,9 +224,11 @@ impl Desktop {
     /// acceleration is off, yet still openable so the choice is ready when
     /// hardware acceleration is turned back on.
     pub(super) fn gpu_select(&self, superseded: bool, cx: &mut Context<Self>) -> AnyElement {
+        let adapters = &self.held.settings.graphics_adapters;
         let (labels, choices, selected) = gpu_choices(
-            &self.held.settings.graphics_adapters,
+            adapters,
             &self.held.settings.graphics_adapter,
+            self.options.fixture.is_some() || self.adapter_listing.listed || !adapters.is_empty(),
         );
         let pick = gpu_pick(choices);
         self.select_relisted(
@@ -261,7 +272,7 @@ impl Desktop {
     fn list_graphics_adapters(&mut self, cx: &mut Context<Self>) {
         let listing = cx
             .background_executor()
-            .spawn(async { crate::settings::list_graphics_adapters(true) });
+            .spawn(async { crate::settings::list_graphics_adapters() });
         cx.spawn(async move |this, cx| {
             let listed = listing.await;
             let _ = this.update(cx, |this, cx| {
@@ -309,7 +320,7 @@ mod tests {
 
     /// The rendering GPU list as `gpu_select` opens it on the adapters held.
     fn opened(id: &str, held: &[SelectedAdapter], current: &GraphicsAdapter) -> OpenSelect {
-        let (options, choices, selected) = gpu_choices(held, current);
+        let (options, choices, selected) = gpu_choices(held, current, true);
         OpenSelect {
             id: id.to_owned().into(),
             options,
@@ -363,7 +374,7 @@ mod tests {
         assert!(changed && !again);
         assert!(!open.listing);
         assert_eq!(held, after);
-        let (options, choices, selected) = gpu_choices(&after, &current);
+        let (options, choices, selected) = gpu_choices(&after, &current, true);
         assert_eq!(open.options, options);
         assert_eq!(open.selected, selected);
         assert_eq!(selected, Some(1));
@@ -427,6 +438,25 @@ mod tests {
         assert!(changed && !again);
         assert_eq!(held, listed);
         assert!(overlay.select.is_none() && overlay.select_leaving.is_none());
+    }
+
+    /// The interface starts without the adapters. Until Settings has listed
+    /// them a saved card reads by its name, not as one taken out.
+    #[test]
+    fn a_saved_card_is_missing_only_after_the_adapters_were_listed() {
+        let saved = adapter(0x10de, 0x2684, 5, "Contoso External Graphics");
+        let current = GraphicsAdapter::Adapter(saved.clone());
+        let mut listing = AdapterListing::default();
+        assert!(!listing.listed);
+        let (labels, choices, selected) = gpu_choices(&[], &current, listing.listed);
+        assert_eq!(labels.last().unwrap(), &saved.name);
+        assert_eq!((choices.last(), selected), (Some(&current), Some(1)));
+
+        assert!(listing.ask());
+        let mut held = Vec::new();
+        adapters_listed(&mut listing, &mut held, &current, None, Vec::new());
+        let (labels, ..) = gpu_choices(&held, &current, listing.listed);
+        assert_ne!(labels.last().unwrap(), &saved.name);
     }
 
     /// The list read again replaces the one held, so that a card plugged in

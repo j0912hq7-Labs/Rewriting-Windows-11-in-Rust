@@ -408,7 +408,11 @@ mod native {
                 1,
             )
         };
-        let err = if ok != 0 { 0 } else { unsafe { GetLastError() } };
+        let err = if ok != 0 {
+            0
+        } else {
+            unsafe { GetLastError() }
+        };
         unsafe { FreeLibrary(hmod) };
         if ok == 0 {
             return Err(if err == ERROR_ACCESS_DENIED {
@@ -423,10 +427,10 @@ mod native {
 
 #[cfg(windows)]
 pub(crate) use native::SessionTracker;
-#[cfg(all(test, windows))]
-use native::{current_session, sessions_to_end};
 #[cfg(windows)]
 pub use native::{connect_session, disconnect_session, list, send_message, sign_out};
+#[cfg(all(test, windows))]
+use native::{current_session, sessions_to_end};
 
 #[cfg(all(test, windows))]
 mod tests {

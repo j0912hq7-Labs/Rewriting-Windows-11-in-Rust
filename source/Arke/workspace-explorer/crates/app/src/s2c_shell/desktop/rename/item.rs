@@ -9,10 +9,9 @@ use std::os::windows::io::AsRawHandle;
 use std::path::{Component, Path, PathBuf, Prefix};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, FileRenameInfo, GetDriveTypeW, GetFileInformationByHandle, READ_CONTROL,
-    SetFileInformationByHandle,
+    BY_HANDLE_FILE_INFORMATION, DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_READ, FILE_SHARE_WRITE, FileRenameInfo,
+    GetDriveTypeW, GetFileInformationByHandle, SetFileInformationByHandle,
 };
 use windows::Win32::Storage::FileSystem::{FindClose, FindFirstFileW, WIN32_FIND_DATAW};
 use windows::core::HSTRING;
@@ -90,7 +89,9 @@ fn inspect(path: &Path, directory: bool, access: u32) -> io::Result<(File, FileI
         .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
         .open(path)?;
     let meta = file.metadata()?;
-    if meta.is_dir() != directory || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+    // Links and mounted folders lead elsewhere. A file of OneDrive or a deduplicated one is a
+    // reparse point too, but it is where it says.
+    if meta.file_type().is_symlink() || meta.is_dir() != directory {
         return Err(invalid());
     }
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
@@ -116,29 +117,35 @@ struct Pinned {
     identity: Identity,
 }
 
+/// Whether `path` lies in one of the two folders the desktop shows: the user's, wherever it was
+/// moved to, and the one of all users.
+fn on_desktop(path: &Path) -> io::Result<()> {
+    let folder = path.parent().ok_or_else(invalid)?;
+    if super::super::desktop_dirs().iter().any(|dir| dir == folder) {
+        Ok(())
+    } else {
+        Err(invalid())
+    }
+}
+
+/// Hold the item and every folder above it, so that none is replaced meanwhile. Whether the user
+/// may rename it is for Windows to say, as with Delete: opening it with that right fails if not.
 fn pin(path: &Path, directory: bool, access: u32) -> io::Result<Pinned> {
     let root = path.parent().ok_or_else(invalid)?;
-    if !super::super::desktop_dirs().iter().any(|dir| dir == root) || !local_path(path) {
+    if !local_path(path) {
         return Err(invalid());
     }
     let mut chain = root.ancestors().collect::<Vec<_>>();
     chain.pop(); // do not pin the volume root
     let mut parents = Vec::new();
     let mut last = None;
-    let full = crate::s2c_shell::ffi::current_process_elevation().ok_or_else(invalid)?;
-    let owner_access = if full { READ_CONTROL.0 } else { 0 };
     for ancestor in chain.into_iter().rev() {
-        let (folder, id) = inspect(ancestor, true, if ancestor == root { owner_access } else { 0 })?;
+        let (folder, id) = inspect(ancestor, true, 0)?;
         parents.push(folder);
         last = Some(id);
     }
     let desktop = last.ok_or_else(invalid)?;
-    let (source, entry) = inspect(path, directory, access | owner_access)?;
-    if full && !crate::s2c_shell::desktop_actor::private_item(
-        root, parents.last().ok_or_else(invalid)?, &source,
-    ) {
-        return Err(io::Error::from_raw_os_error(5));
-    }
+    let (source, entry) = inspect(path, directory, access)?;
     if desktop.volume != entry.volume {
         return Err(invalid());
     }
@@ -150,6 +157,7 @@ fn pin(path: &Path, directory: bool, access: u32) -> io::Result<Pinned> {
 }
 
 pub(super) fn identify(path: &Path, directory: bool) -> io::Result<Identity> {
+    on_desktop(path)?;
     Ok(pin(path, directory, 0)?.identity)
 }
 
@@ -182,6 +190,11 @@ pub(super) fn rename(
     directory: bool,
     expected: &Identity,
 ) -> io::Result<PathBuf> {
+    on_desktop(path)?;
+    give_name(path, name, directory, expected)
+}
+
+fn give_name(path: &Path, name: &str, directory: bool, expected: &Identity) -> io::Result<PathBuf> {
     if !valid(name) {
         return Err(invalid());
     }
@@ -194,7 +207,7 @@ pub(super) fn rename(
     if &held.identity != expected {
         return Err(io::Error::from_raw_os_error(2));
     }
-    // SAFETY: the checked, non-reparse source and all its ancestors remain
+    // SAFETY: the checked source, no link, and all its ancestors remain
     // pinned. The sole mutation is an atomic, non-replacing rename of that
     // exact entry. A regular .lnk is never parsed as a shortcut.
     unsafe {
@@ -213,6 +226,87 @@ pub(super) fn rename(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A folder like a desktop: on a drive of this PC, under a name nothing else has.
+    fn folder() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("arke-desktop-")
+            .tempdir()
+            .unwrap()
+    }
+
+    /// The desktop can be moved to another drive, and an installer's shortcut on the desktop of all
+    /// users belongs to the system: what may be deleted there may be renamed as well.
+    #[test]
+    fn an_item_gets_a_new_name_wherever_the_desktop_is() -> io::Result<()> {
+        let desktop = folder();
+        let path = desktop.path().join("Setup.lnk");
+        std::fs::write(&path, b"link")?;
+        let identity = pin(&path, false, 0)?.identity;
+        let renamed = give_name(&path, "安装.lnk", false, &identity)?;
+        assert_eq!(renamed, desktop.path().join("安装.lnk"));
+        assert_eq!(std::fs::read(&renamed)?, b"link");
+        assert!(!path.exists());
+
+        // Nothing is replaced, and only the item that was asked about gets the name.
+        std::fs::write(&path, b"another")?;
+        let taken = give_name(&path, "安装.lnk", false, &pin(&path, false, 0)?.identity);
+        assert_eq!(taken.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        let other = give_name(&path, "third.lnk", false, &identity);
+        assert_eq!(other.unwrap_err().kind(), io::ErrorKind::NotFound);
+        assert_eq!(std::fs::read(&path)?, b"another");
+        Ok(())
+    }
+
+    /// Makes `path` a reparse point of `tag`, as the program that keeps the file elsewhere does.
+    fn mark(path: &Path, tag: u32) -> io::Result<()> {
+        use windows::Win32::System::IO::DeviceIoControl;
+        const FSCTL_SET_REPARSE_POINT: u32 = 0x0009_00A4;
+        let file = OpenOptions::new()
+            .write(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+            .open(path)?;
+        // The tag, no data, and the id of the program such a tag belongs to.
+        let mut request = tag.to_le_bytes().to_vec();
+        request.extend([0; 4]);
+        request.extend([7; 16]);
+        // SAFETY: the request is a complete REPARSE_GUID_DATA_BUFFER without data.
+        unsafe {
+            DeviceIoControl(
+                handle(&file),
+                FSCTL_SET_REPARSE_POINT,
+                Some(request.as_ptr().cast()),
+                request.len() as u32,
+                None,
+                0,
+                None,
+                None,
+            )
+        }
+        .map_err(win32)
+    }
+
+    /// OneDrive marks every file of a desktop it keeps, which is no reason to refuse it. A link is
+    /// not followed.
+    #[test]
+    fn a_file_kept_elsewhere_can_be_renamed_and_a_link_is_not_followed() -> io::Result<()> {
+        let desktop = folder();
+        let path = desktop.path().join("report.docx");
+        std::fs::write(&path, b"text")?;
+        mark(&path, 0x0000_1234)?;
+        assert!(path.symlink_metadata()?.file_attributes() & 0x400 != 0);
+        let identity = pin(&path, false, 0)?.identity;
+        let renamed = give_name(&path, "Bericht.docx", false, &identity)?;
+        assert!(renamed.symlink_metadata().is_ok());
+
+        // The same kind of mark with the bit that says the item stands for another one.
+        let link = desktop.path().join("link.docx");
+        std::fs::write(&link, b"text")?;
+        mark(&link, 0x2000_1234)?;
+        assert!(pin(&link, false, 0).is_err());
+        Ok(())
+    }
+
     #[test]
     fn by_handle_request_never_enables_replacement() -> io::Result<()> {
         let path = Path::new(r"C:\Users\Sample\Desktop\名字🦊.lnk");

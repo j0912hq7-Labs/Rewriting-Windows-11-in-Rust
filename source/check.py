@@ -1,43 +1,59 @@
-"""Read-only, offline check. Use python -I -B -X utf8 check.py [--iso path-to.iso]."""
-from pathlib import Path, PurePosixPath
-import sys, re, json, os, hashlib, argparse, stat
-ROOT=Path(__file__).resolve().parent
-def need(ok,where):
-    if not ok:raise SystemExit('未通过校验  '+str(where))
-def safe(root,name):
-    key=PurePosixPath(name)
-    need(str(key)==name and not key.is_absolute() and '..'not in key.parts and ':'not in name and '\\'not in name and name.strip()==name,name)
-    p=root
-    for part in key.parts:
-        p/=part
-        need(p.exists()and not p.is_symlink()and not getattr(p.lstat(),'st_file_attributes',0)&1024,p)
-    need(p.is_file() and p.resolve()==p and p.is_relative_to(root),name)
-    return p
-def digest(p):
-    with p.open('rb')as f:
-        s=hashlib.sha256()
-        while chunk:=f.read(4<<20):s.update(chunk)
-        return s.hexdigest()
+"""Read-only, offline check of the S2C 29716.1001 SV09 source. python -I -B check.py [--iso file.iso]"""
+import argparse, hashlib, json, os, re, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+
+
+def fail(text):
+    sys.exit(f"没有通过 / Failed: {text}")
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while block := f.read(4 << 20):
+            h.update(block)
+    return h.hexdigest()
+
+
 def main():
-    ap=argparse.ArgumentParser(description='核对 SV08 源码及可选的 ISO。')
-    ap.add_argument('--iso',type=Path)
-    opts=ap.parse_args()
-    names=set()
-    for line in safe(ROOT,'SHA256SUMS').read_text('utf-8').splitlines():
-        sha,name=line.split('  ',1)
-        need(re.fullmatch('[a-f0-9]{64}',sha)and name.casefold()not in names,name)
-        need(digest(safe(ROOT,name))==sha,name);names.add(name.casefold())
-    need(len(names)>3900,'缺少源码或记录')
-    doc=json.loads(safe(ROOT,'Image/Release.json').read_text('utf-8'))
-    need(doc['build']=='29716.1001'and doc['edition']=='IoTEnterprise'and doc['previewExpiryUnchanged']and doc['iso']['members']==981,'版本')
-    files=json.loads(safe(ROOT,'Image/SetupFiles.json').read_text('utf-8'))
-    need(len(files)==981 and [k for k in files if k.lower().startswith('sources/install.')]==['sources/install.esd'],'安装映像')
-    need(files['sources/install.esd']==doc['esd']['sha256']and files['autounattend.xml']==doc['answers']['external'],'安装来源')
-    print('清单内的文件已通过校验',len(names))
-    print('安装映像为 29716.1001，内含一份 LZMS 固实压缩的 install.esd')
-    if opts.iso is not None:
-        iso=opts.iso.resolve(strict=True)
-        need(iso.is_file()and iso.stat().st_size==doc['iso']['bytes']and digest(iso)==doc['iso']['sha256'],iso)
-        print('ISO 大小和 SHA-256 一致',doc['iso']['sha256'])
-    else:print('未指定 --iso，本次只核对源码包。')
-if __name__=='__main__':main()
+    ap = argparse.ArgumentParser(description="核对 SV09 源码，也可以核对 ISO。/ Checks the SV09 source, and the ISO if you name it.")
+    ap.add_argument("--iso", type=Path)
+    iso = ap.parse_args().iso
+    listed = {}
+    for line in (ROOT / "SHA256SUMS").read_text("utf-8").splitlines():
+        m = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
+        if not m or m[2] in listed or ".." in m[2].split("/") or m[2].startswith("/") or ":" in m[2] or "\\" in m[2]:
+            fail(line)
+        listed[m[2]] = m[1]
+    present = set()
+    for folder, dirs, files in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d != "__pycache__" and not (d == ".git" and Path(folder) == ROOT)]
+        for name in files:
+            present.add((Path(folder) / name).relative_to(ROOT).as_posix())
+    present.discard("SHA256SUMS")
+    if missing := sorted(set(listed) - present):
+        fail(f"缺少 / missing {len(missing)}: {missing[0]}")
+    if extra := sorted(present - set(listed)):
+        fail(f"多出 / not in the list {len(extra)}: {extra[0]}")
+    changed = [n for n, h in listed.items() if digest(ROOT / n) != h]
+    if changed:
+        fail(f"内容不同 / different {len(changed)}: {changed[0]}\n请用 Release 里的 Sources.zip 核对，git 检出可能改动换行符。"
+             "\nUse Sources.zip from the release. A git checkout may change line endings.")
+    release = json.loads((ROOT / "Image/Release.json").read_text("utf-8"))
+    disc = json.loads((ROOT / "Image/SetupFiles.json").read_text("utf-8"))
+    if len(disc) != release["iso"]["files"] or disc["sources/install.esd"] != release["esd"]["sha256"]:
+        fail("Image/SetupFiles.json")
+    for name, key in (("Image/autounattend.xml", "disc"), ("Image/unattend.xml", "image")):
+        if listed[name] != release["answers"][key]:
+            fail(name)
+    print(f"源码 {len(listed)} 个文件全部一致 / all {len(listed)} source files match")
+    if iso:
+        if iso.stat().st_size != release["iso"]["bytes"] or digest(iso) != release["iso"]["sha256"]:
+            fail(iso)
+        print("ISO 一致 / the ISO matches", release["iso"]["sha256"])
+
+
+if __name__ == "__main__":
+    main()

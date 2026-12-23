@@ -9,11 +9,6 @@
 //! modules loaded afterwards. A stale address left on the stack can name a module that isn't
 //! involved, so it is a hint for the log, not proof; the innermost come first.
 
-#![expect(
-    clippy::missing_const_for_thread_local,
-    reason = "clippy 1.100 false positive on const thread_local! initializers"
-)]
-
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::time::Instant;
@@ -131,11 +126,24 @@ pub fn whole_read_stuck() -> Option<StuckRead> {
         .lock()
         .as_ref()
         .map(|busy| (busy.since, busy.thread, busy.phase.clone()))?;
+    let modules = stuck_modules(thread);
+    Some(StuckRead {
+        // Rounded: the caller times its wait from a little before the read began.
+        secs: (since.elapsed() + std::time::Duration::from_millis(500)).as_secs(),
+        phase: phase.describe(),
+        modules,
+    })
+}
+
+/// File names of the modules with code on the stack of `thread`, a thread of this process,
+/// innermost first, the ones every read goes through (and Arke's own) left out. Pauses the
+/// thread for a moment; call it only for one that is taking far too long.
+pub fn stuck_modules(thread: u32) -> Vec<String> {
     let own = std::env::current_exe().ok().and_then(|exe| {
         exe.file_name()
             .map(|n| n.to_string_lossy().to_ascii_lowercase())
     });
-    let modules = stack_modules(thread)
+    stack_modules(thread)
         .unwrap_or_default()
         .into_iter()
         .filter(|name| {
@@ -143,13 +151,7 @@ pub fn whole_read_stuck() -> Option<StuckRead> {
             !COMMON.contains(&name.as_str()) && own.as_ref() != Some(&name)
         })
         .take(MODULES_KEPT)
-        .collect();
-    Some(StuckRead {
-        // Rounded: the caller times its wait from a little before the read began.
-        secs: (since.elapsed() + std::time::Duration::from_millis(500)).as_secs(),
-        phase: phase.describe(),
-        modules,
-    })
+        .collect()
 }
 
 /// Stack copied, at most: 64 KB.

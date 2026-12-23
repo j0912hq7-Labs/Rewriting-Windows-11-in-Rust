@@ -27,28 +27,29 @@ pub use history::{
     history_points, history_range, history_reset_dir, history_table, history_usage,
     set_history_enabled, set_history_options, watch_points, watch_process,
 };
-pub(crate) use process::set_extra_counters;
 pub use process::{
     app_info, control_process_window, create_dump, debug_process, desktop_shell, disk_details,
     kill_process, kill_process_tree, manage_task_manager, open_native_task_manager,
     open_user_accounts, process_details, registered_debugger, restart_explorer, reveal_in_explorer,
-    run_task, set_efficiency_mode, set_interval, set_io_priority, set_memory_priority, set_paused,
-    set_priority, set_suspended, sign_out_user, task_manager_ready, task_manager_status,
+    run_task, set_cpu_sets, set_efficiency_mode, set_interval, set_io_priority,
+    set_memory_priority, set_paused, set_priority, set_suspended, sign_out_user,
+    task_manager_status,
 };
+pub(crate) use process::{check_signature, set_extra_counters, set_signature_checks};
 pub use services::{
     close_connection, control_service, delete_service, delete_startup_item, find_lockers,
     list_connections, list_services, list_startup, open_services_console, set_service_start_type,
     set_service_start_type_registry, set_startup_enabled,
 };
 pub use settings::{
-    administrator_status, apply_administrator_mode, apply_imported_settings,
-    complete_onboarding, export_config, finish_config_import, finish_hotkey, get_settings,
-    manage_privileged_service, note_version_seen, privileged_service_status, read_config_import,
-    resume_hotkey, rule_stats, save_change, set_administrator_mode, set_autostart,
-    set_background_intervals, set_close_to_tray, set_desktop_monitor, set_graphics_adapter,
-    set_hardware_acceleration, set_hotkey, set_hotkey_enabled, set_kernel_sensors, set_language,
-    set_rules, set_taskbar_monitor, set_theme, set_thresholds, set_tray, set_update_notify,
-    set_whats_new, suspend_hotkey,
+    administrator_status, apply_administrator_mode, apply_imported_settings, complete_onboarding,
+    export_config, finish_config_import, finish_hotkey, get_settings, manage_privileged_service,
+    note_version_seen, privileged_service_status, read_config_import, resume_hotkey, rule_stats,
+    save_change, set_administrator_mode, set_autostart, set_background_intervals,
+    set_close_to_tray, set_desktop_monitor, set_graphics_adapter, set_hardware_acceleration,
+    set_hotkey, set_hotkey_enabled, set_kernel_sensors, set_language, set_rules,
+    set_taskbar_monitor, set_theme, set_thresholds, set_tray, set_update_notify, set_whats_new,
+    settings_view, suspend_hotkey,
 };
 pub use updates::{
     check_update, install_update, open_channel, open_community, open_download_page, open_help,
@@ -93,12 +94,16 @@ impl ShellPort for HostShellPort<'_> {
         } else {
             tr!("host.pickFile")
         });
-        let picked = if folder {
-            dialog.pick_folder()
-        } else {
-            dialog.pick_file()
-        };
-        picked.map(|p| p.to_string_lossy().into_owned())
+        use crate::platform::file_picker::{Pick, show};
+        let pick = if folder { Pick::Folder } else { Pick::File };
+        // Owned as the interface's other dialogs are, so that it stays
+        // above the main window.
+        let main = self
+            .0
+            .and_then(Host::hwnd)
+            .map_or(0, |hwnd| hwnd.0 as isize);
+        show(dialog, main, argus_core::privilege::is_elevated(), pick)
+            .map(|p| p.to_string_lossy().into_owned())
     }
 
     fn apply_language(&self) {
@@ -184,6 +189,15 @@ fn to_service_operation(op: &PrivilegedOperation) -> Operation {
             create_time: *create_time,
             priority: *priority,
         },
+        PrivilegedOperation::CpuSets {
+            pid,
+            create_time,
+            sets,
+        } => Operation::CpuSets {
+            pid: *pid,
+            create_time: *create_time,
+            sets: *sets,
+        },
         PrivilegedOperation::Suspend {
             pid,
             create_time,
@@ -255,6 +269,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
         argus_service::driver::ensure_ready(replace).map_err(|error| {
             argus_app::ports::KernelSensorError {
                 message: crate::errors::format_driver_error(&error),
+                reboot_required: matches!(error, argus_service::driver::DriverError::Reboot { .. }),
                 replaceable: error.replaceable(),
                 help: crate::errors::driver_error_help(&error).map(crate::help::Help::name),
             }
@@ -296,9 +311,10 @@ pub fn open_log_dir(app: &Host) -> Result<(), String> {
     app_commands::open_log_dir(&HostShellPort(None), &dir)
 }
 
-/// Native file or folder picker.
-pub fn pick_path(_app: &Host, folder: bool, task: Option<bool>) -> Option<String> {
-    app_commands::pick_path(&HostShellPort(None), folder, task)
+/// Native file or folder picker, kept above the main window
+/// (`platform::file_picker`).
+pub fn pick_path(app: &Host, folder: bool, task: Option<bool>) -> Option<String> {
+    app_commands::pick_path(&HostShellPort(Some(app)), folder, task)
 }
 
 #[cfg(test)]
@@ -350,6 +366,7 @@ mod tests {
                 leaks: Vec::new(),
                 windows: Vec::new(),
                 process_network: false,
+                local_network: Default::default(),
             });
         }
         let live = unwrap_series(
@@ -523,6 +540,8 @@ mod tests {
                 sampler,
                 elevated: false,
                 task_manager_start: false,
+                signatures: argus_core::SignatureStore::inactive(),
+                signature_checks: false,
                 services: Default::default(),
             },
         );
@@ -599,7 +618,7 @@ mod tests {
             .into_value()["liveRuns"],
             1
         );
-        assert!(other.join("program-watch.v1.bin").is_file());
+        assert!(other.join("program-watch.v2.bin").is_file());
         assert_eq!(std::fs::read_dir(&default).unwrap().count(), 1);
         let range = ask(AppCommand::HistoryRange).into_value();
         let frame = ask(AppCommand::HistoryFrame {
@@ -749,11 +768,18 @@ mod tests {
             page(Locale::ZhCn, "download").as_deref(),
             Some("https://argustask.com/download/")
         );
-        // The guide has one language: every interface opens the same page.
-        assert_eq!(page(Locale::JaJp, "guide"), page(Locale::ZhCn, "guide"));
+        // The guide is offered in Chinese and English, as `help` routes it.
         assert_eq!(
             page(Locale::ZhCn, "guide").as_deref(),
             Some("https://argustask.com/docs/guide/")
+        );
+        assert_eq!(
+            page(Locale::ZhTw, "guide").as_deref(),
+            Some("https://argustask.com/docs/guide/")
+        );
+        assert_eq!(
+            page(Locale::JaJp, "guide").as_deref(),
+            Some("https://argustask.com/en/docs/guide/")
         );
         for name in ["issues", "discussions", "releases"] {
             let address = page(Locale::DeDe, name).expect("repository page");
@@ -816,6 +842,8 @@ mod tests {
                     elevated: false,
                     task_manager_start: false,
                     meta: argus_core::meta::MetaStore::inactive(),
+                    signatures: argus_core::SignatureStore::inactive(),
+                    signature_checks: false,
                     services: argus_core::services::ServiceCatalog::default(),
                     rules: std::sync::Arc::new(argus_service::RuleRunner::inactive()),
                 },

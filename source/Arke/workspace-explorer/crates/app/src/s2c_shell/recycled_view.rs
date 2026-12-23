@@ -4,7 +4,8 @@
 use super::fallback_explorer::{DirRow, format_win_filetime};
 use super::ffi::{self, HWND, POINT, wide};
 use super::l10n::{self, ShellLang};
-use arke_platform::types::RecycledItem;
+use arke_platform::types::{OpProgress, RecycledItem};
+use arke_platform::windows::{fileops, recycle};
 use std::ptr::null;
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 
@@ -48,10 +49,63 @@ fn row(item: &RecycledItem) -> DirRow {
     }
 }
 
+/// What the bins hold, newest first, and what couldn't be read. One damaged
+/// record or drive never hides the items beside it (Arke #2444).
+type Listed = (Vec<RecycledItem>, Option<String>);
+
+fn listed(
+    read: impl FnOnce(&mut dyn FnMut(Vec<RecycledItem>) -> bool) -> Result<(), String>,
+) -> Listed {
+    let mut items = Vec::new();
+    let result = read(&mut |found| {
+        items.extend(found);
+        true
+    });
+    items.sort_by_key(|item| std::cmp::Reverse(item.deleted));
+    (items, result.err())
+}
+
+/// Empties the bins. Windows' own command (`windows`) asks, and deletes the items it can read. It
+/// leaves the ones whose record is damaged or gone, so they go after the others went, or after a
+/// question of their own where there are no others. Blocks: call from a background thread.
+pub(super) fn empty_bins(owner: usize, windows: impl FnOnce()) {
+    let read = || listed(|found| recycle::list_each(found).map_err(|e| e.to_string())).0;
+    let (known, left): (Vec<_>, Vec<_>) = read().into_iter().partition(RecycledItem::has_origin);
+    if !known.is_empty() || left.is_empty() {
+        windows();
+    }
+    if left.is_empty() {
+        return;
+    }
+    let agreed = if known.is_empty() {
+        let paths: Vec<_> = left.iter().map(|item| item.now.clone().into()).collect();
+        super::file_commands::confirm_delete(owner, &paths)
+    } else {
+        // Answered no, or not all of them could go: these stay as well.
+        !read().iter().any(RecycledItem::has_origin)
+    };
+    if agreed && let Err(e) = fileops::purge_recycled(&left, &OpProgress::default()) {
+        super::file_commands::report(owner, &e.to_string());
+    }
+}
+
+/// Whether the bins still hold `item`. An error only counts when it wasn't found.
+pub(super) fn holds(item: &RecycledItem) -> Result<bool, String> {
+    let mut there = false;
+    let result = recycle::list_each(&mut |found| {
+        there = found.contains(item);
+        !there
+    });
+    match result {
+        Err(e) if !there => Err(e.to_string()),
+        _ => Ok(there),
+    }
+}
+
 #[derive(Default)]
 pub(super) struct List {
     items: Vec<RecycledItem>,
-    request: Option<Receiver<Result<Vec<RecycledItem>, String>>>,
+    request: Option<Receiver<Listed>>,
     again: bool,
 }
 
@@ -67,13 +121,8 @@ impl List {
         let worker = std::thread::Builder::new()
             .name("s2c-recycle-list".into())
             .spawn(move || {
-                let result = arke_platform::windows::recycle::list()
-                    .map(|mut entries| {
-                        entries.sort_by_key(|item| std::cmp::Reverse(item.deleted));
-                        entries
-                    })
-                    .map_err(|e| e.to_string());
-                if tx.send(result).is_ok() {
+                let found = listed(|found| recycle::list_each(found).map_err(|e| e.to_string()));
+                if tx.send(found).is_ok() {
                     // SAFETY: no borrowed pointer crosses threads. The receiving
                     // browser owns the matching channel, including after navigation.
                     unsafe {
@@ -88,22 +137,22 @@ impl List {
         labels()[3].into()
     }
 
-    pub(super) fn poll(&mut self, hwnd: HWND) -> Option<Result<Vec<DirRow>, String>> {
-        let result = match self.request.as_ref()?.try_recv() {
-            Ok(result) => result,
+    /// The rows once they are read, and what the status bar says about them.
+    pub(super) fn poll(&mut self, hwnd: HWND) -> Option<(Vec<DirRow>, Option<String>)> {
+        let (items, note) = match self.request.as_ref()?.try_recv() {
+            Ok(found) => found,
             Err(TryRecvError::Empty) => return None,
             Err(TryRecvError::Disconnected) => {
-                Err(std::io::Error::from_raw_os_error(109).to_string())
+                let gone = std::io::Error::from_raw_os_error(109).to_string();
+                (Vec::new(), Some(gone))
             }
         };
         self.request = None;
         if std::mem::take(&mut self.again) {
-            return Some(Err(self.start(hwnd)));
+            return Some((Vec::new(), Some(self.start(hwnd))));
         }
-        Some(result.map(|entries| {
-            self.items = entries;
-            self.items.iter().map(row).collect()
-        }))
+        self.items = items;
+        Some((self.items.iter().map(row).collect(), note))
     }
     pub(super) fn item(&self, index: usize) -> Option<RecycledItem> {
         self.items.get(index).cloned()
@@ -121,7 +170,7 @@ pub(super) fn menu(owner: HWND, point: POINT, item: Option<RecycledItem>, empty:
         if popup.is_null() {
             return;
         }
-        if item.is_some() {
+        if item.as_ref().is_some_and(RecycledItem::has_origin) {
             ffi::AppendMenuW(popup, ffi::MF_STRING, 1, wide(labels()[0]).as_ptr());
             ffi::AppendMenuW(popup, ffi::MF_SEPARATOR, 0, null());
         }
@@ -138,6 +187,7 @@ pub(super) fn menu(owner: HWND, point: POINT, item: Option<RecycledItem>, empty:
             wide(l10n::tr("r3d.empty_recycle")).as_ptr(),
         );
         let _ = ffi::SetForegroundWindow(owner);
+        super::menu_letters::mark(popup);
         let selected = ffi::TrackPopupMenu(
             popup,
             ffi::TPM_RETURNCMD | ffi::TPM_RIGHTBUTTON,
@@ -170,6 +220,29 @@ pub(super) fn menu(owner: HWND, point: POINT, item: Option<RecycledItem>, empty:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Arke #2444: a bin that can't be read is said beside the items of the others.
+    #[test]
+    fn a_damaged_bin_does_not_hide_the_other_items() {
+        let item = |name: &str, day: u64| RecycledItem {
+            now: format!(r"C:\$Recycle.Bin\S-1-5-21-test\$R{name}"),
+            name: name.into(),
+            from: r"C:\old".into(),
+            deleted: Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(day * 86_400)),
+            size: 1,
+            is_dir: false,
+        };
+        let (items, note) = listed(|found| {
+            assert!(found(vec![item("first.txt", 1), item("second.txt", 3)]));
+            assert!(found(vec![item("third.txt", 2)]));
+            Err("D: damaged".into())
+        });
+        let names: Vec<_> = items.iter().map(|item| item.name.as_str()).collect();
+        assert_eq!(names, ["second.txt", "third.txt", "first.txt"]);
+        assert_eq!(note.as_deref(), Some("D: damaged"));
+        assert_eq!(listed(|_| Ok(())), (Vec::new(), None));
+    }
+
     #[test]
     fn recycle_rows_show_original_name_and_location_without_executing_deleted_file() {
         let item = RecycledItem {

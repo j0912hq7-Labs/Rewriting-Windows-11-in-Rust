@@ -1,11 +1,19 @@
 //! About: the app and this build (its version, permissions and the notes of
 //! what it changed), then where to find help. A page of its own in the
 //! navigation, after Settings.
+mod community;
+mod update_check;
+
 use super::*;
-use crate::frontend::widgets::{ToastKind, Tone, service_connected};
+use crate::frontend::widgets::{ButtonExt, ToastKind, Tone, service_connected};
+use crate::updater::UpdatePhase;
+pub(in crate::frontend) use update_check::UpdateCheck;
 
 /// The column's width, as the settings page's content.
 const CONTENT: f32 = 780.;
+/// The narrowest the description between the mark and the actions gets
+/// (at the default font size) before the hero stacks them.
+const DESCRIPTION: f32 = 200.;
 
 /// A link card's hover (the interface's `t-med`, decelerating) and press.
 const HOVER: Duration = Duration::from_millis(167);
@@ -30,12 +38,12 @@ const REPOSITORY_PAGES: [(&str, &str); 3] = [
     ("discussions", "DiscussionIcon"),
     ("releases", "ReleaseIcon"),
 ];
-const REPOSITORY_PAGES_NATIVE: [(&str, &str); 2] = [
-    ("issues", "IssueIcon"),
-    ("discussions", "DiscussionIcon"),
-];
+const REPOSITORY_PAGES_NATIVE: [(&str, &str); 2] =
+    [("issues", "IssueIcon"), ("discussions", "DiscussionIcon")];
 
-pub(in crate::frontend) fn about_website_pages(native_os_mode: bool) -> &'static [(&'static str, &'static str)] {
+pub(in crate::frontend) fn about_website_pages(
+    native_os_mode: bool,
+) -> &'static [(&'static str, &'static str)] {
     if native_os_mode {
         &WEBSITE_PAGES_NATIVE
     } else {
@@ -43,7 +51,9 @@ pub(in crate::frontend) fn about_website_pages(native_os_mode: bool) -> &'static
     }
 }
 
-pub(in crate::frontend) fn about_repository_pages(native_os_mode: bool) -> &'static [(&'static str, &'static str)] {
+pub(in crate::frontend) fn about_repository_pages(
+    native_os_mode: bool,
+) -> &'static [(&'static str, &'static str)] {
     if native_os_mode {
         &REPOSITORY_PAGES_NATIVE
     } else {
@@ -95,7 +105,8 @@ fn tabular() -> FontFeatures {
 
 impl Desktop {
     /// About asks once on arrival whether the privileged service is
-    /// connected (the overview says so).
+    /// connected (the overview says so) and where the updater is (for
+    /// Check for updates): the updater tells only of changes.
     pub(in crate::frontend) fn poll_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let epoch = self.nav.page_epoch;
         if self.nav.about_epoch != Some(epoch) {
@@ -107,6 +118,71 @@ impl Desktop {
                 window,
                 cx,
             );
+            // Only the system image replaces this copy: there is no check.
+            if !crate::system_image::MANAGED {
+                self.request(
+                    crate::app_command::AppCommand::UpdateStatus,
+                    Some(Answer::Updates),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
+            }
+        }
+    }
+
+    /// Check for updates, under What's new. While the updater checks, a
+    /// spinner takes the place of its icon, so the button keeps its width.
+    /// None in a build that does not check (a development build, or the
+    /// system image's own copy).
+    fn about_check_update(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let state = self.held.updates.get().map(|status| status.state);
+        if crate::system_image::MANAGED || state == Some(UpdatePhase::Disabled) {
+            return None;
+        }
+        let id = "about-check-update";
+        let text = label("settings.update.check");
+        let button = if state == Some(UpdatePhase::Checking) {
+            self.btn(id, "", None, Tone::Plain)
+                .accessibility_label(text.clone())
+                .child(
+                    div()
+                        .size(px(16.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(self.spinner(14., self.nav.palette.accent)),
+                )
+                .child(text)
+                .inert(true)
+        } else {
+            self.btn(id, text, Some("RefreshIcon"), Tone::Plain)
+                // Until the updater's state is known.
+                .inert(state.is_none())
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.check_update_from_about(window, cx)),
+                )
+        };
+        Some(button.into_any_element())
+    }
+
+    /// The width of the hero's column of actions: its widest button, each
+    /// its text with its padding and border, and Check for updates (`check`:
+    /// shown) its icon and the gap after it too.
+    fn about_actions_width(&self, check: bool, window: &Window, cx: &App) -> Pixels {
+        let size = theme::font(13.);
+        let button =
+            |key: &str| theme::text_width(&label(key), size, window, cx).ceil() + px(2. * 12. + 2.);
+        let quit = button("settings.about.quit");
+        let widest = if crate::system_image::MANAGED {
+            quit
+        } else {
+            button("settings.about.whatsNew").max(quit)
+        };
+        if check {
+            widest.max(button("settings.update.check") + px(16. + 6.))
+        } else {
+            widest
         }
     }
 
@@ -120,18 +196,22 @@ impl Desktop {
         } else {
             self.visible_side_nav_width(window)
         };
-        let narrow = f32::from(window.viewport_size().width) - side_width < 420.;
+        let width = f32::from(window.viewport_size().width) - side_width;
         let p = self.nav.palette;
+        let stretch = bounce::Stretch::inside();
+        let scroll = self.nav.about_scroll.clone();
         div()
             .size_full()
             .min_h_0()
             .px(px(12.))
-            .child(
+            .child(bounce::bouncing(
+                "about-bounce",
+                &scroll,
                 div()
                     .id("about-content")
                     .size_full()
                     .overflow_y_scroll()
-                    .track_scroll(&self.nav.about_scroll)
+                    .track_scroll(&scroll)
                     .flex()
                     .items_start()
                     .justify_center()
@@ -144,24 +224,36 @@ impl Desktop {
                             .min_w_0()
                             .pt(px(4.))
                             .pb(px(32.))
-                            .child(self.about_overview(narrow, cx)),
+                            .child(self.about_overview(width, window, cx)),
                     )
-                    .child(scrollbar::scrollbar(
-                        "about-scrollbar",
-                        &self.nav.about_scroll,
-                        p.dark,
-                    )),
-            )
+                    .child(
+                        scrollbar::scrollbar("about-scrollbar", &scroll, p.dark)
+                            .stretch(stretch.clone()),
+                    ),
+                &stretch,
+            ))
             .into_any_element()
     }
 
     /// The app and this build, then where to find help.
-    fn about_overview(&mut self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn about_overview(
+        &mut self,
+        width: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = self.nav.palette;
-        let manifest = argus_app::config::manifest();
+        let content = (width - 24. - scrollbar::SIZE).min(CONTENT);
+        let check = self.about_check_update(cx);
+        // The actions grow with the font and the language. Stack before they
+        // squeeze the description into a narrow column: the row holds the
+        // hero's padding and border, the mark, two gaps, the description
+        // and the column of actions.
+        let row = px(2. * 20. + 2. + hundred::ABOUT_SIZE + 2. * 20.)
+            + theme::font(DESCRIPTION)
+            + self.about_actions_width(check.is_some(), window, cx);
+        let narrow = px(content) < row;
         let connected = self.held.privilege.get().is_some_and(service_connected);
-        let group = text(&manifest["community"], "group").to_owned();
-        let channel = text(&manifest["community"], "channel").to_owned();
         let line = |text: String| {
             div()
                 .mt(px(2.))
@@ -230,12 +322,15 @@ impl Desktop {
         } else {
             hero.child(mark).child(details)
         };
+        // Beside the description, the actions stand one above another, as
+        // wide as the widest; under it, side by side.
         let hero = hero.child(
             div()
                 .flex_shrink_0()
                 .flex()
                 .gap(px(8.))
                 .when(narrow, |d| d.flex_wrap())
+                .when(!narrow, |d| d.flex_col().items_stretch())
                 .when(!crate::system_image::MANAGED, |d| {
                     d.child(
                         self.btn(
@@ -249,6 +344,7 @@ impl Desktop {
                         })),
                     )
                 })
+                .children(check)
                 .child(
                     self.btn(
                         "about-quit",
@@ -304,94 +400,31 @@ impl Desktop {
             )
             .element,
         );
-        let copy_group = group.clone();
-        cards.push(self.setting(
-            "community",
-            self.glyph("ChatIcon"),
-            label("settings.about.community.title"),
-            Some(tr!("settings.about.community.desc", group = group).into_any_element()),
-            None,
-            vec![
-                self.btn(
-                    "copy-community",
-                    label("settings.about.community.copy"),
-                    None,
-                    Tone::Plain,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(copy_group.clone()));
-                    this.notify_toast_for(
-                        ToastKind::Success,
-                        tr!(
-                            "actions.copied",
-                            what = label("settings.about.community.number")
-                        ),
-                        1800,
-                    );
-                    cx.notify();
-                }))
-                .into_any_element(),
-                self.btn(
-                    "community",
-                    label("settings.about.community.join"),
-                    None,
-                    Tone::Accent,
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.request(
-                        crate::app_command::AppCommand::OpenCommunity,
-                        None,
-                        crate::app_command::RequestMeta::default(),
-                        window,
-                        cx,
-                    )
-                }))
-                .into_any_element(),
-            ],
-        ));
-        if !crate::system_image::MANAGED {
-            let channel_address = channel.trim_start_matches("https://").to_owned();
-            cards.push(self.setting(
-                "channel",
-                self.glyph("ChannelIcon"),
-                label("settings.about.channel.title"),
-                Some(tr!("settings.about.channel.desc", channel = channel_address).into_any_element()),
-                None,
-                vec![
-                    self.btn(
-                        "copy-channel",
-                        label("settings.about.channel.copy"),
-                        None,
-                        Tone::Plain,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(channel.clone()));
-                        this.notify_toast_for(
-                            ToastKind::Success,
-                            tr!("actions.copied", what = label("settings.about.channel.link")),
-                            1800,
-                        );
-                        cx.notify();
-                    }))
-                    .into_any_element(),
-                    self.btn(
-                        "channel",
-                        label("settings.about.channel.join"),
-                        None,
-                        Tone::Accent,
-                    )
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.request(
-                            crate::app_command::AppCommand::OpenChannel,
+        cards.push(self.community_links(content, window, cx));
+        if self.portable() {
+            cards.push(
+                self.setting_text(
+                    "portableCleanup",
+                    "TrashIcon",
+                    "settings.portableCleanup.title",
+                    "settings.portableCleanup.desc",
+                    vec![
+                        self.btn(
+                            "about-portable-cleanup",
+                            label("settings.portableCleanup.open"),
                             None,
-                            crate::app_command::RequestMeta::default(),
-                            window,
-                            cx,
+                            Tone::Plain,
                         )
-                    }))
-                    .into_any_element(),
-                ],
-            ));
+                        .on_click(
+                            cx.listener(|this, _, window, cx| {
+                                this.open_portable_cleanup(window, cx)
+                            }),
+                        )
+                        .into_any_element(),
+                    ],
+                )
+                .element,
+            );
         }
         if show_onboarding_card(!self.options.test) {
             cards.push(
@@ -416,26 +449,28 @@ impl Desktop {
                 .element,
             );
         }
-        for (id, key) in [
-            ("license", "settings.about.license.view"),
-            ("notices", "settings.about.notices.view"),
+        for (id, key, desc) in [
+            (
+                "license",
+                "settings.about.license.view",
+                Some("settings.about.license.desc"),
+            ),
+            ("notices", "settings.about.notices.view", None),
         ] {
-            cards.push(
-                self.setting_text(
-                    id,
-                    "DocumentIcon",
-                    &format!("settings.about.{id}.title"),
-                    &format!("settings.about.{id}.desc"),
-                    vec![
-                        self.btn(id, label(key), None, Tone::Plain)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.open_dialog(id, json!({}), window, cx)
-                            }))
-                            .into_any_element(),
-                    ],
-                )
-                .element,
-            );
+            cards.push(self.setting(
+                id,
+                self.glyph("DocumentIcon"),
+                label(&format!("settings.about.{id}.title")),
+                desc.map(|d| label(d).into_any_element()),
+                None,
+                vec![
+                    self.btn(id, label(key), None, Tone::Plain)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_dialog(id, json!({}), window, cx)
+                        }))
+                        .into_any_element(),
+                ],
+            ));
         }
         cards.push(
             self.setting_text(
@@ -701,7 +736,7 @@ impl Desktop {
                     .rounded(px(1.))
                     .bg(tone),
                 lift.line.clone(),
-                Anchor::TopLeft,
+                Anchor::TopStart,
                 anchor(),
             ))
             .child(head)

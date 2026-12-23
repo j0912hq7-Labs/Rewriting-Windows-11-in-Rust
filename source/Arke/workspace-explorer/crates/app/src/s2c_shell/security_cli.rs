@@ -13,10 +13,12 @@ pub mod ntfs_acl;
 #[path = "ntfs_acl_win32_ui.rs"]
 pub mod ntfs_acl_win32_ui;
 
-use std::ffi::c_void;
+use std::ffi::{OsString, c_void};
+use std::io::{Read, Write};
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 use std::ptr::{null, null_mut};
 
 use ffi::{
@@ -79,6 +81,41 @@ fn flag_arg(args: &[String], flag: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// After `--s2c-native-props`: the items come through stdin. A command line is too short for a
+/// large selection.
+const LISTED: &str = "--listed";
+
+/// Several items for the helper: UTF-16, each path ended by a zero.
+fn listed(paths: &[PathBuf]) -> Vec<u8> {
+    paths
+        .iter()
+        .flat_map(|path| path.as_os_str().encode_wide().chain([0]))
+        .flat_map(u16::to_le_bytes)
+        .collect()
+}
+
+/// The items of [`listed`]. One that didn't arrive whole is none.
+fn unlisted(bytes: &[u8]) -> Vec<PathBuf> {
+    let (units, _) = bytes.as_chunks();
+    let units: Vec<u16> = units.iter().map(|&unit| u16::from_le_bytes(unit)).collect();
+    units
+        .split_inclusive(|&unit| unit == 0)
+        .filter_map(|path| path.strip_suffix(&[0]))
+        .filter(|path| !path.is_empty())
+        .map(|path| OsString::from_wide(path).into())
+        .collect()
+}
+
+/// The items somebody asks for Windows' properties of.
+fn native_props_targets(args: &[String]) -> Option<(Vec<PathBuf>, Option<String>)> {
+    if !args.iter().any(|arg| arg == LISTED) {
+        return parse_native_props_cli(args).map(|(target, page)| (vec![target.into()], page));
+    }
+    let mut bytes = Vec::new();
+    std::io::stdin().lock().read_to_end(&mut bytes).ok()?;
+    Some((unlisted(&bytes), None))
+}
+
 fn parse_native_props_cli(args: &[String]) -> Option<(String, Option<String>)> {
     let pos = args
         .iter()
@@ -119,7 +156,8 @@ fn parse_native_props_cli(args: &[String]) -> Option<(String, Option<String>)> {
 /// Supported flags:
 /// - `--s2c-acl-apply <json_path_or_payload>`
 /// - `--s2c-ntfs-security "<path>"`
-/// - `--s2c-native-props [--page Security] "<path_or_clsid>"`
+/// - `--s2c-native-props [--page Security] "<path_or_clsid>"`, or `--s2c-native-props --listed`
+///   with the items on stdin
 /// - `--s2c-advanced-acl "<path>"`
 /// - `--s2c-take-ownership "<path>"`
 /// - `--s2c-take-ownership-confirmed "<path>"`
@@ -159,8 +197,8 @@ pub fn try_handle_cli(args: &[String]) -> Option<ExitCode> {
         .iter()
         .any(|a| a.eq_ignore_ascii_case("--s2c-native-props"))
     {
-        if let Some((target, page)) = parse_native_props_cli(args) {
-            let rc = native_props_host::run_native_props_host(&target, page.as_deref());
+        if let Some((targets, page)) = native_props_targets(args) {
+            let rc = native_props_host::run_native_props_host(&targets, page.as_deref());
             return Some(if rc == 0 {
                 ExitCode::SUCCESS
             } else {
@@ -187,6 +225,8 @@ pub fn try_handle_cli(args: &[String]) -> Option<ExitCode> {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(err) => {
                     log::error!("s2c-take-ownership failed: {err}");
+                    // Nobody watches this process: the menu that started it has long been closed.
+                    ntfs_acl::tell_takeown_failure(&err);
                     ExitCode::FAILURE
                 }
             },
@@ -268,12 +308,30 @@ pub fn spawn_native_properties_target(raw_target: &str, page: Option<&str>) -> R
     }
 }
 
-/// Spawns native properties for one or multiple selected paths.
-pub fn spawn_native_properties_many(paths: &[PathBuf], page: Option<&str>) -> Result<(), String> {
-    let Some(first) = paths.first() else {
-        return Err("no path selected for properties".to_owned());
-    };
-    spawn_native_properties(first, page)
+/// Spawns native properties for one or multiple selected paths: one sheet for all of them.
+pub fn spawn_native_properties_many(paths: &[PathBuf]) -> Result<(), String> {
+    match paths {
+        [] => return Err("no path selected for properties".to_owned()),
+        [one] => return spawn_native_properties(one, None),
+        _ => {}
+    }
+    let failed = |e: std::io::Error| format!("spawn security helper failed: {e}");
+    let mut child = Command::new(std::env::current_exe().map_err(failed)?)
+        .args(["--s2c-native-props", LISTED])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let list = listed(paths);
+        // A pipe holds a few kilobytes: with more, the caller would wait for the helper's start.
+        super::launch::hand_over(move || {
+            if let Err(e) = stdin.write_all(&list) {
+                log::warn!("s2c-props: the helper did not take the items: {e}");
+            }
+        });
+    }
+    Ok(())
 }
 
 /// Spawns the standalone 1:1 Argus Win32 NTFS Permissions Management window (`--s2c-ntfs-security`).
@@ -295,6 +353,15 @@ pub fn spawn_take_ownership(path: &Path) -> Result<(), String> {
 }
 
 // ───────────────────────────── Reliable Run-as-Admin & Admin Terminals ─────────────────────────────
+
+/// Whether [`run_as_administrator`] failed because the user said no: nothing to tell.
+pub(super) fn was_cancelled(err: &str) -> bool {
+    err == cancelled_text()
+}
+
+fn cancelled_text() -> &'static str {
+    security_locale::text(l10n::current_lang(), "Administrator launch canceled.")
+}
 
 /// Returns `true` when `path` is an executable, script, MSI package, or shortcut
 /// (`.exe`, `.cmd`, `.bat`, `.ps1`, `.msi`, `.lnk`) eligible for `"以管理员身份运行"`.
@@ -342,10 +409,7 @@ fn shell_execute_runas(file: &str, params: Option<&str>, cwd: Option<&Path>) -> 
         // SAFETY: read this thread's last error before making other API calls.
         let code = unsafe { GetLastError() };
         if code == windows::Win32::Foundation::ERROR_CANCELLED.0 {
-            Err(security_locale::text(
-                l10n::current_lang(),
-                "Administrator launch canceled.",
-            ).to_owned())
+            Err(cancelled_text().to_owned())
         } else {
             Err(std::io::Error::from_raw_os_error(code as i32).to_string())
         }
@@ -677,5 +741,21 @@ mod tests {
         let snap = ntfs_acl::read_ntfs_security(&leaf_file).expect("read_ntfs_security >=260-char");
         assert!(!snap.owner_sid.is_empty());
         assert!(!snap.principals.is_empty());
+    }
+
+    /// A selection of any size, with names no text can hold.
+    #[test]
+    fn every_selected_item_reaches_the_properties_helper() {
+        let odd = OsString::from_wide(&[0x44, 0x3a, 0x5c, 0xd800, 0x61]);
+        let mut paths: Vec<PathBuf> = (0..5000)
+            .map(|i| format!(r"C:\Users\用户\Desktop\文件 {i}.txt").into())
+            .collect();
+        paths.push(odd.into());
+        let list = listed(&paths);
+        assert_eq!(unlisted(&list), paths);
+        // The shell ended while it wrote: the item cut in two is left out.
+        paths.pop();
+        assert_eq!(unlisted(&list[..list.len() - 3]), paths);
+        assert!(unlisted(&[]).is_empty());
     }
 }

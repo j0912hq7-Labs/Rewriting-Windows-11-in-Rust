@@ -13,6 +13,11 @@
 //! list (letters and digits that no method takes start the search there), and
 //! text a method sends outside a composition (punctuation it passes on) starts
 //! no search, as in the interface's process list (an `EditContext`).
+//!
+//! It stands in until the next frame, also after a click has given the search
+//! box the keyboard. A key makes GPUI draw first, but text without one (from a
+//! touch keyboard, dictation or another program) does not: it still comes here
+//! while the interface is busy, and goes on to the box.
 use super::*;
 use std::ops::Range;
 
@@ -38,9 +43,10 @@ pub(super) fn route_marked(composing: bool, text: &str) -> Route {
     }
 }
 
-/// Committed text: only a composition's commit goes to the search box.
-pub(super) fn route_commit(composing: bool) -> Route {
-    if composing {
+/// Committed text: a composition's commit goes to the search box, and any text
+/// does once the box has the keyboard (`searching`).
+pub(super) fn route_commit(composing: bool, searching: bool) -> Route {
+    if composing || searching {
         Route::Forward
     } else {
         Route::Ignore
@@ -107,6 +113,10 @@ impl SearchComposer {
             .update(cx, |state, cx| state.marked_text_range(window, cx))
             .is_some()
     }
+
+    fn searching(&self, window: &Window, cx: &App) -> bool {
+        self.search.read(cx).focus_handle(cx).is_focused(window)
+    }
 }
 
 impl InputHandler for SearchComposer {
@@ -151,7 +161,8 @@ impl InputHandler for SearchComposer {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if route_commit(self.composing(window, cx)) == Route::Forward {
+        let composing = self.composing(window, cx);
+        if route_commit(composing, self.searching(window, cx)) == Route::Forward {
             self.target(cx)
                 .replace_text_in_range(replacement_range, text, window, cx);
         }
@@ -331,6 +342,10 @@ impl Desktop {
 mod tests {
     // Not a glob: GPUI's `test` attribute would replace the standard one.
     use super::{Page, Route, Settled, armed, end_of, route_commit, route_marked, settled};
+    use super::{SearchComposer, div};
+    use gpui_kit::component::{Theme, input::InputState};
+    use gpui_kit::{AppContext as _, InputHandler as _, Render, WeakEntity};
+    use gpui_test::TestAppContext;
 
     #[test]
     fn a_composition_starts_the_search() {
@@ -347,10 +362,48 @@ mod tests {
 
     #[test]
     fn only_a_composition_commits_into_the_search() {
-        assert_eq!(route_commit(true), Route::Forward);
+        assert_eq!(route_commit(true, false), Route::Forward);
         // Outside a composition: punctuation a method passes on, or characters
         // of keys the list left alone (a held key, AltGr).
-        assert_eq!(route_commit(false), Route::Ignore);
+        assert_eq!(route_commit(false, false), Route::Ignore);
+        // The box has the keyboard, and the next frame is still to come.
+        assert_eq!(route_commit(false, true), Route::Forward);
+        assert_eq!(route_commit(true, true), Route::Forward);
+    }
+
+    /// Text can arrive between the click on the search box and the frame that
+    /// draws it with the keyboard: a busy interface takes both in one go.
+    #[test]
+    fn text_after_a_click_on_the_search_box_is_not_lost_before_the_next_frame() {
+        struct List;
+        impl Render for List {
+            fn render(
+                &mut self,
+                _: &mut gpui_kit::Window,
+                _: &mut gpui_kit::Context<Self>,
+            ) -> impl gpui_kit::IntoElement {
+                div()
+            }
+        }
+        let mut cx = TestAppContext::single();
+        cx.update(|cx| cx.set_global(Theme::default()));
+        let window = cx.add_window(|_, _| List);
+        window
+            .update(&mut cx, |_, window, cx| {
+                let search = cx.new(|cx| InputState::new(window, cx));
+                let mut list = SearchComposer {
+                    desktop: WeakEntity::new_invalid(),
+                    search: search.clone(),
+                };
+                list.replace_text_in_range(None, ",", window, cx);
+                assert_eq!(search.read(cx).value(), "");
+                search.update(cx, |search, cx| search.focus(window, cx));
+                for letter in ["s", "v", "c"] {
+                    list.replace_text_in_range(None, letter, window, cx);
+                }
+                assert_eq!(search.read(cx).value(), "svc");
+            })
+            .unwrap();
     }
 
     #[test]

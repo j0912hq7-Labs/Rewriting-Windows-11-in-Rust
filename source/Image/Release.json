@@ -1,38 +1,66 @@
 {
-  "aboutPageHidden": true,
-  "answers": {
-    "external": "9b24a59600c84667ae50c818d28af73554a79f2173587f348db3d0281fe9b63c",
-    "internal": "e24d262cbd84e40923a730b7e306224c25070b011f326ebbbe13cf4590016e73"
+ "build": "29716.1001",
+ "release": "SV09",
+ "edition": "IoTEnterprise",
+ "language": "zh-CN",
+ "architecture": "x64",
+ "iso": {
+  "file": "S2C_29716.1001_x64_zh-CN_SV09.iso",
+  "bytes": 4939122688,
+  "sha256": "05a42d59ff67f789d8deb937c1260c5625d4cae80969e6d5eb64a5f5ab7437e3",
+  "format": "UDF 1.02, BIOS and UEFI",
+  "volume": "S2C_29716",
+  "files": 981
+ },
+ "esd": {
+  "file": "sources/install.esd",
+  "bytes": 4006529776,
+  "sha256": "257ce63d15bb949c1ddc92e04874ac8eeee3e0080bf9697762e61e61fc4fd98a",
+  "compression": "LZMS:100, solid, 64 MiB",
+  "indexes": 1,
+  "paths": 125751
+ },
+ "programs": {
+  "Windows/explorer.exe": {
+   "bytes": 53960704,
+   "sha256": "fb6ce160bf1bb5b8bbe7ea000046808ed1ccb41ef6ce69ba206b8220f93e33cb",
+   "source": "Arke/workspace-explorer/crates/app"
   },
-  "build": "29716.1001",
-  "componentSourceArchive": "be56f6eb059e69dcde33df3a4c811a02eeb7b1a610f14c1a83e5ac633d42e2a2",
-  "desktopSourceArchive": "6280f39f4db16e77d8585ab63d2644177f47588c064e2ecd2a06f428fd45feed",
-  "edition": "IoTEnterprise",
-  "esd": {
-    "bytes": 4000746470,
-    "compression": "LZMS:100, solid, 64 MiB",
-    "file": "sources/install.esd",
-    "sha256": "f1077f189825c05ba81eaa6f8f77df5e48b1f9a3ac66ef9e8d30546cd55e6040"
+  "Windows/System32/rex-ext-host.exe": {
+   "bytes": 584192,
+   "sha256": "6920961c17012e839f6c30817b91905f7fd9821ce9d83dc88db76f0df70b5c28",
+   "source": "Arke/workspace-explorer/crates/rex-ext-host"
   },
-  "installationEvidence": "Evidence/Installed.json",
-  "iso": {
-    "bytes": 4933343232,
-    "file": "297161001 S2C WinRust Argus Arke IoT Enterprise ExtremeOpt x64 zh-CN.iso",
-    "format": "UDF 1.02 BIOS+UEFI",
-    "masterName": "S2C_29716.1001_x64_zh-CN.iso",
-    "members": 981,
-    "sha256": "8ec647cf8bad7eaab47913bdc5e32cd133f4fa5d1f90fbc039598a4aff85fe07",
-    "volume": "S2C_29716"
+  "Windows/System32/Taskmgr.exe": {
+   "bytes": 47566848,
+   "sha256": "faca76364c3e9d38f6d87f2f171ea288b5e6b9b3e1300f0cc17947e708971790",
+   "source": "Argus/argus-26100/src-gpui"
   },
-  "language": "zh-CN",
-  "oscdimg": "f85ea8e2b46b59b13ea3cf9b5a9489e092ecd51b2c3ea3ca28cd3ed5d0df3e76",
-  "previewExpiryUnchanged": true,
-  "publication": "b9f34414c0f228b6d0bf50608cb0938e4674d0561de89294fc80e800ac2d7eb1",
-  "runtime": "13736480c5c94215e543e29c7ca67fdf012b835ee0e09aca84e5379594bd4143",
-  "wim": {
-    "bytes": 5455795539,
-    "filesAndDirectories": 125854,
-    "hardLinkGroups": 30205,
-    "sha256": "3387e8fe7f67f719d35ea46a618f1c1ad7924cef76cd9966dd5a5739ca6647d3"
+  "Windows/SysWOW64/explorer.exe": {
+   "bytes": 6144,
+   "sha256": "a5ed54d169d8123a9258b394c92bc302c7d51ac3be0b8a82044bea108d2fccba",
+   "source": "Arke/workspace-explorer/crates/s2c-explorer32",
+   "from": "SV08"
+  },
+  "Windows/SysWOW64/Taskmgr.exe": {
+   "bytes": 53760,
+   "sha256": "3d7da372a325a1007b867d0dfa77bfa04d3b0f1a9942db72ab83f87240c7c093",
+   "source": "Argus/argus-26100/crates/s2c-taskmgr32",
+   "from": "SV08"
   }
+ },
+ "answers": {
+  "disc": "d1983f55c704b975a09fe0ee8e4bbaac7db6e85380b21b290a2e1eb7bcaad8bb",
+  "image": "baa95bccda92d4951bf2406eb4c8b7c5a071351ad62982a5f6dba1917df103d3"
+ },
+ "commits": {
+  "arke": "c0ea349c36c3c32f4ab9b2291a4d48034bd7cb28",
+  "arkeShared": "2bf5da3c72c0",
+  "argus": "b6918bae8ed84b7cbc845a1e055f7105dad17993",
+  "argusShared": "72e7145edf5e",
+  "arkeUpstream": "06c1ea9fddf591f1c44345c741b1f3002e8a59bf",
+  "argusUpstream": "2eb16c73b31b26226ff003939a502355c1d247c9"
+ },
+ "expiry": "2027-11-01",
+ "expiryChanged": false
 }

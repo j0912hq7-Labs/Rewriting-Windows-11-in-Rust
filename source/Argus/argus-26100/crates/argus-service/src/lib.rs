@@ -19,7 +19,9 @@ mod owner;
 mod pe_version;
 mod pipe;
 mod pipe_server;
+pub mod platform;
 mod poller;
+pub mod portable_cleanup;
 mod protocol;
 mod registration;
 mod security;
@@ -68,11 +70,11 @@ const REMOVE_ARG: &str = "--argus-service-remove";
 /// installed service in the same elevation.
 const REFRESH_ARG: &str = "--argus-service-refresh";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const PROTOCOL: u32 = 13;
+const PROTOCOL: u32 = 14;
 
 /// Handle service/helper modes before starting the native UI, its singleton or sampler.
 pub fn run_mode() -> Option<i32> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let args: Vec<_> = argus_core::arguments().into_iter().skip(1).collect();
     match args.first().map(String::as_str) {
         Some(driver::MANAGE_ARG) if args.len() == 1 => {
             Some(diagnostics::helper("sensor driver helper", || {

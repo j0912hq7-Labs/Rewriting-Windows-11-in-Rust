@@ -4,7 +4,8 @@
 //! The child runs its own STA without Explorer server mode. A shell instance keeps
 //! the process alive while the property sheet is open. The parent folder provides
 //! the data object for its immediate child. For unavailable providers, safe mode,
-//! or long paths, the host also has its own General and Security property sheet.
+//! or long paths, the host also has its own General and Security property sheet. Several
+//! items get one sheet of Windows' own with what they have in common.
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -829,6 +830,34 @@ impl Drop for GeneralPageCtx {
     }
 }
 
+/// The attributes to write when the page's two boxes stand like this; `None` when that changes nothing.
+fn attributes_after(current: u32, read_only: bool, hidden: bool) -> Option<u32> {
+    let mut wanted = current & !(FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN_BIT);
+    if read_only {
+        wanted |= FILE_ATTRIBUTE_READONLY;
+    }
+    if hidden {
+        wanted |= FILE_ATTRIBUTE_HIDDEN_BIT;
+    }
+    (wanted != current).then(|| ntfs_acl::attributes_to_set(wanted))
+}
+
+/// Gives `path` the attributes the page's two boxes ask for. Its other ones stay as they are.
+fn apply_attributes(path: &Path, read_only: bool, hidden: bool) -> std::io::Result<()> {
+    let Some(current) = ntfs_acl::query_raw_attributes(path) else {
+        return Err(std::io::Error::last_os_error());
+    };
+    let Some(wanted) = attributes_after(current, read_only, hidden) else {
+        return Ok(());
+    };
+    let name = wide(&ntfs_acl::to_win32_long_path(path));
+    // SAFETY: the name is a live string that ends in a null.
+    if unsafe { SetFileAttributesW(name.as_ptr(), wanted) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 unsafe extern "system" fn general_page_dlg_proc(
     hdlg: HWND,
     msg: u32,
@@ -842,6 +871,8 @@ unsafe extern "system" fn general_page_dlg_proc(
     const BM_SETCHECK: u32 = 0x00F1;
     const BM_GETCHECK: u32 = 0x00F0;
     const PSN_APPLY: i32 = -202;
+    const PSNRET_INVALID_NOCHANGEPAGE: isize = 2;
+    const DWLP_MSGRESULT: i32 = 0;
 
     const WS_CHILD: u32 = 0x4000_0000;
     const WS_VISIBLE: u32 = 0x1000_0000;
@@ -1001,20 +1032,19 @@ unsafe extern "system" fn general_page_dlg_proc(
                 if !ctx.is_virtual && !ctx.chk_readonly.is_null() && !ctx.chk_hidden.is_null() {
                     let ro = unsafe { SendMessageW(ctx.chk_readonly, BM_GETCHECK, 0, 0) } == 1;
                     let hi = unsafe { SendMessageW(ctx.chk_hidden, BM_GETCHECK, 0, 0) } == 1;
-                    if let Some(mut cur) = ntfs_acl::query_raw_attributes(&ctx.clean_path) {
-                        if ro {
-                            cur |= FILE_ATTRIBUTE_READONLY;
-                        } else {
-                            cur &= !FILE_ATTRIBUTE_READONLY;
-                        }
-                        if hi {
-                            cur |= FILE_ATTRIBUTE_HIDDEN_BIT;
-                        } else {
-                            cur &= !FILE_ATTRIBUTE_HIDDEN_BIT;
-                        }
-                        let wp = wide(&ntfs_acl::to_win32_long_path(&ctx.clean_path));
+                    if let Err(e) = apply_attributes(&ctx.clean_path, ro, hi) {
+                        log::warn!("s2c-native-props: attributes: {e}");
+                        let title = security_text(l10n::current_lang(), "Attributes:");
+                        let title = title.trim_end_matches([':', '：']);
+                        let text = format!("{}\n\n{e}", ctx.clean_path.display());
+                        let _ = ntfs_acl::warning_box(hdlg, title, &text, 0);
+                        // The sheet stays open with what was asked for.
                         unsafe {
-                            let _ = SetFileAttributesW(wp.as_ptr(), cur.max(0x80));
+                            let _ = super::ffi::SetWindowLongPtrW(
+                                hdlg,
+                                DWLP_MSGRESULT,
+                                PSNRET_INVALID_NOCHANGEPAGE,
+                            );
                         }
                     }
                 }
@@ -1326,6 +1356,39 @@ unsafe fn property_data_object(pidl: *const ITEMIDLIST) -> Option<IDataObject> {
     unsafe { parent.GetUIObjectOf(owner, &[child.cast_const()], None) }.ok()
 }
 
+/// Windows' sheet for the items in `data`. Shell32 is asked for the function by name, for
+/// installations without it.
+///
+/// # Safety
+/// `h_shell32` is null or a handle that stays loaded for the call.
+unsafe fn multi_file_properties(h_shell32: *mut c_void, data: &IDataObject) -> SheetDispatch {
+    type ShMultiFilePropertiesFn = unsafe extern "system" fn(*mut c_void, u32) -> i32;
+    if h_shell32.is_null() {
+        return SheetDispatch::Compatibility;
+    }
+    // SAFETY: the caller's handle and a name that ends with a NUL.
+    let export = unsafe { GetProcAddress(h_shell32, c"SHMultiFileProperties".as_ptr()) };
+    if export.is_null() {
+        return SheetDispatch::Compatibility;
+    }
+    // SAFETY: The export has the documented (IDataObject*, DWORD) ABI.
+    let show: ShMultiFilePropertiesFn = unsafe { std::mem::transmute(export) };
+    // SAFETY: the data object stays alive for the call.
+    SheetDispatch::from_multi_result(unsafe { show(data.as_raw(), 0) })
+}
+
+/// One sheet for all of `paths`, which may be in different folders.
+fn sheet_for_several(h_shell32: *mut c_void, paths: &[PathBuf]) -> Result<SheetDispatch, String> {
+    let data = crate::platform::windows::fileops::items_data(paths).map_err(|e| e.to_string())?;
+    // SAFETY: the handle comes from the host, which keeps it loaded.
+    match unsafe { multi_file_properties(h_shell32, &data) } {
+        SheetDispatch::Compatibility => {
+            Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL).message())
+        }
+        native @ SheetDispatch::Native(_) => Ok(native),
+    }
+}
+
 fn try_launch_shell_native_props(
     h_shell32: *mut c_void,
     raw_target: &str,
@@ -1345,7 +1408,6 @@ fn try_launch_shell_native_props(
 
     type ShParseDisplayNameFn =
         unsafe extern "system" fn(*const u16, *mut c_void, *mut *mut c_void, u32, *mut u32) -> i32;
-    type ShMultiFilePropertiesFn = unsafe extern "system" fn(*mut c_void, u32) -> i32;
 
     let mut pidl: *mut c_void = null_mut();
     if !h_shell32.is_null() {
@@ -1365,20 +1427,13 @@ fn try_launch_shell_native_props(
 
     let mut dispatch = SheetDispatch::Compatibility;
 
-    // Query Shell32 dynamically for compatibility with reduced installations.
     // The typed COM pointer releases the data object before the PIDL is freed.
-    if !pidl.is_null() && !h_shell32.is_null() {
+    if !pidl.is_null()
+        // SAFETY: This STA owns the parsed absolute PIDL until CoTaskMemFree below.
+        && let Some(data) = unsafe { property_data_object(pidl.cast()) }
+    {
         // SAFETY: The caller retains this Shell32 handle throughout the call.
-        let p_mfp = unsafe { GetProcAddress(h_shell32, c"SHMultiFileProperties".as_ptr()) };
-        if !p_mfp.is_null()
-            // SAFETY: This STA owns the parsed absolute PIDL until CoTaskMemFree below.
-            && let Some(data) = unsafe { property_data_object(pidl.cast()) }
-        {
-            // SAFETY: The export has the documented (IDataObject*, DWORD) ABI.
-            let multi_props: ShMultiFilePropertiesFn = unsafe { std::mem::transmute(p_mfp) };
-            // SAFETY: The owned data object remains live throughout the call.
-            dispatch = SheetDispatch::from_multi_result(unsafe { multi_props(data.as_raw(), 0) });
-        }
+        dispatch = unsafe { multi_file_properties(h_shell32, &data) };
     }
 
     // Allow a provider that only implements its properties verb to handle the item.
@@ -1549,7 +1604,11 @@ impl NativeSheet {
 }
 
 /// Runs the dedicated clean (`g_esServerMode == 0`) STA Native Properties host (`--s2c-native-props`).
-pub fn run_native_props_host(raw_target: &str, opt_page: Option<&str>) -> i32 {
+pub fn run_native_props_host(targets: &[PathBuf], opt_page: Option<&str>) -> i32 {
+    let Some(first) = targets.first() else {
+        return 1;
+    };
+    let raw_target = &*first.to_string_lossy();
     unsafe {
         let _ = SetErrorMode(0x8003);
         let _ = SetThreadErrorMode(0x8003, null_mut());
@@ -1565,20 +1624,29 @@ pub fn run_native_props_host(raw_target: &str, opt_page: Option<&str>) -> i32 {
     let my_pid = unsafe { GetCurrentProcessId() };
 
     let safe_mode = super::is_safe_mode();
-    let dispatch = if safe_mode || com_hr < 0 {
-        SheetDispatch::Compatibility
+    let dispatch = if targets.len() > 1 {
+        // Only Windows has a sheet for several, in safe mode too.
+        sheet_for_several(h_shell32, targets)
+    } else if safe_mode || com_hr < 0 {
+        Ok(SheetDispatch::Compatibility)
     } else {
-        try_launch_shell_native_props(h_shell32, raw_target, opt_page)
+        Ok(try_launch_shell_native_props(
+            h_shell32, raw_target, opt_page,
+        ))
     };
 
     let exit_code = match dispatch {
-        SheetDispatch::Compatibility => {
+        Err(why) => {
+            super::super::launch::tell(first, &why);
+            1
+        }
+        Ok(SheetDispatch::Compatibility) => {
             log::info!(
                 "s2c-props: compatibility pid={my_pid} safe_mode={safe_mode} com={com_hr:#x}"
             );
             run_comctl_fallback_property_sheet(raw_target, opt_page)
         }
-        SheetDispatch::Native(mut watch) => {
+        Ok(SheetDispatch::Native(mut watch)) => {
             // SAFETY: the STA owns the original reference until after unregistering.
             let refs = unsafe { &(*inst_obj).refs };
             watch.pump(refs, baseline_refs, my_pid, opt_page);
@@ -1719,6 +1787,36 @@ mod properties_binding {
         }
     }
 
+    /// The files a data object is about.
+    fn files_of(object: &IDataObject) -> Vec<PathBuf> {
+        let format = FORMATETC {
+            cfFormat: CF_HDROP.0,
+            dwAspect: DVASPECT_CONTENT.0,
+            lindex: -1,
+            tymed: TYMED_HGLOBAL.0 as u32,
+            ..Default::default()
+        };
+        // SAFETY: The request advertises only HGLOBAL storage.
+        let mut medium = unsafe { object.GetData(&format) }.expect("filesystem data");
+        assert_eq!(medium.tymed, TYMED_HGLOBAL.0 as u32);
+        // SAFETY: The returned union type was checked above.
+        let list = HDROP(unsafe { medium.u.hGlobal }.0);
+        // SAFETY: The medium owns this CF_HDROP payload.
+        let count = unsafe { DragQueryFileW(list, u32::MAX, None) };
+        let files = (0..count)
+            .map(|i| {
+                let mut text = [0u16; 1024];
+                // SAFETY: As above; the slice is writable.
+                let len = unsafe { DragQueryFileW(list, i, Some(&mut text)) } as usize;
+                assert!(len > 0 && len < text.len());
+                PathBuf::from(String::from_utf16(&text[..len]).unwrap())
+            })
+            .collect();
+        // SAFETY: Every successful GetData transfers one owned medium to release.
+        unsafe { ReleaseStgMedium(&mut medium) };
+        files
+    }
+
     /// Read only the local data object. No clipboard writes, file launches, or UI.
     fn resolved_path(expected: &Path) -> PathBuf {
         let display = wide(&ntfs_acl::strip_verbatim_prefix(&expected.to_string_lossy()));
@@ -1730,32 +1828,91 @@ mod properties_binding {
         let object = unsafe { property_data_object(pidl) };
         // SAFETY: Shell32 allocated the PIDL and the borrowed child has expired.
         unsafe { CoTaskMemFree(pidl.cast()) };
-        let format = FORMATETC {
-            cfFormat: CF_HDROP.0,
-            dwAspect: DVASPECT_CONTENT.0,
-            lindex: -1,
-            tymed: TYMED_HGLOBAL.0 as u32,
-            ..Default::default()
+        let mut files = files_of(&object.expect("property data"));
+        assert_eq!(files.len(), 1);
+        files.remove(0)
+    }
+
+    /// Two files of the user's desktop and the public one, as the desktop shows them side by side.
+    fn two_folders() -> (tempfile::TempDir, [PathBuf; 2]) {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let files = [("user", "a.txt", 700), ("public", "b.txt", 1300)].map(|(dir, name, size)| {
+            let dir = tmp.path().join(dir);
+            std::fs::create_dir(&dir).expect("mkdir");
+            let file = dir.join(name);
+            std::fs::write(&file, vec![b'x'; size]).expect("write");
+            file
+        });
+        (tmp, files)
+    }
+
+    /// The sheet is about every item of the selection, whichever folder each is in.
+    #[test]
+    fn all_selected_items_go_into_one_data_object() {
+        // SAFETY: The reserved pointer is null and the test owns this thread.
+        let hr = unsafe { CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED_RAW) };
+        assert!(hr >= 0);
+        let _sta = Sta;
+        let (_tmp, files) = two_folders();
+        let items = crate::platform::windows::fileops::items_data(&files).expect("data");
+        assert_eq!(files_of(&items), files);
+    }
+
+    /// Windows' own sheet, which adds the two files up. Opens a window: for a desktop of its own.
+    #[test]
+    #[ignore = "opens Windows' property sheet"]
+    fn one_sheet_adds_the_items_up() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            EnumChildWindows, GetWindowTextW, PostMessageW, WM_COMMAND,
         };
-        // SAFETY: The request advertises only HGLOBAL storage.
-        let mut medium = unsafe { object.expect("property data").GetData(&format) }
-            .expect("filesystem data");
-        let mut text = [0u16; 1024];
-        let (count, len) = if medium.tymed == TYMED_HGLOBAL.0 as u32 {
-            // SAFETY: The returned union type was checked above.
-            let handle = HDROP(unsafe { medium.u.hGlobal }.0);
-            // SAFETY: The medium owns this CF_HDROP payload and the slice is writable.
-            unsafe {
-                (DragQueryFileW(handle, u32::MAX, None), DragQueryFileW(handle, 0, Some(&mut text)))
+        use windows::core::BOOL;
+        unsafe extern "system" fn read(
+            window: windows::Win32::Foundation::HWND,
+            all: windows::Win32::Foundation::LPARAM,
+        ) -> BOOL {
+            let mut text = [0u16; 512];
+            // SAFETY: A live window of the sheet and a writable buffer.
+            let len = unsafe { GetWindowTextW(window, &mut text) };
+            // SAFETY: The caller passes its own list and waits for the call.
+            let all = unsafe { &mut *(all.0 as *mut Vec<String>) };
+            all.push(String::from_utf16_lossy(&text[..len as usize]));
+            true.into()
+        }
+        let (_tmp, files) = two_folders();
+        let seen = std::thread::spawn(move || {
+            // SAFETY: A plain query.
+            let pid = unsafe { GetCurrentProcessId() };
+            let end = Instant::now() + Duration::from_secs(30);
+            while Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(300));
+                let Some(&sheet) = find_own_visible_32770_dialogs(pid).first() else {
+                    continue;
+                };
+                let mut texts: Vec<String> = Vec::new();
+                let sheet = windows::Win32::Foundation::HWND(sheet.cast());
+                // SAFETY: The callback gets a list that outlives the call.
+                unsafe {
+                    let list = windows::Win32::Foundation::LPARAM((&raw mut texts) as isize);
+                    let _ = EnumChildWindows(Some(sheet), Some(read), list);
+                }
+                if texts
+                    .iter()
+                    .any(|text| text.contains("2,000") || text.contains("1.95"))
+                {
+                    let cancel = windows::Win32::Foundation::WPARAM(2);
+                    let from_menu = windows::Win32::Foundation::LPARAM(0);
+                    // SAFETY: Presses the sheet's Cancel.
+                    unsafe { PostMessageW(Some(sheet), WM_COMMAND, cancel, from_menu) }
+                        .expect("close");
+                    return texts;
+                }
             }
-        } else {
-            (0, 0)
-        };
-        // SAFETY: Every successful GetData transfers one owned medium to release.
-        unsafe { ReleaseStgMedium(&mut medium) };
-        assert_eq!(count, 1);
-        assert!(len > 0 && (len as usize) < text.len());
-        PathBuf::from(String::from_utf16(&text[..len as usize]).unwrap())
+            Vec::new()
+        });
+        assert_eq!(run_native_props_host(&files, None), 0);
+        let texts = seen.join().unwrap();
+        println!("{texts:#?}");
+        assert!(!texts.is_empty(), "no sheet with the size of both");
     }
 
     #[test]
@@ -1771,5 +1928,54 @@ mod properties_binding {
                 expected.canonicalize().unwrap()
             );
         }
+    }
+
+    #[test]
+    fn the_general_page_changes_only_the_two_attributes_it_shows() {
+        const SYSTEM_AND_ARCHIVE: u32 = 0x24;
+        let all = FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN_BIT | SYSTEM_AND_ARCHIVE;
+        // Nothing changed on the page: nothing is written.
+        assert_eq!(attributes_after(all, true, true), None);
+        assert_eq!(
+            attributes_after(ntfs_acl::FILE_ATTRIBUTE_NORMAL, false, false),
+            None
+        );
+        // The old code wrote max(value, 0x80), which took all of these away.
+        assert_eq!(
+            attributes_after(all, false, true),
+            Some(FILE_ATTRIBUTE_HIDDEN_BIT | SYSTEM_AND_ARCHIVE)
+        );
+        assert_eq!(
+            attributes_after(FILE_ATTRIBUTE_READONLY, false, false),
+            Some(ntfs_acl::FILE_ATTRIBUTE_NORMAL)
+        );
+        assert_eq!(
+            attributes_after(ntfs_acl::FILE_ATTRIBUTE_NORMAL, true, false),
+            Some(FILE_ATTRIBUTE_READONLY)
+        );
+    }
+
+    #[test]
+    fn attributes_of_a_long_path_are_written_and_a_missing_file_is_reported() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut dir = tmp.path().to_path_buf();
+        while dir.as_os_str().len() < 260 {
+            dir.push("a folder with a long name of its own");
+        }
+        std::fs::create_dir_all(ntfs_acl::to_win32_long_path(&dir)).expect("mkdir");
+        let file = dir.join("file.txt");
+        std::fs::write(ntfs_acl::to_win32_long_path(&file), b"x").expect("write");
+
+        apply_attributes(&file, true, true).expect("set");
+        let both = FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN_BIT;
+        let now = ntfs_acl::query_raw_attributes(&file).expect("attributes");
+        assert_eq!(now & both, both);
+        apply_attributes(&file, false, true).expect("clear one");
+        let now = ntfs_acl::query_raw_attributes(&file).expect("attributes");
+        assert_eq!(now & both, FILE_ATTRIBUTE_HIDDEN_BIT);
+        apply_attributes(&file, false, false).expect("clear");
+
+        let missing = apply_attributes(&dir.join("none.txt"), true, false);
+        assert_eq!(missing.map_err(|e| e.raw_os_error()), Err(Some(2)));
     }
 }

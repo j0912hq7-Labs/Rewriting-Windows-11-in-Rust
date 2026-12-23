@@ -12,9 +12,10 @@
 // - every key the Rust code looks up (tr!("…")) exists, with the same placeholders;
 // - user-facing text is not written into the code: Chinese outside comments,
 //   tests and tools/window-probe/fixtures is an error. Mark a deliberate exception with
-//   `i18n-ignore` in a comment on the line.
+//   `i18n-ignore` in a comment on the line, or a file of data to compare with (names
+//   another program gives) with `i18n-ignore-file` in its header.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { macroCalls } from "./lib/rust-calls.mjs";
 import { maySpellCount, sharedKeys, textErrors } from "./lib/locale-validation.mjs";
@@ -152,9 +153,10 @@ for (const key of [...Object.keys(terminology.exactLabels), ...Object.keys(termi
 }
 
 // Website marketing and demo-only copy use the English message as their key.
+// The system image's tree has no website.
 const siteDir = join(root, "website/src/locales");
 const siteSources = new Set();
-for (const name of readdirSync(siteDir).filter(name => name.endsWith(".json"))) {
+for (const name of existsSync(siteDir) ? readdirSync(siteDir).filter(name => name.endsWith(".json")) : []) {
   const file = `website/src/locales/${name}`;
   const messages = JSON.parse(readFileSync(join(siteDir, name), "utf8"));
   for (const [original, text] of Object.entries(messages)) {
@@ -221,7 +223,9 @@ for (const file of rustFiles) {
   const name = rel(file);
   let inTest = false;
   let inBlock = false;
-  readFileSync(file, "utf8")
+  const text = readFileSync(file, "utf8");
+  if (/^\/\/!.*\bi18n-ignore-file\b/m.test(text)) continue;
+  text
     .split("\n")
     .forEach((line, i) => {
       if (/#\[cfg\(test\)\]/.test(line)) inTest = true;

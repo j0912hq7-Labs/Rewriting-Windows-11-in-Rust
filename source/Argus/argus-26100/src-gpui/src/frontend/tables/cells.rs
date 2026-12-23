@@ -39,6 +39,9 @@ pub(super) struct NameFacts {
     pub startup_missing: bool,
     /// The leak alert the row carries (`LeakAnnotations::row_kind`).
     pub leak: Option<crate::frontend::leaks::LeakKind>,
+    /// Members carrying each mark after the name, whether shown or not
+    /// (`CellValues::shown_marks` picks those drawn).
+    pub marks: name_marks::Counts,
 }
 
 impl NameFacts {
@@ -56,6 +59,7 @@ impl NameFacts {
             efficiency_count += usize::from(member.efficiency);
             all_suspended &= member.suspended;
         }
+        let marks = name_marks::Counts::of_row(row);
         let members = match &row.kind {
             model::RowKind::ConnectionGroup { count, .. } => *count,
             _ => proc_count,
@@ -125,6 +129,7 @@ impl NameFacts {
             startup_disabled: startup.is_some_and(|s| !s.enabled),
             startup_missing: startup.is_some_and(|s| !s.exists && s.path.is_some()),
             leak: leaks.row_kind(row),
+            marks,
         }
     }
 }
@@ -179,9 +184,8 @@ enum HintArea {
     SectionMemory,
 }
 
-/// Compact display specification: no `TextStyleRefinement` per scroll frame.
-/// Unset colors/families retain the text style inherited from the cell's box,
-/// and `shape` caches the shaped `WrappedLine` across scroll frames.
+/// Unset colors and font families inherit from the cell's box. The
+/// shape pool shares each line across scroll frames and snapshots.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct CellSpec {
     pub text: SharedString,
@@ -226,6 +230,7 @@ impl CellSpec {
             CellKind::Name
             | CellKind::Enabled
             | CellKind::ServiceState
+            | CellKind::ProcessType
             | CellKind::ConnectionState
             | CellKind::Protocol => return spec,
             CellKind::Mono | CellKind::MonoDim | CellKind::Port | CellKind::PortDim => {
@@ -240,6 +245,7 @@ impl CellSpec {
             CellKind::Dim
             | CellKind::ServicePid
             | CellKind::StartupLocation
+            | CellKind::StartupTrigger
             | CellKind::ProcessText
             | CellKind::Pid
             | CellKind::Identifier => {
@@ -305,9 +311,9 @@ impl CellSpec {
     }
 
     fn cell(&self, pool: cell_text::ShapePoolHandle) -> cell_text::CellText {
-        let mut cell = cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING))
-            .end(self.end)
-            .with_pool(pool);
+        let mut cell =
+            cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING), pool)
+                .end(self.end);
         if let Some(color) = self.color {
             cell = cell.color(color);
         }
@@ -336,6 +342,9 @@ struct ColumnCells {
 pub(super) struct CellValues {
     source: std::sync::Weak<Vec<Row>>,
     pub(super) leaks: Arc<crate::frontend::leaks::LeakAnnotations>,
+    /// The marks after process names that the settings show; the name facts
+    /// count every mark, so changing this keeps them.
+    pub(super) shown_marks: name_marks::Shown,
     page: Page,
     bits: bool,
     style: Option<CellStyle>,
@@ -354,6 +363,7 @@ impl Default for CellValues {
         Self {
             source: std::sync::Weak::new(),
             leaks: Arc::default(),
+            shown_marks: name_marks::Shown::default(),
             page: Page::default(),
             bits: false,
             style: None,
@@ -411,8 +421,10 @@ impl CellValues {
         page: Page,
         bits: bool,
         leaks: &Arc<crate::frontend::leaks::LeakAnnotations>,
+        shown_marks: name_marks::Shown,
         cx: &App,
     ) {
+        self.shown_marks = shown_marks;
         if !std::ptr::eq(self.source.as_ptr(), Arc::as_ptr(rows))
             || !Arc::ptr_eq(&self.leaks, leaks)
         {
@@ -619,15 +631,32 @@ impl CellValues {
 
 /// What a cell shows: one line of text, which a row that draws its own cells
 /// places and paints itself (`body`), or elements.
-// Text is what most cells are: boxed, every one of them would allocate on
-// every frame.
-#[allow(clippy::large_enum_variant)]
 pub(super) enum Content {
     Text(cell_text::CellText),
     Element(AnyElement),
 }
 
 impl Desktop {
+    pub(in crate::frontend) fn retained_cells(
+        &self,
+        cx: &App,
+    ) -> [argus_core::diagnostics::memory::Estimate; 2] {
+        use argus_core::diagnostics::memory::Estimate;
+        let mut cells = Estimate::default();
+        let mut shapes = Estimate::default();
+        for (table, _) in self.table_chrome.tables.values() {
+            let values = &table.read(cx).delegate().cell_values;
+            cells += Estimate::vector(&values.names);
+            cells.bytes += Estimate::vector(&values.columns).bytes
+                + Estimate::map(&values.prev_names_by_key).bytes;
+            for column in &values.columns {
+                cells += Estimate::vector(&column.cells);
+            }
+            shapes += values.shape_pool.retained();
+        }
+        [cells, shapes]
+    }
+
     pub(in crate::frontend) fn table_memory(&self, cx: &App) -> serde_json::Value {
         let tables = &self.table_chrome.tables;
         let (mut active, mut active_slots, mut warm, mut warm_slots) = (0, 0, 0, 0);
@@ -687,6 +716,7 @@ impl NativeTable {
             field.kind,
             CellKind::Enabled
                 | CellKind::ServiceState
+                | CellKind::ProcessType
                 | CellKind::ConnectionState
                 | CellKind::Protocol
         );
@@ -785,6 +815,20 @@ impl NativeTable {
                     }))
                     .child(value);
             }
+            // In the colour of the heading the list sorted by name files the
+            // row under; a window has no type.
+            CellKind::ProcessType => {
+                let tone = row
+                    .column_text(columns::ProcessColumn::Type)
+                    .map(|kind| match kind {
+                        "apps" => p.group_apps,
+                        "windows" => p.group_windows,
+                        _ => p.group_background,
+                    });
+                if let Some(tone) = tone {
+                    element = element.gap(px(7.)).child(dot(tone)).child(value);
+                }
+            }
             // A program's heading has no state of its own.
             CellKind::ConnectionState if row.expandable => {}
             CellKind::ConnectionState => {
@@ -811,7 +855,37 @@ impl NativeTable {
         Content::Element(element.into_any_element())
     }
 }
-fn row_icon_id(
+/// The mark under an app's icon (`Row::app_mark`), as the taskbar marks a
+/// running app: a short line in the colour of the Apps heading, faint for a
+/// packaged app Windows has suspended. It sits within the 30 px row, 2 px
+/// below the 16 px icon.
+fn app_mark_line(mark: model::AppMark, tone: Hsla) -> Plain {
+    // Centred, so the same in a right-to-left interface. 6.4 px rounds to an
+    // even number of device pixels at 100, 125, 150, 175 and 200 % (6, 8,
+    // 10, 12, 12), as the icon is, so it stays centred under the icon.
+    plain()
+        .absolute_at(px(4.8), px(18.))
+        .w(px(6.4))
+        .h(px(2.))
+        .rounded(px(1.))
+        .bg(match mark {
+            model::AppMark::Windows => tone,
+            model::AppMark::Suspended => tone.opacity(0.45),
+        })
+}
+
+/// What the mark under an app's icon stands for, under the pointer.
+fn app_mark_hint(row: &Row, mark: model::AppMark) -> String {
+    match (mark, row.app_window_count()) {
+        (model::AppMark::Suspended, _) => label("processes.appMark.suspended"),
+        // Its window is gone before the windows were read again.
+        (model::AppMark::Windows, 0) => label("processes.type.apps"),
+        (model::AppMark::Windows, count) => tr!("processes.appMark.windows", count = count),
+    }
+}
+
+/// The icon a row shows: a WebView's host application's, else its own.
+pub(in crate::frontend) fn row_icon_id(
     row: &Row,
     owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
 ) -> Option<u32> {
@@ -842,6 +916,83 @@ fn tag(text: impl Into<SharedString>, border: Hsla, color: Hsla) -> Plain {
         .text_color(color)
         .child(text.into())
 }
+
+/// What a program is, after its name (`name_marks`): a quiet filled chip,
+/// set apart from the outlined tags of its states and alerts. As high as a
+/// tag (18 px), without its border.
+fn mark_chip(text: impl Into<SharedString>, p: &Palette) -> Plain {
+    plain()
+        .flex_shrink_0()
+        .px(px(5.))
+        .rounded(px(4.))
+        .bg(p.hover_strong)
+        .text_size(theme::font(11.))
+        .line_height(px(18.))
+        .text_color(p.muted)
+        .child(text.into())
+}
+
+/// The 32-bit chip's hint: a group's says how many of its processes.
+fn x86_hint(group: bool, count: usize) -> String {
+    if group {
+        tr!("processes.marks.x86Count", count = count)
+    } else {
+        label("processes.marks.x86Hint")
+    }
+}
+
+/// The administrator shield's hint, as `x86_hint`.
+fn elevated_hint(group: bool, count: usize) -> String {
+    if group {
+        tr!("processes.marks.elevatedCount", count = count)
+    } else {
+        label("processes.marks.elevated")
+    }
+}
+
+/// The hint of the tag for a signature that does not verify: why, or in a
+/// group how many of its processes run such a program.
+fn invalid_hint(row: &Row, count: usize) -> String {
+    if row.member_count() > 1 {
+        return tr!("processes.marks.invalidCount", count = count);
+    }
+    row.members()
+        .filter_map(|process| process.signature.as_deref())
+        .find_map(|signature| argus_view_logic::signatures::reason(signature.state))
+        .map_or_else(
+            || label("processes.marks.invalidHint"),
+            |reason| tr!("processes.marks.invalidReason", reason = reason),
+        )
+}
+
+/// The unsigned chip's hint, as `x86_hint`.
+fn unsigned_hint(group: bool, count: usize) -> String {
+    if group {
+        tr!("processes.marks.unsignedCount", count = count)
+    } else {
+        label("processes.marks.unsignedHint")
+    }
+}
+
+/// The "not responding" tag's hint: for how long, and in a group whose
+/// process, or how many of them and the longest wait.
+fn hung_hint(row: &Row, marks: name_marks::Counts) -> String {
+    let span = crate::frontend::pages::history::duration_label(marks.hung_ms as i64);
+    if row.member_count() <= 1 {
+        tr!("processes.marks.hungFor", span = span)
+    } else if marks.hung == 1
+        && let Some((process, _)) = name_marks::longest_hung(row)
+    {
+        tr!(
+            "processes.marks.hungMember",
+            name = &*process.name,
+            span = span
+        )
+    } else {
+        tr!("processes.marks.hungCount", count = marks.hung, span = span)
+    }
+}
+
 impl NativeTable {
     /// The box of a cell that is not one line of text: the cell's padding and
     /// text, its marks in a row. Plain boxes: nothing in a cell listens but
@@ -1038,10 +1189,10 @@ impl NativeTable {
             (Page::Processes, _) if field.kind == CellKind::ProcessText => col
                 .and_then(|c| row.column_text(c))
                 .map(|value| columns::shown(field.key, value).into_owned()),
-            (Page::Startup, "enabled") => row
-                .startup_info()?
-                .blocked
-                .map(|reason| label(&format!("startup.blocked.{reason}"))),
+            (Page::Startup, "enabled") => row.startup_info()?.blocked.map(|reason| match reason {
+                "managed" => label("startup.managed"),
+                _ => label(&format!("startup.blocked.{reason}")),
+            }),
             _ => None,
         }
     }
@@ -1051,7 +1202,31 @@ impl NativeTable {
             Page::Processes => {
                 let p = row.primary_process()?;
                 let detail = p.path.as_deref().unwrap_or(&p.name);
-                format!("{}\n{}", row.title, detail)
+                let hint = if row.member_count() == 1
+                    && let Some(units) = p
+                        .subprocess
+                        .as_deref()
+                        .map(|s| s.work_units.as_slice())
+                        .filter(|u| u.len() > 1)
+                {
+                    const MAX_TIP_UNITS: usize = 8;
+                    let mut lines: Vec<String> = units
+                        .iter()
+                        .take(MAX_TIP_UNITS)
+                        .map(|u| u.title.as_ref().to_owned())
+                        .collect();
+                    if units.len() > MAX_TIP_UNITS {
+                        lines.push(format!("+{}", units.len() - MAX_TIP_UNITS));
+                    }
+                    lines.push(detail.to_owned());
+                    lines.join("\n")
+                } else {
+                    format!("{}\n{}", row.title, detail)
+                };
+                match self.name_marks_line(row) {
+                    Some(marks) => format!("{hint}\n{marks}"),
+                    None => hint,
+                }
             }
             Page::Services => row.title.clone(),
             Page::Startup => {
@@ -1072,6 +1247,43 @@ impl NativeTable {
             _ => return None,
         };
         (!hint.is_empty()).then_some(hint)
+    }
+    /// The marks after a process's name (`name_cell`) as one line of its
+    /// name's hint, where those a narrow column cuts off can still be read.
+    fn name_marks_line(&self, row: &Row) -> Option<String> {
+        let group = row.member_count() > 1;
+        let mut parts = Vec::new();
+        let marks = name_marks::Counts::of_row(row).shown(self.cell_values.shown_marks);
+        if marks.hung > 0 {
+            parts.push(hung_hint(row, marks));
+        }
+        if marks.invalid > 0 {
+            parts.push(invalid_hint(row, marks.invalid));
+        }
+        if let Some(kind) = self.cell_values.leaks.row_kind(row) {
+            parts.push(crate::frontend::leaks::tag_label(kind));
+        }
+        let efficient = row.members().filter(|p| p.efficiency).count();
+        if efficient > 0 {
+            parts.push(if group {
+                tr!("processes.efficiencyCount", count = efficient)
+            } else {
+                label("common.efficiencyMode")
+            });
+        }
+        if row.window().is_none() && row.members().all(|p| p.suspended) {
+            parts.push(label("processes.suspended"));
+        }
+        if marks.elevated > 0 {
+            parts.push(elevated_hint(group, marks.elevated));
+        }
+        if marks.x86 > 0 {
+            parts.push(x86_hint(group, marks.x86));
+        }
+        if marks.unsigned > 0 {
+            parts.push(unsigned_hint(group, marks.unsigned));
+        }
+        (!parts.is_empty()).then(|| parts.join(&label("common.listSeparator")))
     }
     /// Stable row facts for either element-based or directly drawn names.
     pub(super) fn name_facts(&mut self, row_index: usize, cx: &App) -> &NameFacts {
@@ -1149,7 +1361,7 @@ impl NativeTable {
             .tone(row_index)
             .map_or(p.accent, |tone| tone.color(p));
         if let Some(user) = row.user {
-            let locked = app.is_some_and(|desktop| !desktop.process.query.trim().is_empty());
+            let locked = app.is_some_and(|desktop| desktop.process.searching());
             return element
                 .pl(px(6.))
                 .gap_2()
@@ -1206,7 +1418,7 @@ impl NativeTable {
                 );
         }
         if let Some(section) = &row.section {
-            let locked = app.is_some_and(|desktop| !desktop.process.query.trim().is_empty());
+            let locked = app.is_some_and(|desktop| desktop.process.searching());
             let _ = section;
             return element
                 .pl(px(6. + inset))
@@ -1280,17 +1492,32 @@ impl NativeTable {
                 .icon_id
                 .and_then(|id| app.and_then(|desktop| desktop.process_image(id)));
             let kernel = processes && facts.kernel;
+            let mark = if processes { row.app_mark() } else { None };
             // An image is the flex item itself, where the box around the
-            // fallback icon gives that icon its place.
-            element = element.child(if let Some(image) = image {
-                img(image).size_4().flex_shrink_0().into_any_element()
-            } else {
-                plain()
-                    .relative()
-                    .size_4()
-                    .flex_shrink_0()
-                    .child(icon(if kernel { "KernelIcon" } else { "AppIcon" }, p.glyph))
-                    .into_any_element()
+            // fallback icon gives that icon its place; an app's icon shares
+            // that box with its mark.
+            element = element.child(match (image, mark) {
+                (Some(image), None) => img(image).size_4().flex_shrink_0().into_any_element(),
+                (image, mark) => {
+                    let shown = match image {
+                        Some(image) => img(image).size_4().into_any_element(),
+                        None => icon(if kernel { "KernelIcon" } else { "AppIcon" }, p.glyph)
+                            .into_any_element(),
+                    };
+                    let mut icon_box = plain().relative().size_4().flex_shrink_0().child(shown);
+                    if let Some(mark) = mark {
+                        icon_box = icon_box.child(app_mark_line(mark, p.group_apps));
+                        if near {
+                            icon_box = self.hint_text(
+                                icon_box,
+                                row,
+                                "app",
+                                Some(app_mark_hint(row, mark)),
+                            );
+                        }
+                    }
+                    icon_box.into_any_element()
+                }
             });
         }
         let group = (processes || grouped) && facts.members > 1;
@@ -1374,7 +1601,40 @@ impl NativeTable {
                 .text_color(p.faint),
             );
         }
+        // Alerts first (not responding, a broken signature, a leak), then
+        // states (efficiency mode, suspended), then what the program is
+        // (administrator, 32-bit, unsigned): a mark never shrinks, so a
+        // narrow column cuts the least pressing from the end.
         if processes {
+            let marks = facts.marks.shown(self.cell_values.shown_marks);
+            // A window that stopped responding: in amber like a leak, for how
+            // long under the pointer.
+            if marks.hung > 0 {
+                let mark = tag(label("processes.marks.hung"), p.io.opacity(0.55), p.io);
+                element = element.child(hint(mark, "hung", near.then(|| hung_hint(row, marks))));
+            }
+            // A signature that does not verify, and why under the pointer.
+            if marks.invalid > 0 {
+                let mark = tag(label("processes.marks.invalid"), p.io.opacity(0.55), p.io);
+                let why = near.then(|| invalid_hint(row, marks.invalid));
+                element = element.child(hint(mark, "invalid", why));
+            }
+            // A leak alert: the kind in amber, what it rests on under the pointer.
+            if let Some(kind) = facts.leak {
+                let mark = tag(
+                    crate::frontend::leaks::tag_label(kind),
+                    p.io.opacity(0.55),
+                    p.io,
+                );
+                let why = near
+                    .then(|| {
+                        let owner = self.owner.upgrade()?;
+                        let app = owner.read(cx);
+                        app.row_leak(row).map(crate::frontend::leaks::describe)
+                    })
+                    .flatten();
+                element = element.child(hint(mark, "leak", why));
+            }
             let efficient = facts.efficiency_count;
             if efficient > 0 {
                 let leaf = icon("LeafIcon", p.muted).size(px(12.)).flex_shrink_0();
@@ -1396,21 +1656,27 @@ impl NativeTable {
                 element =
                     element.child(tag(label("processes.suspended"), p.stroke_strong, p.muted));
             }
-            // A leak alert: the kind in amber, what it rests on under the pointer.
-            if let Some(kind) = facts.leak {
-                let mark = tag(
-                    crate::frontend::leaks::tag_label(kind),
-                    p.io.opacity(0.55),
-                    p.io,
-                );
-                let why = near
-                    .then(|| {
-                        let owner = self.owner.upgrade()?;
-                        let app = owner.read(cx);
-                        app.row_leak(row).map(crate::frontend::leaks::describe)
-                    })
-                    .flatten();
-                element = element.child(hint(mark, "leak", why));
+            if marks.elevated > 0 {
+                let shield = icon("ShieldIcon", p.muted).size(px(12.)).flex_shrink_0();
+                element = if near {
+                    element.child(hint(
+                        plain().flex().flex_shrink_0().child(shield),
+                        "elevated",
+                        Some(elevated_hint(group, marks.elevated)),
+                    ))
+                } else {
+                    element.child(shield)
+                };
+            }
+            if marks.x86 > 0 {
+                let chip = mark_chip(label("processes.marks.x86"), p);
+                element =
+                    element.child(hint(chip, "x86", near.then(|| x86_hint(group, marks.x86))));
+            }
+            if marks.unsigned > 0 {
+                let chip = mark_chip(label("processes.marks.unsigned"), p);
+                let why = near.then(|| unsigned_hint(group, marks.unsigned));
+                element = element.child(hint(chip, "unsigned", why));
             }
         }
         if self.page == Page::Startup && facts.startup_missing {
@@ -1452,6 +1718,7 @@ mod tests {
         ProcessBirthMs, ProcessRow, Snapshot, WebViewInfo, services::ServiceInfo,
         startup::StartupItem,
     };
+    use argus_view_logic::name_marks::Shown;
     use gpui_kit::component::{Theme, ThemeMode};
     use gpui_kit::{px, rgb};
     use gpui_test::TestAppContext;
@@ -1495,10 +1762,17 @@ mod tests {
             let leaks = Arc::new(LeakAnnotations::default());
             let field = field("net", CellKind::NetworkRate);
             let mut cache = CellValues::default();
-            cache.configure(&rows, Page::Processes, false, &leaks, cx);
+            cache.configure(&rows, Page::Processes, false, &leaks, Shown::default(), cx);
             let original = cache.get(0, &rows[0], &field).clone();
             cache.prepare_name(0, &rows[0], None);
-            cache.configure(&rows.clone(), Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &rows.clone(),
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             assert_eq!(cache.value_count(), 1);
             assert_eq!(cache.name_count(), 1);
             // A hit must not consult the supplied row, even for tone or heat.
@@ -1508,7 +1782,7 @@ mod tests {
             let _ = cache.get_column(1, 0, &empty, &field).cell(pool);
             assert_eq!(cache.get_column(1, 0, &empty, &field), &original);
 
-            cache.configure(&rows, Page::Processes, true, &leaks, cx);
+            cache.configure(&rows, Page::Processes, true, &leaks, Shown::default(), cx);
             assert_eq!(cache.value_count(), 0);
             assert_eq!(cache.name_count(), 1);
             assert_eq!(
@@ -1516,14 +1790,21 @@ mod tests {
                 display_cell(&rows[0], &field, true)
             );
 
-            cache.configure(&rows, Page::Network, true, &leaks, cx);
+            cache.configure(&rows, Page::Network, true, &leaks, Shown::default(), cx);
             assert_eq!(cache.value_count(), 0);
             assert!(cache.get(0, &rows[0], &field).background.is_none());
             assert!(original.background.is_some());
 
             // A new allocation at the same row index/key replaces every fact.
             let replacement = Arc::new(vec![empty]);
-            cache.configure(&replacement, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &replacement,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             assert_eq!(cache.value_count(), 0);
             assert_eq!(cache.name_count(), 0);
             assert_ne!(cache.get(0, &replacement[0], &field), &original);
@@ -1551,11 +1832,25 @@ mod tests {
                     })
                     .collect::<Vec<_>>(),
             );
-            cache.configure(&large_rows, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &large_rows,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             cache.get_column(1, 255, &large_rows[255], &field);
             cache.prepare_name(255, &large_rows[255], None);
             assert!(cache.names.capacity() >= 256);
-            cache.configure(&replacement, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &replacement,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             assert!(cache.names.capacity() < 256);
             cache.release();
             assert_eq!(cache.columns.capacity(), 0);
@@ -1586,7 +1881,7 @@ mod tests {
             let leaks = Arc::new(LeakAnnotations::default());
             let field = field("cpu", CellKind::Percent);
             let mut cache = CellValues::default();
-            cache.configure(&rows, Page::Processes, false, &leaks, cx);
+            cache.configure(&rows, Page::Processes, false, &leaks, Shown::default(), cx);
             cache.prepare_name(0, &rows[0], None);
             for change in 0..7 {
                 cache.get(0, &rows[0], &field);
@@ -1815,7 +2110,14 @@ mod tests {
                 Row::process(&snap_a, 1, "20:2".into(), title_1.into(), detail_1.into()),
             ]);
             let mut cache = CellValues::default();
-            cache.configure(&rows_a, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &rows_a,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             let (title_ptr_0, detail_ptr_0, layout_0) = {
                 let f = cache.prepare_name(0, &rows_a[0], None);
                 (f.title.as_ptr(), f.detail.as_ptr(), f.title_layout.clone())
@@ -1848,7 +2150,14 @@ mod tests {
                 Row::process(&snap_b, 0, "10:1".into(), title_0.into(), detail_0.into()),
                 Row::process(&snap_b, 1, "20:2".into(), title_1.into(), detail_1.into()),
             ]);
-            cache.configure(&rows_b, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &rows_b,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             assert!(cache.prev_names_by_key.is_empty());
             let refreshed = cache.prepare_name(0, &rows_b[0], None);
             assert_eq!(refreshed.title.as_ptr(), title_ptr_0);
@@ -1862,7 +2171,14 @@ mod tests {
                 Row::process(&snap_b, 1, "20:2".into(), title_1.into(), detail_1.into()),
                 Row::process(&snap_b, 0, "10:1".into(), title_0.into(), detail_0.into()),
             ]);
-            cache.configure(&rows_swapped, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &rows_swapped,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             assert_eq!(cache.prev_names_by_key.len(), 2);
             let swapped_0 = cache.prepare_name(0, &rows_swapped[0], None);
             assert_eq!(swapped_0.title.as_ptr(), title_ptr_1);

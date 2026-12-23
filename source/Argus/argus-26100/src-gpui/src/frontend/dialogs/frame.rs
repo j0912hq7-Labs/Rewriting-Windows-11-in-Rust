@@ -35,6 +35,7 @@ pub(in crate::frontend) enum ModalKind {
     Inspector,
     Columns,
     Visibility,
+    Featured,
     Note,
     Update,
     License,
@@ -45,6 +46,8 @@ pub(in crate::frontend) enum ModalKind {
     WhatsNew,
     Fonts,
     HideTray,
+    PortableCleanup,
+    CloseQuit,
 }
 
 impl ModalKind {
@@ -68,6 +71,7 @@ impl ModalKind {
             "inspector" => Some(Self::Inspector),
             "columns" => Some(Self::Columns),
             "visibility" => Some(Self::Visibility),
+            "featured" => Some(Self::Featured),
             "note" => Some(Self::Note),
             "update" => Some(Self::Update),
             "license" => Some(Self::License),
@@ -78,6 +82,8 @@ impl ModalKind {
             "whatsnew" => Some(Self::WhatsNew),
             "fonts" => Some(Self::Fonts),
             "hideTray" => Some(Self::HideTray),
+            "portableCleanup" => Some(Self::PortableCleanup),
+            "closeQuit" => Some(Self::CloseQuit),
             _ => None,
         }
     }
@@ -102,6 +108,7 @@ impl ModalKind {
             Self::Inspector => "inspector",
             Self::Columns => "columns",
             Self::Visibility => "visibility",
+            Self::Featured => "featured",
             Self::Note => "note",
             Self::Update => "update",
             Self::License => "license",
@@ -112,6 +119,8 @@ impl ModalKind {
             Self::WhatsNew => "whatsnew",
             Self::Fonts => "fonts",
             Self::HideTray => "hideTray",
+            Self::PortableCleanup => "portableCleanup",
+            Self::CloseQuit => "closeQuit",
         }
     }
 
@@ -129,6 +138,9 @@ impl ModalKind {
                 | Self::DeleteStartup
                 | Self::Priority
                 | Self::TaskDanger
+                // Closing the window asks over whatever was in progress,
+                // which cancelling returns to.
+                | Self::CloseQuit
         )
     }
 }
@@ -145,6 +157,9 @@ pub(in crate::frontend) struct Ask {
     pub label: String,
     pub danger: bool,
     pub then: Handler,
+    /// Optional secondary action shown at the leading side of the footer
+    /// (for example, opening the installer download page from a portable warning).
+    pub alt: Option<(String, Handler)>,
 }
 
 #[derive(Clone)]
@@ -173,6 +188,9 @@ pub(in crate::frontend) struct DialogFrame {
     from: Pixels,
     to: Pixels,
     since: Instant,
+    /// How long the height eased as last drawn: none under reduced motion,
+    /// nor while a release folds (`dialog_follow`).
+    length: Duration,
     /// What the body is held to so that it cannot scroll: the room the drawn
     /// height leaves it. `None` once its content is taller than the dialog
     /// can grow and the height has settled; then the body scrolls.
@@ -197,6 +215,12 @@ impl DialogFrame {
         } else {
             self.from + (self.to - self.from) * theme::ease_move(t)
         }
+    }
+
+    /// Whether the height has come to `to`, easing as it was last drawn: at
+    /// once under reduced motion (test only, `dialog.settled`).
+    fn settled(&self, now: Instant) -> bool {
+        self.height(now, self.length) == self.to
     }
 
     fn place(
@@ -232,6 +256,7 @@ impl DialogFrame {
             self.to = target;
             self.since = now;
         }
+        self.length = length;
         let height = self.height(now, length);
         if centered {
             self.top = ((viewport - height) / 2.).max(edge);
@@ -269,7 +294,10 @@ impl Desktop {
             }
         });
         modal.shell = window.focused(cx);
-        if !matches!(modal.kind, ModalKind::Task | ModalKind::Note) {
+        if !matches!(
+            modal.kind,
+            ModalKind::Task | ModalKind::Note | ModalKind::Featured
+        ) {
             primary.focus(window, cx);
         }
         self.overlay.modal = Some(modal);
@@ -640,7 +668,7 @@ impl Desktop {
             "allPrivileges":modal.args.get("allPrivileges"),
             "identitySummary":modal.args.get("identitySummary"),
             "failureKind":modal.args["failure"].get("kind"),
-            "settled":frame.is_some_and(|frame| frame.height(Instant::now(), theme::motion_duration()) == frame.to),
+            "settled":frame.is_some_and(|frame| frame.settled(Instant::now())),
             "centered":frame.is_some_and(|frame| (f32::from(frame.top+frame.to/2.-frame.viewport/2.)).abs()<0.5),
             "top":frame.map(|frame|f32::from(frame.top)),"height":frame.map(|frame|f32::from(frame.to)),
             "scrollY":frame.map(|frame|f32::from(frame.scroll.offset().y).abs())})
@@ -702,6 +730,7 @@ impl Desktop {
                     from: natural,
                     to: natural,
                     since: now,
+                    length,
                     clip: None,
                     scroll: ScrollHandle::new(),
                 });
@@ -740,8 +769,8 @@ impl Desktop {
                 }
                 let top = frame.top;
                 drop(frames);
-                // The component sets the surface's opacity and shadow itself;
-                // a transform in the style scales and fades all of it.
+                // The component sets the surface's opacity itself, after our
+                // style; a transform in the style scales and fades all of it.
                 let pose = self.dialog_pose(id, window, cx);
                 dialog
                     .margin_top(top - shift)
@@ -841,7 +870,7 @@ impl Desktop {
         (!pose.settled).then_some(pose.value)
     }
 
-    /// A dialog's title in the display face (`.dialog-title`).
+    /// A dialog's title in `theme::display_font()`.
     pub(in crate::frontend) fn dialog_title(&self, title: impl Into<SharedString>) -> Div {
         div()
             .font_family(theme::display_font())
@@ -851,7 +880,7 @@ impl Desktop {
             .child(title.into())
     }
 
-    /// The footer strip (`.dialog-footer`): a top border on the layer colour.
+    /// The dialog footer strip: a top `Palette::stroke` border on `Palette::layer`.
     pub(in crate::frontend) fn dialog_footer(&self) -> Div {
         div()
             .flex()
@@ -956,6 +985,10 @@ impl Desktop {
                 let dialog = self.surface(dialog, id, 580., 16., window, cx);
                 self.visibility_dialog(dialog, &modal, window, cx)
             }
+            ModalKind::Featured => {
+                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                self.featured_dialog(dialog, &modal, window, cx)
+            }
             ModalKind::Fonts => {
                 let dialog = self.surface(dialog, id, 640., 16., window, cx);
                 self.font_dialog(dialog, &modal, window, cx)
@@ -963,6 +996,14 @@ impl Desktop {
             ModalKind::HideTray => {
                 let dialog = self.surface(dialog, id, 480., 16., window, cx);
                 self.hide_tray_dialog(dialog, &modal, cx)
+            }
+            ModalKind::CloseQuit => {
+                let dialog = self.surface(dialog, id, 480., 16., window, cx);
+                self.close_quit_dialog(dialog, &modal, cx)
+            }
+            ModalKind::PortableCleanup => {
+                let dialog = self.surface(dialog, id, 520., 16., window, cx);
+                self.portable_cleanup_dialog(dialog, &modal, window, cx)
             }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);
@@ -1019,9 +1060,32 @@ mod frame_tests {
             from: px(0.),
             to: px(0.),
             since: now,
+            length: Duration::ZERO,
             clip: None,
             scroll: ScrollHandle::new(),
         }
+    }
+
+    #[test]
+    fn a_height_drawn_without_easing_is_settled_at_once() {
+        let now = Instant::now();
+        let motion = Duration::from_millis(167);
+        let layout = DialogLayout {
+            viewport: px(900.),
+            edge: px(32.),
+            limit: px(868.),
+            centered: false,
+        };
+        let mut frame = frame(now);
+        frame.place(px(240.), layout, now, Duration::ZERO);
+        // Under reduced motion the new height is drawn at once.
+        let (height, _) = frame.place(px(300.), layout, now, Duration::ZERO);
+        assert_eq!(height, px(300.));
+        assert!(frame.settled(now));
+        // Eased, it settles once the easing has run.
+        frame.place(px(360.), layout, now, motion);
+        assert!(!frame.settled(now + Duration::from_millis(100)));
+        assert!(frame.settled(now + motion));
     }
 
     #[test]

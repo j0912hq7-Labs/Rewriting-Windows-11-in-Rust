@@ -69,6 +69,28 @@ pub(super) fn buttons(
     }
 }
 
+/// How many buttons of a row fit before `end`. When not all do, a small one stays free after them
+/// for the list of the others.
+pub(super) fn fitting(widths: &[i32], start: i32, end: i32, gap: i32, small: i32) -> usize {
+    let count = |end: i32| {
+        let mut left = start;
+        widths
+            .iter()
+            .take_while(|&&width| {
+                let right = left + width;
+                left = right + gap;
+                right <= end
+            })
+            .count()
+    };
+    let all = count(end);
+    if all == widths.len() {
+        all
+    } else {
+        count(end - gap - small)
+    }
+}
+
 pub(super) fn start_menu_x(left: i32, right: i32, width: i32, margin: i32, centered: bool) -> i32 {
     let min = left + margin;
     let max = (right - width - margin).max(min);
@@ -125,6 +147,37 @@ mod tests {
             assert!(row.start_x > 0 && row.end_x < tray);
             assert!(row.task_width >= (dpi * 30 + 48) / 96);
         }
+    }
+
+    #[test]
+    fn every_button_is_shown_or_listed_and_none_reaches_the_tray() {
+        for dpi in [96, 120, 144, 168, 192, 240] {
+            let s = |dip: i32| (dpi * dip + 48) / 96;
+            for (width, tray) in [(1024, 700), (1366, 1000), (1920, 1500), (800, 450)] {
+                let (width, tray) = (s(width), s(tray));
+                for centered in [false, true] {
+                    for count in 0..60 {
+                        let (pins, tasks) = (count / 3, count - count / 3);
+                        let row = buttons(dpi, width, tray, centered, pins, tasks);
+                        let mut widths = vec![row.pin_width; pins];
+                        widths.resize(count, row.task_width);
+                        let start = row.start_x + s(38) + s(4) + s(36) + 2 * s(6);
+                        let end = tray - s(4);
+                        let shown = fitting(&widths, start, end, row.gap, s(30));
+                        let used: i32 = widths[..shown].iter().map(|w| w + row.gap).sum();
+                        if row.end_x <= end {
+                            assert_eq!(shown, count, "{dpi} {width} {count}");
+                        } else {
+                            assert!(shown < count);
+                            assert!(start + used + s(30) <= end, "{dpi} {width} {count}");
+                            // One more would not have fitted beside the list.
+                            assert!(start + used + widths[shown] + row.gap + s(30) > end);
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(fitting(&[30; 5], 0, 10, 2, 30), 0);
     }
 
     #[test]

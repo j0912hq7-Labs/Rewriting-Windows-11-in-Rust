@@ -1,7 +1,7 @@
 //! Selection applies on the next file-worker launch. Never close folders or file jobs.
 use super::{ffi::{self, HWND, wide}, gpu_probe, l10n::{self, ShellLang}};
 use windows::Win32::UI::WindowsAndMessaging::{
-    MB_ICONERROR, MB_ICONINFORMATION, MB_OK, MessageBoxW,
+    MB_ICONERROR, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MessageBoxW,
 };
 use windows::core::PCWSTR;
 
@@ -76,6 +76,17 @@ pub(super) fn menu(menu: ffi::HMENU) {
     }
 }
 
+/// The taskbar must not own the message box. An owner takes no clicks until the box is closed.
+pub(super) fn select_from_taskbar(compatible: bool) {
+    let spawned = std::thread::Builder::new()
+        .name("s2c-fm-view".into())
+        .spawn(move || select(std::ptr::null_mut(), compatible));
+    if let Err(e) = spawned {
+        log::warn!("s2c-shell: file window mode not changed: {e}");
+    }
+}
+
+/// `hwnd` is the owner of the message box, or null on a thread without windows.
 pub(super) fn select(hwnd: HWND, compatible: bool) {
     let t = text();
     let (notice, icon) = if super::is_safe_mode() || gpu_probe::current_force_env().is_some() {
@@ -87,13 +98,14 @@ pub(super) fn select(hwnd: HWND, compatible: bool) {
     };
     let title = wide(if compatible { t.fallback } else { t.auto });
     let body = wide(notice);
+    let owner = (!hwnd.is_null()).then_some(windows::Win32::Foundation::HWND(hwnd));
     // SAFETY: UI thread, owned window and local buffers. Call only after releasing browser borrows.
     unsafe {
         let _ = MessageBoxW(
-            Some(windows::Win32::Foundation::HWND(hwnd)),
+            owner,
             PCWSTR(body.as_ptr()),
             PCWSTR(title.as_ptr()),
-            MB_OK | icon,
+            MB_OK | MB_SETFOREGROUND | icon,
         );
     }
 }

@@ -172,8 +172,7 @@ fn suggest_defaults() -> WinResult<&'static str> {
         return Ok("existing choice");
     }
     let shown = PropertyValue::CreateBoolean(true)?;
-    let mut written = 0u8;
-    for key in [panel, tip] {
+    for (written, key) in [panel, tip].into_iter().enumerate() {
         if values.HasKey(key)? || local_pinyin() != Some(0) {
             return Ok(if written == 0 { "choice changed" } else { "partial write" });
         }
@@ -185,7 +184,6 @@ fn suggest_defaults() -> WinResult<&'static str> {
         if replaced {
             return Ok("concurrent change");
         }
-        written += 1;
     }
     for key in [panel, tip] {
         let value = values.Lookup(key)?.cast::<IPropertyValue>()?;

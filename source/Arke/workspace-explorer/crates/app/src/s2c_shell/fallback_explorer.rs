@@ -8,7 +8,7 @@
 //!   RAW / Linux partitions (`ERROR_UNRECOGNIZED_VOLUME`), and locked BitLocker volumes (`FVE_E_LOCKED_VOLUME`).
 //! - Directory browser (folders first, human-readable sizes, local modified timestamps, cached icons).
 //! - Back / Up / Refresh / live Address Bar (`Enter` to navigate, `Ctrl+L` / `Alt+D` to focus).
-//! - Double-click & `Enter` to traverse folders or launch files via `ShellExecuteExW`.
+//! - Double-click & `Enter` to traverse folders or open files (`s2c_shell::launch`).
 //! - Right-click classic context menu (Open, Open CMD here, Copy path, New Folder, Properties).
 
 #![allow(non_snake_case, non_camel_case_types)]
@@ -27,28 +27,29 @@ use s2c_ipc_contract::ThemeTokens;
 use crate::instance::{Page, Request};
 
 use super::ffi::{
-    AppendMenuW, BeginPaint, BitBlt, BringWindowToTop, CS_DBLCLKS, CSIDL_DRIVES,
-    ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, CreatePopupMenu, CreateSolidBrush,
-    CreateWindowExW, DI_NORMAL, DT_CENTER, DT_LEFT, DT_RIGHT, DefWindowProcW, DeleteDC,
-    DeleteObject, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, DrawIconEx, EndPaint,
-    FILETIME, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, GetClientRect,
-    GetLastError, GetMessageW, GetModuleHandleW, GetSystemMetrics, GetWindowTextW,
-    HBRUSH, HDC, HFONT, HICON, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HWND, ICON_BIG, ICON_SMALL,
-    InvalidateRect, IsIconic, IsWindow, LPARAM, LRESULT, LoadCursorW, MF_SEPARATOR, MF_STRING, MSG,
-    PAINTSTRUCT, POINT, PostMessageW, PostQuitMessage, RECT, RegisterClassExW, SHELLEXECUTEINFOW,
-    SM_CLEANBOOT, SPI_GETWORKAREA, SRCCOPY, SW_RESTORE, SW_SHOW, SW_SHOWNORMAL, SelectObject,
-    SendMessageW, SetBkMode, SetForegroundWindow, SetTextColor, ShellExecuteExW, ShowWindow,
-    SystemParametersInfoW, TPM_RETURNCMD, TPM_RIGHTBUTTON, TRANSPARENT, TrackPopupMenu,
-    TranslateMessage, UpdateWindow, VK_BACK, VK_DOWN, VK_ESCAPE, VK_F5, VK_LEFT, VK_RETURN, VK_UP,
-    WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDBLCLK,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT,
-    WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SYSKEYDOWN, WNDCLASSEXW, WPARAM, WS_CLIPCHILDREN,
+    AppendMenuW, BeginPaint, BitBlt, BringWindowToTop, CS_DBLCLKS, CSIDL_DRIVES, ClientToScreen,
+    CreateCompatibleBitmap, CreateCompatibleDC, CreatePopupMenu, CreateSolidBrush, CreateWindowExW,
+    DI_NORMAL, DT_CENTER, DT_LEFT, DT_RIGHT, DefWindowProcW, DeleteDC, DeleteObject, DestroyIcon,
+    DestroyMenu, DestroyWindow, DispatchMessageW, DrawIconEx, EndPaint, FILETIME, FW_BOLD,
+    FW_NORMAL, FW_SEMIBOLD, GetClientRect, GetLastError, GetMessageW, GetModuleHandleW,
+    GetSystemMetrics, GetWindowTextW, HBRUSH, HDC, HFONT, HICON, HKEY_CURRENT_USER,
+    HKEY_LOCAL_MACHINE, HWND, ICON_BIG, ICON_SMALL, InvalidateRect, IsIconic, IsWindow, LPARAM,
+    LRESULT, LoadCursorW, MF_SEPARATOR, MF_STRING, MSG, PAINTSTRUCT, POINT, PostMessageW,
+    PostQuitMessage, RECT, RegisterClassExW, SM_CLEANBOOT, SPI_GETWORKAREA, SRCCOPY, SW_RESTORE,
+    SW_SHOW, SW_SHOWNORMAL, SelectObject, SendMessageW, SetBkMode, SetForegroundWindow,
+    SetTextColor, ShowWindow, SystemParametersInfoW, TPM_RETURNCMD, TPM_RIGHTBUTTON, TRANSPARENT,
+    TrackPopupMenu, TranslateMessage, UpdateWindow, VK_BACK, VK_DOWN, VK_ESCAPE, VK_F5, VK_LEFT,
+    VK_RETURN, VK_UP, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN,
+    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SYSKEYDOWN, WNDCLASSEXW, WPARAM, WS_CLIPCHILDREN,
     WS_CLIPSIBLINGS, WS_EX_APPWINDOW, WS_VISIBLE, copy_text_to_clipboard, current_username,
     draw_text_line, expand_env_strings, fill_round_rect, fill_solid, from_wide_nul, get_csidl_icon,
     get_path_icon, is_light_apps_theme, make_font, reg_read_dword, set_window_dark_and_round,
     shell_launch_verb, sync_uxtheme_menu_mode, track_mouse_leave, wide,
 };
-use super::{VirtualRoute, l10n, resolve_virtual_target, fm_view, fm_scroll, fm_recovery::Scroll};
+use super::{
+    VirtualRoute, fm_recovery::Scroll, fm_scroll, fm_view, l10n, launch, resolve_virtual_target,
+};
 
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
 const WS_CHILD: u32 = 0x4000_0000;
@@ -76,12 +77,9 @@ const DRIVE_REMOTE: u32 = 4;
 const DRIVE_CDROM: u32 = 5;
 const DRIVE_RAMDISK: u32 = 6;
 
-const SEE_MASK_INVOKEIDLIST: u32 = 0x0000_000C;
 
 /// Win32 storage error codes that represent unready / RAW / BitLocker volumes rather than bugs.
 pub const ERROR_NOT_READY_CODE: u32 = 21;
-pub const ERROR_DRIVE_LOCKED_CODE: u32 = 108;
-pub const ERROR_LOCKED_CODE: u32 = 212;
 pub const ERROR_UNRECOGNIZED_VOLUME_CODE: u32 = 1005;
 pub const ERROR_NO_MEDIA_IN_DRIVE_CODE: u32 = 1112;
 pub const ERROR_DEVICE_NOT_CONNECTED_CODE: u32 = 1167;
@@ -161,6 +159,8 @@ pub enum DriveHealth {
     NoMedia,
     RawVolume,
     BitLockerLocked,
+    /// It has a file system, which is damaged.
+    Unreadable,
 }
 
 /// Classifies a Win32 / HRESULT error returned by `GetVolumeInformationW` or `GetDiskFreeSpaceExW`
@@ -171,18 +171,12 @@ pub const fn classify_volume_error(code: u32) -> DriveHealth {
     } else {
         code
     };
-    if code == FVE_E_LOCKED_VOLUME_CODE
-        || low16 == ERROR_DRIVE_LOCKED_CODE
-        || low16 == ERROR_LOCKED_CODE
-    {
-        DriveHealth::BitLockerLocked
-    } else if low16 == ERROR_UNRECOGNIZED_VOLUME_CODE
-        || low16 == ERROR_FILE_CORRUPT_CODE
-        || low16 == ERROR_DISK_CORRUPT_CODE
-    {
-        DriveHealth::RawVolume
-    } else {
-        DriveHealth::NoMedia
+    match low16 {
+        FVE_E_LOCKED_VOLUME_CODE => DriveHealth::BitLockerLocked,
+        ERROR_UNRECOGNIZED_VOLUME_CODE => DriveHealth::RawVolume,
+        // Its files may still be saved, so nobody may be told that it isn't formatted.
+        ERROR_FILE_CORRUPT_CODE | ERROR_DISK_CORRUPT_CODE => DriveHealth::Unreadable,
+        _ => DriveHealth::NoMedia,
     }
 }
 
@@ -302,13 +296,7 @@ struct BrowserState {
 
 impl Drop for BrowserState {
     fn drop(&mut self) {
-        for (_, h) in self.icon_cache.drain() {
-            if !h.is_null() {
-                unsafe {
-                    let _ = DestroyIcon(h);
-                }
-            }
-        }
+        self.forget_icons();
         for ico in [self.folder_icon, self.file_icon] {
             if !ico.is_null() {
                 unsafe {
@@ -660,32 +648,6 @@ fn build_sidebar_items(drives: &[DriveTile]) -> Vec<SidebarItem> {
     items
 }
 
-fn launch_file_shell_execute_ex(hwnd: HWND, file_path: &Path) {
-    ensure_thread_error_mode();
-    let wf = wide(&file_path.to_string_lossy());
-    let wd = file_path.parent().map(|p| wide(&p.to_string_lossy()));
-    let mut sei = SHELLEXECUTEINFOW {
-        cb_size: size_of::<SHELLEXECUTEINFOW>() as u32,
-        f_mask: SEE_MASK_INVOKEIDLIST,
-        hwnd,
-        lp_verb: null(),
-        lp_file: wf.as_ptr(),
-        lp_parameters: null(),
-        lp_directory: wd.as_ref().map_or(null(), |v| v.as_ptr()),
-        n_show: SW_SHOWNORMAL,
-        h_inst_app: null_mut(),
-        lp_id_list: null_mut(),
-        lp_class: null(),
-        hkey_class: null_mut(),
-        dw_hot_key: 0,
-        h_icon_or_monitor: null_mut(),
-        h_process: null_mut(),
-    };
-    unsafe {
-        let _ = ShellExecuteExW(&mut sei);
-    }
-}
-
 fn open_cmd_at(dir: &Path) {
     let d = dir.to_string_lossy();
     shell_launch_verb("open", r"C:\Windows\System32\cmd.exe", "", Some(&d));
@@ -814,6 +776,23 @@ impl BrowserState {
         }
     }
 
+    /// The icons are read again with their rows: a type may belong to another program by now.
+    fn forget_icons(&mut self) {
+        for (_, h) in self.icon_cache.drain() {
+            if !h.is_null() {
+                unsafe {
+                    let _ = DestroyIcon(h);
+                }
+            }
+        }
+    }
+
+    /// 刷新 and F5: everything is read again.
+    fn refresh(&mut self) {
+        self.forget_icons();
+        self.reload_current(None);
+    }
+
     fn reload_current(&mut self, select_item: Option<&Path>) {
         self.drives = enumerate_drives();
         self.sidebar = build_sidebar_items(&self.drives);
@@ -888,6 +867,15 @@ impl BrowserState {
                             "{} — {}",
                             drv.display_title,
                             l10n::tr("fb.bitlocker_locked")
+                        ));
+                        self.invalidate();
+                        return;
+                    }
+                    DriveHealth::Unreadable => {
+                        self.status_note = Some(format!(
+                            "{} — {}",
+                            drv.display_title,
+                            l10n::tr("fb.unreadable")
                         ));
                         self.invalidate();
                         return;
@@ -972,8 +960,11 @@ impl BrowserState {
                 VirtualRoute::Folder(dir) => {
                     self.navigate_to(ViewMode::Folder(dir), true, None);
                 }
-                VirtualRoute::Handled | VirtualRoute::Failed => {
+                route => {
                     self.update_address_and_title();
+                    if route == VirtualRoute::Failed {
+                        super::say_nothing_opens(&expanded);
+                    }
                 }
             }
             unsafe {
@@ -988,7 +979,7 @@ impl BrowserState {
             PathBuf::from(&expanded)
         };
         if candidate.is_file() {
-            launch_file_shell_execute_ex(self.hwnd, &candidate);
+            launch::open(candidate);
             self.update_address_and_title();
         } else {
             self.navigate_to(ViewMode::Folder(candidate), true, None);
@@ -1030,6 +1021,14 @@ impl BrowserState {
                             ));
                             self.invalidate();
                         }
+                        DriveHealth::Unreadable => {
+                            self.status_note = Some(format!(
+                                "{} — {}",
+                                drv.display_title,
+                                l10n::tr("fb.unreadable")
+                            ));
+                            self.invalidate();
+                        }
                     }
                 }
             }
@@ -1045,7 +1044,7 @@ impl BrowserState {
                     if row.is_dir {
                         self.navigate_to(ViewMode::Folder(row.path), true, None);
                     } else {
-                        launch_file_shell_execute_ex(self.hwnd, &row.path);
+                        launch::open(row.path);
                     }
                 }
             }
@@ -1530,6 +1529,7 @@ fn paint_browser(hwnd: HWND) {
                         DriveHealth::NoMedia => l10n::tr("fb.no_media").into(),
                         DriveHealth::RawVolume => l10n::tr("fb.raw_volume").into(),
                         DriveHealth::BitLockerLocked => l10n::tr("fb.bitlocker_locked").into(),
+                        DriveHealth::Unreadable => l10n::tr("fb.unreadable").into(),
                     };
 
                     draw_text_line(
@@ -1919,6 +1919,27 @@ fn keyboard_menu_anchor(
     }
 }
 
+/// What a right click is about.
+#[derive(Debug, PartialEq, Eq)]
+enum CtxTarget {
+    Item {
+        idx: usize,
+        path: PathBuf,
+        cmd_dir: Option<PathBuf>,
+    },
+    FolderBg(PathBuf),
+    ThisPcBg,
+}
+
+/// The menu of an entry in the sidebar is about that entry, not about the folder on display.
+fn sidebar_menu(target: &SidebarTarget) -> Option<CtxTarget> {
+    match target {
+        SidebarTarget::ThisPc => Some(CtxTarget::ThisPcBg),
+        SidebarTarget::Folder(folder) => Some(CtxTarget::FolderBg(folder.clone())),
+        SidebarTarget::RecycleBin => None,
+    }
+}
+
 fn keyboard_context_menu(hwnd: HWND) {
     let current = BROWSER.with(|cell| {
         let b = cell.try_borrow().ok()?;
@@ -1954,19 +1975,26 @@ fn open_properties(path: &Path) {
     }
 }
 
+/// Alt+Enter: the selected drive or file, or the computer itself with nothing selected on This PC.
 fn keyboard_properties() {
-    let path = BROWSER.with(|cell| {
+    enum Of {
+        ThisPc,
+        Path(PathBuf),
+    }
+    let target = BROWSER.with(|cell| {
         let b = cell.try_borrow().ok()?;
         let st = b.as_ref()?;
-        let i = st.selected?;
-        match st.mode {
-            ViewMode::ThisPc => Some(st.drives.get(i)?.root.clone()),
-            ViewMode::Folder(_) => Some(st.rows.get(i)?.path.clone()),
-            ViewMode::RecycleBin => None,
+        match (&st.mode, st.selected) {
+            (ViewMode::ThisPc, None) => Some(Of::ThisPc),
+            (ViewMode::ThisPc, Some(i)) => Some(Of::Path(st.drives.get(i)?.root.clone())),
+            (ViewMode::Folder(_), i) => Some(Of::Path(st.rows.get(i?)?.path.clone())),
+            (ViewMode::RecycleBin, _) => None,
         }
     });
-    if let Some(path) = path {
-        open_properties(&path);
+    match target {
+        Some(Of::ThisPc) => super::control_route::open_system(),
+        Some(Of::Path(path)) => open_properties(&path),
+        None => {}
     }
 }
 
@@ -1988,16 +2016,6 @@ fn show_context_menu(hwnd: HWND, screen_pt: POINT, hit: Option<HitZone>) {
     if let Some((item,empty))=bin {
         recycled_view::menu(hwnd,screen_pt,item,empty);
         return;
-    }
-
-    enum CtxTarget {
-        Item {
-            idx: usize,
-            path: PathBuf,
-            cmd_dir: Option<PathBuf>,
-        },
-        FolderBg(PathBuf),
-        ThisPcBg,
     }
 
     let ctx = BROWSER.with(|cell| -> Option<CtxTarget> {
@@ -2030,6 +2048,7 @@ fn show_context_menu(hwnd: HWND, screen_pt: POINT, hit: Option<HitZone>) {
                     cmd_dir,
                 })
             }
+            Some(HitZone::Sidebar(idx)) => sidebar_menu(&st.sidebar.get(idx)?.target),
             _ => match &st.mode {
                 ViewMode::Folder(dir) => Some(CtxTarget::FolderBg(dir.clone())),
                 ViewMode::ThisPc => Some(CtxTarget::ThisPcBg),
@@ -2168,15 +2187,12 @@ fn show_context_menu(hwnd: HWND, screen_pt: POINT, hit: Option<HitZone>) {
             CtxTarget::ThisPcBg => {
                 let _ = AppendMenuW(menu, MF_STRING, 10, wide(l10n::tr("desk.refresh")).as_ptr());
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, null());
-                let _ = AppendMenuW(
-                    menu,
-                    MF_STRING,
-                    20,
-                    wide(l10n::tr("place.settings")).as_ptr(),
-                );
+                let title = format!("{}\tAlt+Enter", l10n::tr("desk.properties"));
+                let _ = AppendMenuW(menu, MF_STRING, 20, wide(&title).as_ptr());
             }
         }
         let _ = SetForegroundWindow(hwnd);
+        super::menu_letters::mark(menu);
         let cmd = TrackPopupMenu(
             menu,
             TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -2220,27 +2236,20 @@ fn show_context_menu(hwnd: HWND, screen_pt: POINT, hit: Option<HitZone>) {
                 super::taskbar_pins::run_as_admin_async(path, String::new());
             }
             (21, CtxTarget::Item { path, .. }) => {
-                if let Err(e) = super::open_with_dialog::spawn_open_with(&path, false) {
-                    log::warn!("fallback explorer: open with {}: {e}", path.display());
+                if let Err(e) = super::open_with_dialog::spawn_from(Some(hwnd), &path, false) {
+                    launch::complain(&path, e);
                 }
             }
-            (c @ (22 | 23), CtxTarget::Item { path, .. }) => {
-                super::taskbar_pins::spawn_com_task("s2c-pin", move || {
-                    let r = if c == 22 {
-                        super::taskbar_pins::pin_to_taskbar(&path)
-                    } else {
-                        super::taskbar_pins::unpin_from_taskbar(&path)
-                    };
-                    if let Err(e) = r {
-                        log::warn!("fallback explorer: (un)pin {}: {e}", path.display());
-                    }
-                });
+            (22, CtxTarget::Item { path, .. }) => {
+                launch::act(path, super::taskbar_pins::pin_to_taskbar);
+            }
+            (23, CtxTarget::Item { path, .. }) => {
+                launch::act(path, super::taskbar_pins::unpin_from_taskbar);
             }
             (24, CtxTarget::Item { path, .. }) => {
-                super::taskbar_pins::spawn_com_task("s2c-send-desktop", move || {
-                    if let Err(e) = super::desktop_shortcut::send_to_desktop_shortcut(&[path]) {
-                        log::warn!("fallback explorer: send to desktop: {e}");
-                    }
+                launch::act(path, |path| {
+                    super::desktop_shortcut::send_to_desktop_shortcut(&[path.to_path_buf()])
+                        .map(drop)
                 });
             }
             (25, CtxTarget::Item { path, .. }) => {
@@ -2260,29 +2269,25 @@ fn show_context_menu(hwnd: HWND, screen_pt: POINT, hit: Option<HitZone>) {
                 CtxTarget::Item {
                     cmd_dir: Some(dir), ..
                 },
-            ) => {
-                let _ = super::security_cli::open_admin_cmd(&dir);
-            }
+            ) => launch::act(dir, super::security_cli::open_admin_cmd),
             (
                 7,
                 CtxTarget::Item {
                     cmd_dir: Some(dir), ..
                 },
-            ) => {
-                let _ = super::security_cli::open_admin_powershell(&dir);
-            }
+            ) => launch::act(dir, super::security_cli::open_admin_powershell),
             (8, CtxTarget::Item { path, .. }) => {
-                let _ = super::security_cli::spawn_take_ownership(&path);
+                launch::act(path, super::security_cli::spawn_take_ownership);
             }
             (9, CtxTarget::Item { path, .. }) => {
-                let _ = super::security_cli::spawn_ntfs_security(&path);
+                launch::act(path, super::security_cli::spawn_ntfs_security);
             }
             (10, _) => {
                 BROWSER.with(|cell| {
                     if let Ok(mut b) = cell.try_borrow_mut()
                         && let Some(st) = b.as_mut()
                     {
-                        st.reload_current(None);
+                        st.refresh();
                     }
                 });
             }
@@ -2304,7 +2309,9 @@ fn show_context_menu(hwnd: HWND, screen_pt: POINT, hit: Option<HitZone>) {
                     candidate = dir.join(format!("{stem} ({n})"));
                     n += 1;
                 }
-                if std::fs::create_dir_all(&candidate).is_ok() {
+                if let Err(err) = std::fs::create_dir_all(&candidate) {
+                    launch::complain(&candidate, launch::reason(&err));
+                } else {
                     BROWSER.with(|cell| {
                         if let Ok(mut b) = cell.try_borrow_mut()
                             && let Some(st) = b.as_mut()
@@ -2318,18 +2325,18 @@ fn show_context_menu(hwnd: HWND, screen_pt: POINT, hit: Option<HitZone>) {
                 open_properties(&dir);
             }
             (15, CtxTarget::FolderBg(dir)) => {
-                let _ = super::security_cli::open_admin_cmd(&dir);
+                launch::act(dir, super::security_cli::open_admin_cmd);
             }
             (16, CtxTarget::FolderBg(dir)) => {
-                let _ = super::security_cli::open_admin_powershell(&dir);
+                launch::act(dir, super::security_cli::open_admin_powershell);
             }
             (17, CtxTarget::FolderBg(dir)) => {
-                let _ = super::security_cli::spawn_take_ownership(&dir);
+                launch::act(dir, super::security_cli::spawn_take_ownership);
             }
             (18, CtxTarget::FolderBg(dir)) => {
-                let _ = super::security_cli::spawn_ntfs_security(&dir);
+                launch::act(dir, super::security_cli::spawn_ntfs_security);
             }
-            (20, _) => super::control_route::Setting::About.open(),
+            (20, CtxTarget::ThisPcBg) => super::control_route::open_system(),
             _ => {}
         }
     }
@@ -2484,12 +2491,10 @@ unsafe extern "system" fn fallback_wnd_proc(
                 if let Ok(mut state) = cell.try_borrow_mut()
                     && let Some(st) = state.as_mut()
                     && matches!(st.mode,ViewMode::RecycleBin)
-                    && let Some(result) = st.bin.poll(hwnd)
+                    && let Some((rows, note)) = st.bin.poll(hwnd)
                 {
-                    match result {
-                        Ok(rows) => { st.rows=rows; st.status_note=None; }
-                        Err(e) => { st.rows.clear(); st.status_note=Some(e); }
-                    }
+                    st.rows = rows;
+                    st.status_note = note;
                     st.invalidate();
                 }
             });
@@ -2583,7 +2588,7 @@ unsafe extern "system" fn fallback_wnd_proc(
                 match hit {
                     Some(HitZone::BtnBack) => st.go_back(),
                     Some(HitZone::BtnUp) => st.go_up(),
-                    Some(HitZone::BtnRefresh) => st.reload_current(None),
+                    Some(HitZone::BtnRefresh) => st.refresh(),
                     Some(HitZone::BtnGo) => st.submit_address_bar(),
                     Some(HitZone::Sidebar(idx)) => {
                         if let Some(item) = st.sidebar.get(idx).cloned() {
@@ -2742,7 +2747,7 @@ unsafe extern "system" fn fallback_wnd_proc(
                 let list_h =
                     (crc.bottom - s(st.dpi, TOOLBAR_DIP + STATUS_DIP + COL_HDR_DIP)).max(32);
                 match w {
-                    VK_F5 => st.reload_current(None),
+                    VK_F5 => st.refresh(),
                     VK_BACK => st.go_up(),
                     VK_RETURN => {
                         if let Some(idx) = st.selected {
@@ -2882,7 +2887,27 @@ fn bring_hwnd_front(hwnd: HWND) {
 
 /// Runs a pure-Win32 fallback file browser window synchronously on the current thread.
 pub fn run_modal(initial_path: Option<PathBuf>, initial_select: Option<PathBuf>) -> i32 {
-    run_browser(initial_path, initial_select, false)
+    match initial_path {
+        Some(path) => {
+            let (path, select) = on_disk(path, initial_select);
+            run_browser(Some(path), select, false)
+        }
+        None => run_browser(None, initial_select, false),
+    }
+}
+
+/// This browser only shows folders on the disk. A place inside an archive, which is what
+/// `explorer.exe C:\pack.zip` has become by the time it gets here
+/// (`open_request::into_archive`), is the archive file selected in its folder.
+fn on_disk(path: PathBuf, select: Option<PathBuf>) -> (PathBuf, Option<PathBuf>) {
+    let file = arke_core::archive_path::holding_file(&path);
+    if file == path {
+        return (path, select);
+    }
+    match file.parent() {
+        Some(folder) => (folder.to_path_buf(), Some(file)),
+        None => (file, None),
+    }
 }
 
 fn run_browser(initial_path: Option<PathBuf>, initial_select: Option<PathBuf>, bin: bool) -> i32 {
@@ -3121,6 +3146,7 @@ pub fn open_this_pc(new_window: bool) {
 }
 
 pub fn open_folder(path: PathBuf, select: Option<PathBuf>, new_window: bool) {
+    let (path, select) = on_disk(path, select);
     if path.is_file() && select.is_none() {
         if let Some(parent) = path.parent() {
             let folder = parent.to_path_buf();
@@ -3204,7 +3230,7 @@ pub fn open_request(req: &Request) -> bool {
             true
         }
         Request::FolderOptions { mask, values } => super::folder_options::save_offline(*mask, *values).is_ok(),
-        Request::Api(_) => false,
+        Request::Api(_) | Request::Properties(_) => false,
     }
 }
 
@@ -3233,6 +3259,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_right_click_in_the_sidebar_is_about_the_entry_under_it() {
+        let menu = |target: SidebarTarget| sidebar_menu(&target);
+        assert_eq!(
+            menu(SidebarTarget::Folder(PathBuf::from(r"D:\"))),
+            Some(CtxTarget::FolderBg(PathBuf::from(r"D:\")))
+        );
+        assert_eq!(menu(SidebarTarget::ThisPc), Some(CtxTarget::ThisPcBg));
+        assert_eq!(menu(SidebarTarget::RecycleBin), None);
+    }
+
+    #[test]
     fn keyboard_anchor_selects_matching_item_independently_of_pointer() {
         let rects = [
             (RECT { left: 180, top: 200, right: 480, bottom: 240 }, HitZone::Drive(2)),
@@ -3247,6 +3284,21 @@ mod tests {
         assert!(bg.x > SIDEBAR_DIP && bg.y > TOOLBAR_DIP);
         let scaled = keyboard_menu_anchor(Some(HitZone::Row(15)), &[], 192);
         assert_eq!((scaled.x, scaled.y), (2 * bg.x, 2 * bg.y));
+    }
+
+    /// `explorer.exe C:\docs\pack.zip` reaches this browser as a place inside the archive, which
+    /// it can't show: the archive's folder opens with the file selected. Folders stay as they are.
+    #[test]
+    fn a_place_in_an_archive_is_its_file_in_its_folder() {
+        let docs = PathBuf::from(r"C:\docs");
+        let pack = docs.join("pack.zip");
+        for place in ["archive://C:/docs/pack.zip!", "archive://C:/docs/pack.zip!/in/a.txt"] {
+            let shown = on_disk(PathBuf::from(place), Some(PathBuf::from("a.txt")));
+            assert_eq!(shown, (docs.clone(), Some(pack.clone())), "{place}");
+        }
+        for (path, select) in [(docs.clone(), None), (docs, Some(pack))] {
+            assert_eq!(on_disk(path.clone(), select.clone()), (path, select));
+        }
     }
 
     #[test]
@@ -3275,10 +3327,18 @@ mod tests {
             classify_volume_error(FVE_E_LOCKED_VOLUME_CODE),
             DriveHealth::BitLockerLocked
         );
-        assert_eq!(
-            classify_volume_error(ERROR_DRIVE_LOCKED_CODE),
-            DriveHealth::BitLockerLocked
-        );
+        // A damaged file system is no unformatted one: its files may still be saved.
+        for code in [
+            ERROR_FILE_CORRUPT_CODE,
+            ERROR_DISK_CORRUPT_CODE,
+            0x8007_0570,
+        ] {
+            assert_eq!(
+                classify_volume_error(code),
+                DriveHealth::Unreadable,
+                "{code:#x}"
+            );
+        }
     }
 
     #[test]

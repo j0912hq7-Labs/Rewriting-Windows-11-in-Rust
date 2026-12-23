@@ -164,6 +164,7 @@ pub const SC_TASKLIST: usize = 0xF130;
 pub const SC_RESTORE: usize = 0xF120;
 pub const SC_MINIMIZE: usize = 0xF020;
 pub const SC_MAXIMIZE: usize = 0xF030;
+pub const SC_CLOSE: usize = 0xF060;
 
 pub const MOD_ALT: u32 = 0x0001;
 pub const MOD_CONTROL: u32 = 0x0002;
@@ -174,6 +175,12 @@ pub const MOD_NOREPEAT: u32 = 0x4000;
 pub const VK_BACK: usize = 0x08;
 pub const VK_RETURN: usize = 0x0D;
 pub const VK_ESCAPE: usize = 0x1B;
+pub const VK_TAB: usize = 0x09;
+pub const VK_SPACE: usize = 0x20;
+pub const VK_PRIOR: usize = 0x21;
+pub const VK_NEXT: usize = 0x22;
+pub const VK_END: usize = 0x23;
+pub const VK_HOME: usize = 0x24;
 pub const VK_LEFT: usize = 0x25;
 pub const VK_UP: usize = 0x26;
 pub const VK_RIGHT: usize = 0x27;
@@ -756,6 +763,7 @@ unsafe extern "system" {
     ) -> i32;
     pub fn DestroyMenu(menu: HMENU) -> i32;
     pub fn ClientToScreen(hwnd: HWND, pt: *mut POINT) -> i32;
+    pub fn ScreenToClient(hwnd: HWND, pt: *mut POINT) -> i32;
     pub fn GetCursorPos(pt: *mut POINT) -> i32;
     pub fn GetClientRect(hwnd: HWND, rc: *mut RECT) -> i32;
     pub fn GetWindowRect(hwnd: HWND, rc: *mut RECT) -> i32;
@@ -851,14 +859,6 @@ unsafe extern "system" {
 
 #[link(name = "shell32")]
 unsafe extern "system" {
-    pub fn ShellExecuteW(
-        hwnd: HWND,
-        op: *const u16,
-        file: *const u16,
-        params: *const u16,
-        dir: *const u16,
-        show: i32,
-    ) -> HANDLE;
     pub fn ShellExecuteExW(info: *mut SHELLEXECUTEINFOW) -> i32;
     pub fn SHGetFileInfoW(
         path: *const u16,
@@ -1625,26 +1625,25 @@ pub fn current_username() -> String {
     }
 }
 
+/// Starts `file` (a program, a document or a URI) on a thread of its own. Windows tells the user
+/// when that fails.
 pub fn shell_launch(file: &str, params: &str) {
-    shell_launch_verb("open", file, params, None);
+    super::launch::start(super::launch::Order::new(file, params));
 }
 
+/// [`shell_launch`] with a verb of its own and the folder to start in.
 pub fn shell_launch_verb(verb: &str, file: &str, params: &str, dir: Option<&str>) {
-    super::environment::before_launch();
-    let op = wide(verb);
-    let wf = wide(file);
-    let wp = wide(params);
-    let wd = dir.map(wide);
-    unsafe {
-        ShellExecuteW(
-            null_mut(),
-            op.as_ptr(),
-            wf.as_ptr(),
-            if params.is_empty() { null() } else { wp.as_ptr() },
-            wd.as_ref().map_or(null(), |v| v.as_ptr()),
-            SW_SHOWNORMAL,
-        );
-    }
+    super::launch::start(super::launch::Order {
+        verb: Some(verb.to_owned()),
+        dir: dir.map(str::to_owned),
+        ..super::launch::Order::new(file, params)
+    });
+}
+
+/// Opens `file` (a program, a document or a URI) without an error box of Windows' own: the
+/// caller logs or shows the failure. For a worker thread with COM initialized.
+pub fn shell_launch_quiet(file: &str, params: &str) -> std::io::Result<()> {
+    super::launch::quietly(&super::launch::Order::new(file, params))
 }
 
 pub fn show_properties(path: &str) {
@@ -1998,7 +1997,7 @@ pub fn resolve_lnk_icon(lnk_path: &str, large: bool) -> HICON {
                         if !target.is_empty() && std::path::Path::new(&target).exists() {
                             result_icon = extract_file_icon_at(&target, 0, large);
                             if result_icon.is_null() {
-                                result_icon = shgetfileinfo_real_icon(&target, large);
+                                result_icon = document_icon(&target, large);
                             }
                         }
                     }
@@ -2012,6 +2011,12 @@ pub fn resolve_lnk_icon(lnk_path: &str, large: bool) -> HICON {
     }
 
     result_icon
+}
+
+/// The icon of a file that has none in itself. The shell is only asked where it must look at the
+/// file: what it once said about a type it says for as long as the process lives.
+fn document_icon(path: &str, large: bool) -> HICON {
+    super::type_icon::get(path, large).unwrap_or_else(|| shgetfileinfo_real_icon(path, large))
 }
 
 fn shgetfileinfo_real_icon(path: &str, large: bool) -> HICON {
@@ -2073,7 +2078,7 @@ pub fn get_path_icon(path: &str, is_dir: bool, large: bool) -> HICON {
                 return direct;
             }
         }
-        return shgetfileinfo_real_icon(&expanded, large);
+        return document_icon(&expanded, large);
     }
 
     let wp = wide(&expanded);
@@ -2750,4 +2755,17 @@ pub fn query_process_image_basename_lower(pid: u32) -> Option<String> {
     std::path::Path::new(&full)
         .file_name()
         .map(|f| f.to_string_lossy().to_ascii_lowercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_that_is_not_there_is_an_error() {
+        let missing = std::env::temp_dir().join(r"s2c-no-such-folder\nothing.exe");
+        let missing = missing.to_string_lossy();
+        let error = shell_launch_quiet(&missing, "").expect_err("nothing to start");
+        assert!(matches!(error.raw_os_error(), Some(2 | 3)), "{error}");
+    }
 }

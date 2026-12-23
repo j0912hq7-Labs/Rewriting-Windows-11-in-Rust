@@ -1,5 +1,6 @@
 //! Toast notifications, UI background-rate restore notices, and quarter-second UI ticks.
 use super::super::*;
+use prefs::Prefs;
 use widgets::{Handler, RateNotice, RateSource, Toast, ToastKind, Tone};
 
 impl Desktop {
@@ -24,86 +25,68 @@ impl Desktop {
         {
             self.act(FrontendAction::Page(page), window, cx);
         }
-        let tray = info.from == "tray";
-        let quiet = if tray {
-            "notice.trayRate"
+        self.resume_process_rows(cx);
+        let source = if info.from == "tray" {
+            RateSource::Tray
         } else {
-            "notice.minimizedRate"
+            RateSource::Minimized
         };
-        if self.prefs.get::<bool>(quiet, false) || self.overlay.modal.is_some() {
+        if self.overlay.modal.is_some() {
             return;
         }
-        let away = if tray { "tray" } else { "minimized" };
-        let (field, hidden) = if tray {
-            ("trayInterval", self.held.settings.tray_interval)
-        } else {
-            ("minimizedInterval", self.held.settings.minimized_interval)
-        };
-        let rate = RateNotice {
-            source: if tray {
-                RateSource::Tray
-            } else {
-                RateSource::Minimized
-            },
-            foreground_ms: self.interval,
-            background_ms: hidden,
-        };
-        let live = self
-            .overlay
-            .toasts
-            .iter()
-            .filter(|t| t.leaving.is_none())
-            .filter_map(|t| t.rate);
-        if !rate.should_show(info.away_ms, live) {
+        let Some(rate) = reminder(
+            &self.prefs,
+            &self.overlay.toasts,
+            source,
+            self.interval,
+            info,
+        ) else {
             return;
+        };
+        let mut actions: Vec<(String, Handler)> = Vec::new();
+        // The system task manager has no tray settings to lead to.
+        if source != RateSource::Tray || self.options.test {
+            actions.push((
+                label("shell.background.notice.adjust"),
+                Rc::new(
+                    move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                        let (section, field) = source.setting();
+                        this.locate_setting(section, field, window, cx)
+                    },
+                ),
+            ));
         }
-        let hidden = hidden as f64;
-        let shown = self.interval as f64;
+        actions.push((
+            label("shell.background.notice.quiet"),
+            Rc::new(
+                move |this: &mut Desktop, _: &mut Window, _: &mut Context<Desktop>| {
+                    dont_remind(
+                        &mut this.prefs,
+                        &mut this.overlay.toasts,
+                        source,
+                        Instant::now(),
+                    );
+                },
+            ),
+        ));
         self.push_toast(
             ToastKind::Info,
             None,
-            argus_core::i18n::format(
-                &format!("shell.background.notice.{away}"),
-                &[
-                    (
-                        "from",
-                        &crate::regional::numeric((shown / 1000.).to_string()),
-                    ),
-                    (
-                        "to",
-                        &crate::regional::numeric((hidden / 1000.).to_string()),
-                    ),
-                ],
-            ),
+            rate.text(),
             10000,
-            vec![
-                (
-                    label("shell.background.notice.adjust"),
-                    Rc::new(
-                        move |this: &mut Desktop,
-                              window: &mut Window,
-                              cx: &mut Context<Desktop>| {
-                            let section = if tray { "components" } else { "data" };
-                            this.locate_setting(section, field, window, cx)
-                        },
-                    ),
-                ),
-                (
-                    label("shell.background.notice.quiet"),
-                    Rc::new(
-                        move |this: &mut Desktop, _: &mut Window, _: &mut Context<Desktop>| {
-                            this.prefs.set(quiet, true)
-                        },
-                    ),
-                ),
-            ],
+            actions,
             Some(rate),
         );
     }
 
-    /// Shows a notice for five seconds.
+    /// Shows a notice: one that something was done for three seconds, out of
+    /// the way of the next action (issue #495); others for five.
     pub(in crate::frontend) fn notify_toast(&mut self, kind: ToastKind, text: impl Into<String>) {
-        self.toast_with(kind, text, 5000, vec![]);
+        let ms = match kind {
+            ToastKind::Success => 3000,
+            ToastKind::Info | ToastKind::Error => 5000,
+        };
+        self.toast_with(kind, text, ms, vec![]);
     }
 
     /// Shows a notice for `ms`.
@@ -258,10 +241,15 @@ impl Desktop {
         let reduce = cx.reduce_motion();
         let viewport = window.viewport_size();
         let width = px(380.).min(viewport.width - px(40.));
+        // Clear of the details pane where the list leaves room beside it: its
+        // buttons at the bottom ("End all") stay in reach (issue #495).
+        let pane = (self.nav.page == Page::Processes && self.details_shown())
+            .then(|| px(self.details_display_width(window)) + px(28.))
+            .filter(|&right| viewport.width - right >= width + px(20.));
         let mut animating = star_moving.unwrap_or(false);
         let stack = div()
             .absolute()
-            .right(px(20.))
+            .right(pane.unwrap_or(px(20.)))
             .bottom(px(40.))
             .w(width)
             .flex()
@@ -307,7 +295,7 @@ impl Desktop {
                     .border_1()
                     .border_color(p.stroke_strong)
                     .rounded(px(8.))
-                    // No shadow, as the interface's toasts (`.toast`).
+                    // Toasts omit drop shadows and separate via border + opaque surface.
                     .bg(widgets::solid(p.flyout))
                     .text_color(p.ink)
                     .text_size(theme::font(13.))
@@ -420,5 +408,114 @@ impl Desktop {
             .with_priority(50)
             .into_any_element(),
         )
+    }
+}
+
+/// The reminder that the return from `source` calls for: none once the person
+/// asked not to be reminded, nor beside one that says the same.
+fn reminder(
+    prefs: &Prefs,
+    toasts: &[Toast],
+    source: RateSource,
+    foreground_ms: u64,
+    info: &crate::native_runtime::RestoredInfo,
+) -> Option<RateNotice> {
+    let rate = RateNotice {
+        source,
+        foreground_ms,
+        background_ms: info.background_interval_ms?,
+    };
+    let mut live = toasts
+        .iter()
+        .filter(|toast| toast.leaving.is_none())
+        .filter_map(|toast| toast.rate);
+    (!prefs.get::<bool>(source.quiet(), false) && rate.should_show(info.away_ms, &mut live))
+        .then_some(rate)
+}
+
+/// "Don't remind me": neither the reminders of `source` shown now nor later
+/// ones.
+fn dont_remind(prefs: &mut Prefs, toasts: &mut [Toast], source: RateSource, now: Instant) {
+    prefs.set(source.quiet(), true);
+    silence(toasts, source, now);
+}
+
+/// Sends away the reminders of `source` still shown, also those about other
+/// intervals: one that stays after "don't remind me" reads as a new one.
+fn silence(toasts: &mut [Toast], source: RateSource, now: Instant) {
+    for toast in toasts {
+        if toast.leaving.is_none() && toast.rate.is_some_and(|rate| rate.source == source) {
+            toast.leaving = Some(now);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::prefs::{Prefs, PrefsFileExt, flush};
+    use super::super::super::widgets::{RateNotice, RateSource, Toast, ToastKind};
+    use super::{dont_remind, reminder, silence};
+    use crate::native_runtime::RestoredInfo;
+    use std::time::{Duration, Instant};
+
+    /// Argus issue 754: the choice was kept, and has to be read as well.
+    #[test]
+    fn dont_remind_me_keeps_the_next_reminders_of_that_source_away() {
+        let file =
+            std::env::temp_dir().join(format!("argus-dont-remind-{}.json", std::process::id()));
+        let info = RestoredInfo {
+            away_ms: 60_000,
+            background_interval_ms: Some(5000),
+            ..Default::default()
+        };
+        let mut prefs = Prefs::load(file.clone());
+        let ask = |prefs: &Prefs, source| {
+            reminder(prefs, &[], source, 1000, &info).map(|rate| rate.source)
+        };
+        for source in [RateSource::Minimized, RateSource::Tray] {
+            assert_eq!(ask(&prefs, source), Some(source));
+        }
+        dont_remind(&mut prefs, &mut [], RateSource::Minimized, Instant::now());
+        assert_eq!(ask(&prefs, RateSource::Minimized), None);
+        assert_eq!(ask(&prefs, RateSource::Tray), Some(RateSource::Tray));
+        // The next start reads the choice from the file.
+        flush(Duration::from_secs(5));
+        let prefs = Prefs::load(file.clone());
+        assert_eq!(ask(&prefs, RateSource::Minimized), None);
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn dont_remind_me_sends_away_every_reminder_of_that_source_and_no_other_notice() {
+        let born = Instant::now();
+        let toast = |id, rate: Option<(RateSource, u64)>, leaving| Toast {
+            id,
+            kind: ToastKind::Info,
+            rate: rate.map(|(source, background_ms)| RateNotice {
+                source,
+                foreground_ms: 1000,
+                background_ms,
+            }),
+            title: None,
+            text: String::new(),
+            actions: Vec::new(),
+            born,
+            expires: None,
+            hovered: false,
+            leaving,
+        };
+        let now = born + Duration::from_millis(500);
+        let mut toasts = [
+            toast(1, Some((RateSource::Minimized, 5000)), Some(born)),
+            toast(2, Some((RateSource::Minimized, 5000)), None),
+            toast(3, Some((RateSource::Minimized, 7000)), None),
+            toast(4, Some((RateSource::Tray, 5000)), None),
+            toast(5, None, None),
+        ];
+        silence(&mut toasts, RateSource::Minimized, now);
+        assert_eq!(
+            toasts.map(|toast| toast.leaving),
+            [Some(born), Some(now), Some(now), None, None]
+        );
     }
 }

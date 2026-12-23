@@ -145,10 +145,15 @@ impl Locale {
     /// or `REG_SZ` value (e.g. `PreferredUILanguages`, `User Profile\Languages`).
     #[cfg(windows)]
     fn read_hkcu_first_lang(subkey: &str, value_name: &str) -> Option<Locale> {
-        use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_MULTI_SZ, RRF_RT_REG_SZ, RegGetValueW};
+        use windows::Win32::System::Registry::{
+            HKEY_CURRENT_USER, RRF_RT_REG_MULTI_SZ, RRF_RT_REG_SZ, RegGetValueW,
+        };
         use windows::core::PCWSTR;
         let sub: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
-        let val: Vec<u16> = value_name.encode_utf16().chain(std::iter::once(0)).collect();
+        let val: Vec<u16> = value_name
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
         let mut buf = [0u16; 256];
         let mut bytes = (buf.len() * 2) as u32;
         let status = unsafe {
@@ -166,7 +171,10 @@ impl Locale {
             return None;
         }
         let u16_len = ((bytes as usize) / 2).min(buf.len());
-        let first_end = buf[..u16_len].iter().position(|&c| c == 0).unwrap_or(u16_len);
+        let first_end = buf[..u16_len]
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(u16_len);
         if first_end == 0 {
             return None;
         }

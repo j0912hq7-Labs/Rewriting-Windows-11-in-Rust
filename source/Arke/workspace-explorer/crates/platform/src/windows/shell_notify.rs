@@ -21,14 +21,6 @@
 //! the item notices about that one folder (`folder_visit.rs`), where a burst of them makes one
 //! relist, as an operation through the engine already did.
 
-#![cfg_attr(
-    test,
-    expect(
-        clippy::missing_const_for_thread_local,
-        reason = "clippy 1.100 false positive on const thread_local! initializers"
-    )
-)]
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 

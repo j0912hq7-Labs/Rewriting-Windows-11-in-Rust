@@ -5,7 +5,7 @@ rustflags = ["-C", "target-feature=+crt-static"]
 
 # Use LLVM rust-lld on GNU Windows targets so raw-dylib short import libraries link cleanly without GNU ld IAT corruption.
 [target.x86_64-pc-windows-gnu]
-linker = "C:\\Users\\Administrator\\.rustup\\toolchains\\stable-x86_64-pc-windows-gnu\\lib\\rustlib\\x86_64-pc-windows-gnu\\bin\\rust-lld.exe"
+linker = "rust-lld.exe"
 rustflags = ["-C", "linker-flavor=ld.lld", "-C", "link-self-contained=yes"]
 
 [alias]

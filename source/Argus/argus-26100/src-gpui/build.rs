@@ -22,11 +22,7 @@ fn main() {
         version: &version.full,
         build: version.build,
     });
-    // Scheme B zero-IFEO: embedded argus-taskmgr-launcher/recover helpers are permanently omitted (~1.5 MiB saved).
-    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    std::fs::write(
-        out.join("taskmgr-assets.rs"),
-        "#[allow(dead_code)] const ASSETS: Option<(&[u8], &[u8])> = None;",
-    )
-    .unwrap();
+    // Upstream embeds the helpers of the Task Manager replacement here
+    // (argus-taskmgr-launcher and -recover). This program is Taskmgr.exe
+    // itself, so it carries none.
 }

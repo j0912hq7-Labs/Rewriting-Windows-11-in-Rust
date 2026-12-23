@@ -14,6 +14,54 @@ use super::recorder::Recorder;
 use crate::types::{FileOp, Landing, OpOutcome, Placed, PutBack, Undo};
 use crate::windows::purge;
 
+/// #1332: an item straight in a drive's root is named through This PC, any other by its path; the
+/// shell gives the same item for it, with its size.
+#[test]
+fn items_in_a_drives_root_come_from_this_pc() {
+    use windows::Win32::UI::Shell::SIGDN_FILESYSPATH;
+    let named = |path: &str| in_this_pc(Path::new(path)).map(|n| n.into_string().unwrap());
+    let this_pc = r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\";
+    assert_eq!(
+        named(r"E:\big file.iso"),
+        Some(format!(r"{this_pc}E:\big file.iso"))
+    );
+    for other in [
+        r"E:\",
+        r"E:\sub\big.iso",
+        r"\\nas\share\big.iso",
+        r"\\?\E:\big.iso",
+        "big.iso",
+    ] {
+        assert_eq!(named(other), None, "{other}");
+    }
+
+    let _com = Com::init().unwrap();
+    let windows = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    let item = shell_item(&windows).unwrap();
+    // SAFETY: a live item; the string is freed below.
+    let name = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }.unwrap();
+    // SAFETY: a NUL-terminated string from the shell.
+    let path = unsafe { name.to_string() }.unwrap();
+    // SAFETY: allocated by the shell for the caller; freed once.
+    unsafe { windows::Win32::System::Com::CoTaskMemFree(Some(name.0.cast_const().cast())) };
+    assert!(
+        path.eq_ignore_ascii_case(&windows.to_string_lossy()),
+        "{path}"
+    );
+}
+
+/// #1332: a total the engine went far past is no total; a little past it is the end (#1058).
+#[test]
+fn a_total_the_engine_went_far_past_is_not_believed() {
+    let work = super::recorder::engine_work;
+    assert_eq!(work(2, 0).fraction(), None, "nothing done yet");
+    let wrong = work(2, 32);
+    assert_eq!((wrong.fraction(), wrong.is_complete()), (None, false));
+    assert_eq!(work(100, 50).fraction(), Some(0.5));
+    assert!(work(100, 101).is_complete());
+    assert_eq!(work(0, 0), crate::types::Work::default());
+}
+
 /// #1005: a cancel stops the Windows engine in the middle of a big file, not after it, and leaves
 /// the original whole and nothing at the destination. `ARKE_BIG_TO` is a folder on another drive
 /// for the move (a move on one drive is a rename). By hand: writes up to 8 GB for a moment.
@@ -359,14 +407,26 @@ fn undo_puts_moved_renamed_and_recycled_items_back() {
     assert_eq!(none, None);
 }
 
+/// Everything in this computer's bins. A drive whose bin has a damaged record is no business of
+/// a test that recycles its own files: the other drives' items come all the same (#2444).
+fn in_the_bins() -> Vec<crate::types::RecycledItem> {
+    let mut items = Vec::new();
+    if let Err(error) = crate::windows::recycle::list_each(&mut |found| {
+        items.extend(found);
+        true
+    }) {
+        log::warn!("one of this computer's bins can't be read: {error}");
+    }
+    items
+}
+
 /// Recycle Bin: lists freshly recycled temp files with name, origin, size and deletion
 /// time; purge removes only the given item; restore puts the other back. Only this test's
 /// own temp files are touched; everything else in the bin is read only.
 #[test]
 fn recycle_bin_lists_purges_and_restores_temp_files() {
     // Clear leftovers from earlier failed runs (only this test's temp folders).
-    let leftovers: Vec<crate::types::RecycledItem> = crate::windows::recycle::list()
-        .unwrap()
+    let leftovers: Vec<crate::types::RecycledItem> = in_the_bins()
         .into_iter()
         .filter(|item| {
             item.from.starts_with(crate::windows::long_temp_dir())
@@ -396,8 +456,7 @@ fn recycle_bin_lists_purges_and_restores_temp_files() {
     // The temp path may use 8.3 short names; compare canonical folders.
     let from = fs::canonicalize(sb.0.join("gone")).unwrap();
     let mine = || -> Vec<crate::types::RecycledItem> {
-        let mut items: Vec<_> = crate::windows::recycle::list()
-            .unwrap()
+        let mut items: Vec<_> = in_the_bins()
             .into_iter()
             .filter(|item| fs::canonicalize(&item.from).ok().as_ref() == Some(&from))
             .collect();
@@ -439,8 +498,9 @@ fn recycle_bin_lists_purges_and_restores_temp_files() {
             .map_err(|e| e.to_string()),
         Ok(OpOutcome::Done)
     );
-    assert_eq!(progress.work_done.load(Ordering::Relaxed), 2);
-    assert_eq!(progress.work_total.load(Ordering::Relaxed), 2);
+    // The two items and the file inside `dir`.
+    assert_eq!(progress.work().done, 3);
+    assert_eq!(progress.work().total, 3);
     let left = mine();
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].name, "keep.txt");
@@ -523,12 +583,132 @@ fn settled(op: SettledOp) -> (Result<OpOutcome, PlatformError>, Option<Undo>) {
         .expect("the operation did not finish: Windows may be showing a dialog")
 }
 
+/// Runs a transfer with Windows' own questions ([`perform_asking`]). One it asks is an error here,
+/// or the test would wait for an answer.
+fn asking(op: FileOp) -> Result<OpOutcome, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(perform_asking(&op, None).map_err(|e| e.to_string()));
+    });
+    let answer = rx.recv_timeout(Duration::from_secs(30));
+    answer.unwrap_or_else(|_| Err("not finished: Windows may be showing a dialog".into()))
+}
+
+/// S2C: what the desktop copies and moves. Without a name that is taken there is no question, and
+/// what is in the folder already is copied beside itself or stays.
+#[test]
+fn a_transfer_with_windows_questions_has_none_for_free_names() {
+    let sb = Sandbox::new("asking");
+    let a = sb.file(r"src\a.txt", "aaa");
+    sb.file(r"src\Docs\b.txt", "bbb");
+    let docs = sb.0.join(r"src\Docs");
+    let (src, dst) = (sb.0.join("src"), sb.0.join("dst"));
+    fs::create_dir_all(&dst).unwrap();
+    let copy = |sources: &[&PathBuf], dest: &Path| FileOp::Copy {
+        sources: sources.iter().map(|p| (*p).clone()).collect(),
+        dest: dest.to_path_buf(),
+    };
+    let moving = |sources: &[&PathBuf], dest: &Path| FileOp::Move {
+        sources: sources.iter().map(|p| (*p).clone()).collect(),
+        dest: dest.to_path_buf(),
+    };
+    let done = Ok(OpOutcome::Done);
+
+    assert_eq!(asking(copy(&[&a, &docs], &dst)), done);
+    assert_eq!(sb.names("dst"), ["Docs", "a.txt"]);
+    assert_eq!(sb.names(r"dst\Docs"), ["b.txt"]);
+    assert_eq!(asking(moving(&[&a], &src)), done, "it is there already");
+    assert_eq!(sb.names("src"), ["Docs", "a.txt"]);
+    assert_eq!(asking(copy(&[&a], &src)), done, "a copy beside it");
+    assert_eq!(sb.names("src").len(), 3);
+
+    let to = sb.0.join("moved");
+    fs::create_dir_all(&to).unwrap();
+    let there = sb.file(r"moved\there.txt", "there");
+    assert_eq!(asking(moving(&[&there, &a, &docs], &to)), done);
+    assert_eq!(sb.names("moved"), ["Docs", "a.txt", "there.txt"]);
+    assert!(!a.exists() && !docs.exists());
+    let gone = asking(copy(&[&a], &dst));
+    assert!(gone.is_err(), "{gone:?}");
+}
+
 fn placed(source: &Path, folder: &Path, landing: Landing) -> Placed {
     Placed {
         source: source.to_path_buf(),
         folder: folder.to_path_buf(),
         landing,
     }
+}
+
+/// A saved web page and its folder (`index.html`, `index_files`) copy once each, whether the
+/// folder they are in is new there or merged into, and whether the page is copied with the
+/// folder or as an item beside it (#2310): the shell's own copying of a page's folder with the
+/// page must not meet the folder as an item of its own.
+#[test]
+fn a_saved_web_page_and_its_folder_are_copied_once() {
+    let sb = Sandbox::new("webpage");
+    sb.file(r"src\test\index.html", "<html></html>");
+    sb.file(r"src\test\index_files\a.css", "a");
+    for dest in ["dest", "dest2", "alone", "mixed", "zipped", "pair"] {
+        fs::create_dir_all(sb.0.join(dest)).unwrap();
+    }
+    let copy = |sources: Vec<PathBuf>, dest: PathBuf| {
+        settled(SettledOp::unchecked(FileOp::Copy { sources, dest }))
+    };
+    let (result, _) = copy(vec![sb.0.join(r"src\test")], sb.0.join("dest"));
+    assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert_eq!(sb.names(r"dest\test"), ["index.html", "index_files"]);
+    assert_eq!(
+        fs::read_to_string(sb.0.join(r"dest\test\index_files\a.css")).unwrap(),
+        "a"
+    );
+
+    // Merged into a folder that is there: its items go one by one.
+    let into = sb.0.join(r"dest2\test");
+    fs::create_dir_all(&into).unwrap();
+    let op = SettledOp {
+        items: vec![
+            placed(&sb.0.join(r"src\test\index.html"), &into, Landing::Free),
+            placed(&sb.0.join(r"src\test\index_files"), &into, Landing::Free),
+        ],
+        ..SettledOp::plain(FileOp::Copy {
+            sources: vec![sb.0.join(r"src\test")],
+            dest: sb.0.join("dest2"),
+        })
+    };
+    let (result, _) = settled(op);
+    assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert_eq!(sb.names(r"dest2\test"), ["index.html", "index_files"]);
+
+    // A page chosen alone, or with a folder that is not its own, still brings its folder along.
+    sb.file(r"pages\page.html", "<html></html>");
+    sb.file(r"pages\page_files\a.css", "a");
+    sb.file(r"pages\other\o.txt", "o");
+    let (result, _) = copy(vec![sb.0.join(r"pages\page.html")], sb.0.join("alone"));
+    assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert_eq!(sb.names("alone"), ["page.html", "page_files"]);
+    let both = vec![sb.0.join(r"pages\page.html"), sb.0.join(r"pages\other")];
+    let (result, _) = copy(both, sb.0.join("mixed"));
+    assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert_eq!(sb.names("mixed"), ["other", "page.html", "page_files"]);
+    // A zip file is no folder here, whatever the shell shows it as (S2C).
+    let empty_zip = format!("PK\u{5}\u{6}{}", "\0".repeat(18));
+    let with_zip = vec![
+        sb.0.join(r"pages\page.html"),
+        sb.file(r"pages\z.zip", &empty_zip),
+    ];
+    let (result, _) = copy(with_zip, sb.0.join("zipped"));
+    assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert_eq!(sb.names("zipped"), ["page.html", "page_files", "z.zip"]);
+    // The page and its folder both chosen: once each.
+    let pair = vec![
+        sb.0.join(r"pages\page.html"),
+        sb.0.join(r"pages\page_files"),
+        sb.0.join(r"pages\other"),
+    ];
+    let (result, _) = copy(pair, sb.0.join("pair"));
+    assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert_eq!(sb.names("pair"), ["other", "page.html", "page_files"]);
 }
 
 /// What the conflict dialog settles reaches the engine as it was decided, and Windows asks
@@ -606,12 +786,20 @@ fn settled_operations_merge_replace_keep_both_and_refuse_late_names() {
     );
     assert_eq!(fs::read_to_string(&there).unwrap(), "old late");
 
-    // A move that merges: the emptied folder goes, and undo brings it back with its item.
+    // A move that merges: the emptied folder goes, read-only as Windows marks its own or not, and
+    // undo brings it back with its item. One that still holds something stays, read-only as it was.
     let x = sb.file(r"moving\Docs\x.txt", "x");
     let moving = sb.0.join(r"moving\Docs");
+    let kept = sb.file(r"moving\Kept\skipped.txt", "s");
+    let kept = kept.parent().unwrap().to_path_buf();
+    for folder in [&moving, &kept] {
+        let mut mark = fs::metadata(folder).unwrap().permissions();
+        mark.set_readonly(true);
+        fs::set_permissions(folder, mark).unwrap();
+    }
     let (result, undo_step) = settled(SettledOp {
         items: vec![placed(&x, &into, Landing::Free)],
-        emptied: vec![moving.clone()],
+        emptied: vec![moving.clone(), kept.clone()],
         ..SettledOp::plain(FileOp::Move {
             sources: vec![moving.clone()],
             dest: sb.0.join("dest"),
@@ -619,6 +807,7 @@ fn settled_operations_merge_replace_keep_both_and_refuse_late_names() {
     });
     assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
     assert!(!moving.exists(), "the emptied folder is removed");
+    assert!(fs::metadata(&kept).unwrap().permissions().readonly());
     assert!(into.join("x.txt").exists());
     let step = undo_step.expect("a move has an undo step");
     assert_eq!(

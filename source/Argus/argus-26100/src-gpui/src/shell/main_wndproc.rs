@@ -11,7 +11,7 @@ use windows::{
 };
 
 use super::foreground::{
-    resync_visibility, show_main, toggle_main_by_click, warm_flyouts,
+    hide_main, resync_visibility, show_main, toggle_main_by_click, warm_flyouts,
 };
 use super::{
     Anchor, RUNTIME, TRAY_MESSAGE, sync_system_theme, taskbar, taskbar_light,
@@ -217,7 +217,7 @@ fn corners(rect: RECT) -> [i32; 4] {
 /// monitor sits on a stand-in taskbar and never shows the window or the
 /// panel this way.
 fn taskbar_action(app: &Host, action: taskbar::Action) {
-    let test = std::env::args().any(|arg| arg == "--test");
+    let test = argus_core::arguments().iter().any(|arg| arg == "--test");
     let hwnd = app.get_window("main").and_then(|window| window.hwnd().ok());
     match action {
         taskbar::Action::Toggle => {
@@ -391,7 +391,18 @@ pub(super) unsafe extern "system" fn procedure(
     _id: usize,
     _data: usize,
 ) -> LRESULT {
+    let _work = gpui_windows::ui_activity::subclass_dispatch(message);
+    let transition = crate::memory_report::message(hwnd, message, w, l);
     if let Some(app) = RUNTIME.host.get() {
+        if let Some(paused) = transition {
+            app.app().sampler.send(Control::Standby(paused));
+            if let Some(worker) = RUNTIME.tray.lock().unwrap().as_ref() {
+                worker.set_standby(paused);
+            }
+            if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+                monitor.power_changed();
+            }
+        }
         if message != 0
             && message == taskbar_created_message()
             && let Some(worker) = RUNTIME.tray.lock().unwrap().clone()
@@ -413,8 +424,25 @@ pub(super) unsafe extern "system" fn procedure(
             return LRESULT(0);
         }
         if message == WM_CLOSE {
-            // S2C Scheme B Native System Task Manager: closing the window ALWAYS exits the process!
-            app.exit(0);
+            // The system task manager never stays behind in the background or
+            // asks to: closing its window always ends the process.
+            if crate::system_image::MANAGED {
+                app.exit(0);
+                return LRESULT(0);
+            }
+            let settings = app.settings().get();
+            let takes = settings.closing_takes();
+            if settings.close_to_tray {
+                if let Some(window) = app.get_window("main") {
+                    hide_main(&window);
+                }
+            } else if takes.any() {
+                // The monitors would go with Argus: the interface asks
+                // whether to keep it running instead.
+                app.emit(HostEvent::CloseQuits(takes));
+            } else {
+                app.exit(0);
+            }
             return LRESULT(0);
         }
         if message == WM_SETFOCUS {

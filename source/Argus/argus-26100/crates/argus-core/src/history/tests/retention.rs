@@ -1,3 +1,7 @@
+//! Keeping the days over time: retention limits and pruning remove whole old days, a merged
+//! minute day answers every query, an interrupted merge or folder move recovers, and recording
+//! keeps its frames through clock rollbacks and changes of the recording options.
+
 use super::*;
 
 const DAY: i64 = 20_737;
@@ -96,6 +100,43 @@ fn custom_storage_preserves_unowned_sidecars() {
     fs::create_dir(&default).unwrap();
     fs::write(default.join("old"), b"keep").unwrap();
     assert_eq!(prepare_directory(&default, None).unwrap(), default);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The first start of an account marks the default folder on its way to the
+/// window, which came only after the disk had written the marker.
+#[test]
+fn only_a_picked_folder_waits_for_the_disk_to_have_its_marker() {
+    use crate::history::directory::{MARKER, choose_directory};
+    let root = temp_dir("directory-marker");
+    let default = root.join("default");
+    for _ in 0..2 {
+        let (dir, unsaved) = choose_directory(&default, None).unwrap();
+        assert_eq!(dir, default);
+        assert!(unsaved.is_none());
+        assert!(default.join(MARKER).is_file());
+        // Lost with the power: the folder is known without it, whatever it
+        // holds, and gets a new one.
+        fs::write(default.join("old"), b"keep").unwrap();
+        fs::remove_file(default.join(MARKER)).unwrap();
+    }
+
+    // Without its marker a folder with files in it is somebody else's.
+    let (picked, shared) = (root.join("picked"), root.join("shared"));
+    fs::create_dir(&shared).unwrap();
+    fs::write(shared.join("notes"), b"keep").unwrap();
+    for (selected, actual) in [
+        (&picked, picked.clone()),
+        (&shared, shared.join("Argus History")),
+    ] {
+        let (dir, unsaved) = choose_directory(&default, Some(selected)).unwrap();
+        assert_eq!(dir, actual);
+        assert!(unsaved.is_some());
+        drop(unsaved);
+        let (dir, unsaved) = choose_directory(&default, Some(selected)).unwrap();
+        assert_eq!(dir, actual);
+        assert!(unsaved.is_none());
+    }
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -245,10 +286,16 @@ fn move_validates_and_rolls_back_collisions_and_failed_settings_writes() {
         assert_eq!(fs::read(old.join(name)).unwrap(), name.as_bytes());
     }
     assert_eq!(fs::read_dir(&new).unwrap().count(), 1);
+    // A crash during a watch upgrade leaves a partial copy: not moved, and
+    // removed from the folder given up.
+    let upgrade_tmp = crate::history::watch::UPGRADE_TMP_NAME;
+    fs::write(old.join(upgrade_tmp), b"partial").unwrap();
     move_records(&old, &new, || Ok(())).unwrap();
     for name in files {
         assert_eq!(fs::read(new.join(name)).unwrap(), name.as_bytes());
     }
+    assert!(!new.join(upgrade_tmp).exists());
+    assert!(!old.join(upgrade_tmp).exists());
     assert_eq!(fs::read_dir(&old).unwrap().count(), 2);
     fs::remove_dir_all(new).unwrap();
     fs::remove_dir_all(root).unwrap();
@@ -380,9 +427,9 @@ fn rollback_during_recording_and_after_restart_keeps_sorted_frames() {
     let idx = index(&day_path(&dir, DAY)).unwrap();
     assert!(!idx.disordered);
     assert_eq!(
-        idx.frames
-            .iter()
-            .map(|f| i64::from(f.0))
+        (0..idx.frame_len())
+            .filter_map(|i| idx.frame_day_ms(i))
+            .map(i64::from)
             .collect::<Vec<_>>(),
         [3, 4, 5, 6].map(|n| n * FRAME_MS)
     );
@@ -398,6 +445,7 @@ fn rollback_during_recording_and_after_restart_keeps_sorted_frames() {
 #[test]
 fn legacy_disordered_day_queries_and_merges_past_the_overlap() {
     let dir = temp_dir("rollback-existing");
+    fs::write(day_path(&dir, DAY), V3_MAGIC).unwrap();
     sample_day(&dir, DAY);
     let path = day_path(&dir, DAY);
     let mut bytes = fs::read(&path).unwrap();

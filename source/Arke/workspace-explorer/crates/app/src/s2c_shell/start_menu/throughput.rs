@@ -132,7 +132,7 @@ mod tests {
         };
         for elapsed in [
             Duration::ZERO,
-            MIN_GAP - Duration::from_nanos(1),
+            MIN_GAP.saturating_sub(Duration::from_nanos(1)),
             MAX_AGE + Duration::from_nanos(1),
         ] {
             let b = Counters {

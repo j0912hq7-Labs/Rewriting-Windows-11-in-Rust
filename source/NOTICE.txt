@@ -1,0 +1,48 @@
+S2C 29716.1001 SV09: programs under free licences
+=================================================
+
+1. C:\Windows\explorer.exe and C:\Windows\System32\rex-ext-host.exe
+
+   Arke
+   Copyright (C) 2026 Koimsurai
+   https://github.com/Koimsurai/Arke
+
+   This program is free software: you can redistribute it and/or modify it under the terms of the
+   GNU Affero General Public License, version 3 only, as published by the Free Software Foundation.
+   See LICENSE-AGPL-3.0.txt for the full text.
+
+   This is a changed version. The S2C project added the desktop, the taskbar, the start menu and the
+   parts that let it take the place of explorer.exe (December 2026).
+   Made from upstream commit 06c1ea9fddf591f1c44345c741b1f3002e8a59bf and twelve fixes of version 0.14.2,
+   this build is commit c0ea349c36c3c32f4ab9b2291a4d48034bd7cb28.
+
+   It contains parts of WinRust (LICENSE-WinRust-MIT.txt, https://github.com/HuhDept/WinRust) and of
+   rustyfiles (LICENSE-rustyfiles-MIT.txt, https://github.com/gelenmedya/rustyfiles).
+   The notices of all other components are in the program: Settings, About, Licences.
+
+2. C:\Windows\System32\Taskmgr.exe
+
+   Argus
+   https://github.com/Ray-lea/Argus
+
+   This program is free software: you can redistribute it and/or modify it under the terms of the
+   GNU Affero General Public License as published by the Free Software Foundation, either version 3
+   of the License, or (at your option) any later version.
+   See LICENSE-AGPL-3.0.txt for the full text.
+
+   This is a changed version. The S2C project changed it so that it can take the place of
+   Taskmgr.exe (December 2026).
+   Made from upstream commit 2eb16c73b31b26226ff003939a502355c1d247c9,
+   this build is commit b6918bae8ed84b7cbc845a1e055f7105dad17993.
+   The notices of all other components are in the program: Settings, About.
+
+3. These programs are distributed in the hope that they will be useful, but WITHOUT ANY WARRANTY;
+   without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+4. The programs also contain the standard library of Rust (https://www.rust-lang.org, MIT or Apache-2.0),
+   the run-time library of MinGW-w64 (https://www.mingw-w64.org, its terms are in
+   COPYING.MinGW-w64-runtime.txt of that project) and the support library of GCC (GPL with the
+   GCC Runtime Library Exception, which sets no terms for the programs).
+
+5. The complete source of both builds is handed over together with the disc image (folder "patches").
+   Whoever passes the disc on must pass that source on as well.

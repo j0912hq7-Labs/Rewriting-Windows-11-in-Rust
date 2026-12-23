@@ -1,5 +1,6 @@
 //! A running shell launches many unrelated children. Refresh the environment
-//! of *this* installed, unelevated shell only. The Windows profile service
+//! of *this* installed shell only, and never of one that has more rights than
+//! the user's other programs ([`above_the_user`]). The Windows profile service
 //! owns expansion, volatile entries and the machine/user PATH merge.
 //!
 //! WM_SETTINGCHANGE may carry a sender-owned pointer. Never queue or read it:
@@ -18,7 +19,10 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Globalization::{
     CSTR_EQUAL, CSTR_GREATER_THAN, CSTR_LESS_THAN, CompareStringOrdinal,
 };
-use windows::Win32::Security::{TOKEN_DUPLICATE, TOKEN_QUERY};
+use windows::Win32::Security::{
+    GetTokenInformation, TOKEN_DUPLICATE, TOKEN_ELEVATION_TYPE, TOKEN_QUERY, TokenElevationType,
+    TokenElevationTypeFull,
+};
 use windows::Win32::System::Environment::{
     CreateEnvironmentBlock, DestroyEnvironmentBlock, SetEnvironmentVariableW,
 };
@@ -171,8 +175,39 @@ fn update_process(name: &Name, value: Option<&[u16]>) -> bool {
     unsafe { SetEnvironmentVariableW(PCWSTR(name.0.as_ptr()), pointer) }.is_ok()
 }
 
+/// Which of the tokens User Account Control gives an account this process has.
+fn elevation_type() -> Option<TOKEN_ELEVATION_TYPE> {
+    let mut token = HANDLE::default();
+    // SAFETY: local pseudo-handle for this process, with a writable output.
+    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) }.ok()?;
+    let mut kind = TOKEN_ELEVATION_TYPE::default();
+    let size = size_of::<TOKEN_ELEVATION_TYPE>() as u32;
+    let mut written = 0;
+    // SAFETY: the class writes one TOKEN_ELEVATION_TYPE, for which `kind` has the room given.
+    let read = unsafe {
+        GetTokenInformation(
+            token,
+            TokenElevationType,
+            Some((&raw mut kind).cast()),
+            size,
+            &raw mut written,
+        )
+    };
+    // SAFETY: OpenProcessToken succeeded, this function owns exactly one handle.
+    let _ = unsafe { CloseHandle(token) };
+    (read.is_ok() && written == size).then_some(kind)
+}
+
+/// Whether the user's other programs run with fewer rights than a process with this token. Such a
+/// program can write the user's variables, so they stay out of a process that was given more.
+/// Being elevated alone doesn't say it: with `EnableLUA=0`, as in the image, every token of an
+/// administrator is, and there is no other. A token that can't be read counts as one with more.
+fn above_the_user(kind: Option<TOKEN_ELEVATION_TYPE>) -> bool {
+    kind.is_none_or(|kind| kind == TokenElevationTypeFull)
+}
+
 pub(super) fn initialize() {
-    if !super::installation::is_installed() || super::ffi::is_current_process_elevated() {
+    if !super::installation::is_installed() || above_the_user(elevation_type()) {
         return;
     }
     // Login sets the baseline. Existing in-process overrides survive unless
@@ -237,6 +272,17 @@ pub(super) fn settings_changed() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The image runs with `EnableLUA=0`: the shell has the one token there is, and refreshes.
+    #[test]
+    fn only_a_token_with_more_rights_than_the_users_programs_is_left_out() {
+        use windows::Win32::Security::{TokenElevationTypeDefault, TokenElevationTypeLimited};
+        assert!(!above_the_user(Some(TokenElevationTypeDefault)));
+        assert!(!above_the_user(Some(TokenElevationTypeLimited)));
+        assert!(above_the_user(Some(TokenElevationTypeFull)));
+        assert!(above_the_user(None));
+        assert!(elevation_type().is_some(), "this process's own is readable");
+    }
 
     fn snapshot(rows: &[&str]) -> Option<Snapshot> {
         let mut map = Snapshot::new();

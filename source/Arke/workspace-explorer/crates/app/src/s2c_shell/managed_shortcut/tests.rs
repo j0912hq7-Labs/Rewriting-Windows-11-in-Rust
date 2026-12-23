@@ -171,10 +171,15 @@ fn busy_source_and_unknown_creator_remain_at_original_path() {
 #[ignore = "requires isolated local NTFS and captured QA link"]
 fn receipt_tampering_and_non_owned_same_target_are_ignored() {
     let (tmp, user, bytes) = trial();
+    let folder = Directory::open(tmp.path()).unwrap();
+    let parent = folder.identity().unwrap();
     let store = Store {
         dir: tmp.path().to_owned(),
-        user: user.clone(),
-        _guard: Directory::open(tmp.path()).unwrap(),
+        account: Account {
+            user: user.clone(),
+            files: user.clone(),
+        },
+        _guard: folder,
     };
     let name = "sample.lnk";
     let output = local_file::create(&tmp.path().join(name), &bytes, &user)
@@ -194,7 +199,7 @@ fn receipt_tampering_and_non_owned_same_target_are_ignored() {
         source_id: source_id().into(),
         slot: Slot::Desktop,
         name: name.into(),
-        parent: store._guard.identity().unwrap(),
+        parent,
         output,
         origin,
     };
@@ -239,6 +244,68 @@ fn direct_bytes_are_readable_without_launching_the_target() {
     );
     assert!(!path.exists());
     assert_eq!(fs::read(&moved).unwrap(), text);
+}
+
+/// With an administrator's full rights, which every administrator has where the prompt is switched
+/// off, Windows gives new files to the group Administrators: the receipt names the user, the files
+/// their owner.
+#[test]
+fn an_administrators_shortcuts_are_managed_too() {
+    let tmp = tempfile::Builder::new()
+        .prefix("arke-shortcut-")
+        .tempdir()
+        .unwrap();
+    let sample = tempfile::NamedTempFile::new_in(tmp.path()).unwrap();
+    let files = local_file::owner(sample.as_file()).unwrap();
+    let account = Account {
+        user: "S-1-5-21-20-30-40-500".into(),
+        files,
+    };
+    let folder = Directory::open(tmp.path()).unwrap();
+    let parent = folder.identity().unwrap();
+    let store = Store {
+        dir: tmp.path().to_owned(),
+        account: account.clone(),
+        _guard: folder,
+    };
+    let path = tmp.path().join("sample.lnk");
+    let output = local_file::create(&path, b"link", &account.files)
+        .unwrap()
+        .unwrap();
+    let receipt = Receipt {
+        product: PRODUCT.into(),
+        created_by: account.user.clone(),
+        shell_pid: std::process::id(),
+        shell_build: env!("S2C_WINDOWS_BUILD").into(),
+        source_id: source_id().into(),
+        slot: Slot::Desktop,
+        name: "sample.lnk".into(),
+        parent,
+        output,
+        origin: Origin::Package {
+            aumid: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".into(),
+            family: "Microsoft.WindowsCalculator_8wekyb3d8bbwe".into(),
+            full_name: "fixture".into(),
+            publisher: "fixture".into(),
+        },
+    };
+    let id = store.save(&receipt).unwrap();
+    assert_eq!(store.load(&id).as_ref(), Some(&receipt));
+    assert!(local_file::unchanged(
+        &path,
+        &account.files,
+        &receipt.output
+    ));
+    // The other administrators of this PC make files with the same owner.
+    let other = Account {
+        user: "S-1-5-21-20-30-40-1001".into(),
+        ..account
+    };
+    let store = Store {
+        account: other,
+        ..store
+    };
+    assert!(store.load(&id).is_none());
 }
 
 fn captured(build: &str, expected: &str) -> Vec<u8> {
@@ -318,6 +385,18 @@ fn only_explicit_local_drive_paths_are_eligible() {
     ] {
         assert!(!local_file::local(Path::new(text)), "{text}");
     }
+}
+
+/// Installers put many shortcuts right into the Programs folder of the Start menu.
+#[test]
+fn a_shortcut_may_be_right_in_the_programs_folder() {
+    let menu = Path::new(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs");
+    for inside in ["Tool.lnk", r"Tool\Tool.LNK"] {
+        assert!(origin::installed_link(&menu.join(inside), menu), "{inside}");
+    }
+    assert!(!origin::installed_link(&menu.join("Tool.exe"), menu));
+    let elsewhere = Path::new(r"C:\Users\Public\Desktop\Tool.lnk");
+    assert!(!origin::installed_link(elsewhere, menu));
 }
 
 #[test]

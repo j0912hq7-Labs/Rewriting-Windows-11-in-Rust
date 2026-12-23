@@ -36,6 +36,13 @@ pub const SE_DACL_PROTECTED: u16 = 0x1000;
 
 pub const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
 pub const ACCESS_DENIED_ACE_TYPE: u8 = 1;
+const ACCESS_ALLOWED_COMPOUND_ACE_TYPE: u8 = 4;
+const ACCESS_ALLOWED_OBJECT_ACE_TYPE: u8 = 5;
+const ACCESS_DENIED_OBJECT_ACE_TYPE: u8 = 6;
+const ACCESS_ALLOWED_CALLBACK_ACE_TYPE: u8 = 9;
+const ACCESS_DENIED_CALLBACK_ACE_TYPE: u8 = 10;
+const ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE: u8 = 11;
+const ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE: u8 = 12;
 
 pub const OBJECT_INHERIT_ACE: u8 = 0x01;
 pub const CONTAINER_INHERIT_ACE: u8 = 0x02;
@@ -44,8 +51,12 @@ pub const INHERIT_ONLY_ACE: u8 = 0x08;
 pub const INHERITED_ACE: u8 = 0x10;
 pub const DEFAULT_DIR_INHERIT_FLAGS: u32 = (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE) as u32;
 
-pub const ACL_REVISION: u32 = 2;
-pub const ACL_SIZE_INFORMATION_CLASS: u32 = 2;
+const ACL_REVISION: u8 = 2;
+const ACL_REVISION_COMPOUND: u8 = 3;
+const ACL_REVISION_OBJECT: u8 = 4;
+/// Size of the header of a list (`ACL`), and of an entry's header and rights in front of its SID.
+const ACL_HEADER_LEN: usize = 8;
+const ACE_SID_OFFSET: usize = 8;
 
 pub const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFF_FFFF;
 pub const FILE_ATTRIBUTE_READONLY: u32 = 0x0000_0001;
@@ -58,8 +69,14 @@ const TOKEN_ADJUST_PRIVILEGES: u32 = 0x0020;
 const TOKEN_QUERY: u32 = 0x0008;
 const SE_PRIVILEGE_ENABLED: u32 = 0x0000_0002;
 
+const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_PATH_NOT_FOUND: u32 = 3;
 pub const ERROR_ACCESS_DENIED: u32 = 5;
+const ERROR_NO_MORE_FILES: u32 = 18;
+const ERROR_INVALID_PARAMETER: u32 = 87;
 pub const ERROR_PRIVILEGE_NOT_HELD: u32 = 1314;
+const ERROR_INVALID_ACL: u32 = 1336;
+const ERROR_ALLOTTED_SPACE_EXCEEDED: u32 = 1344;
 
 // Standard Windows NTFS permission bitmasks (exact `rshx32.dll` / `aclui.dll` / `icacls` values)
 pub const MASK_FULL_CONTROL: u32 = 0x001F_01FF; // 2032127
@@ -106,39 +123,6 @@ struct LUID_AND_ATTRIBUTES {
 struct TOKEN_PRIVILEGES_1 {
     privilege_count: u32,
     privileges: [LUID_AND_ATTRIBUTES; 1],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-pub struct ACL_HEADER {
-    pub acl_revision: u8,
-    pub sbz1: u8,
-    pub acl_size: u16,
-    pub ace_count: u16,
-    pub sbz2: u16,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct ACL_SIZE_INFORMATION {
-    ace_count: u32,
-    acl_bytes_in_use: u32,
-    acl_bytes_free: u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct ACE_HEADER {
-    pub ace_type: u8,
-    pub ace_flags: u8,
-    pub ace_size: u16,
-}
-
-#[repr(C)]
-pub struct ACCESS_ALLOWED_ACE {
-    pub header: ACE_HEADER,
-    pub mask: u32,
-    pub sid_start: u32,
 }
 
 #[repr(C)]
@@ -228,33 +212,6 @@ unsafe extern "system" {
         lpb_sacl_present: *mut i32,
         p_sacl: *mut *mut c_void,
         lpb_sacl_defaulted: *mut i32,
-    ) -> i32;
-
-    fn GetAclInformation(
-        p_acl: *mut c_void,
-        p_acl_information: *mut c_void,
-        n_acl_information_length: u32,
-        dw_acl_information_class: u32,
-    ) -> i32;
-
-    fn GetAce(p_acl: *mut c_void, dw_ace_index: u32, p_ace: *mut *mut c_void) -> i32;
-
-    fn InitializeAcl(p_acl: *mut c_void, n_acl_length: u32, dw_acl_revision: u32) -> i32;
-
-    fn AddAccessAllowedAceEx(
-        p_acl: *mut c_void,
-        dw_acl_revision: u32,
-        ace_flags: u32,
-        access_mask: u32,
-        p_sid: *mut c_void,
-    ) -> i32;
-
-    fn AddAccessDeniedAceEx(
-        p_acl: *mut c_void,
-        dw_acl_revision: u32,
-        ace_flags: u32,
-        access_mask: u32,
-        p_sid: *mut c_void,
     ) -> i32;
 
     pub fn IsValidSid(p_sid: *mut c_void) -> i32;
@@ -388,6 +345,10 @@ pub struct AclEntrySpec {
     pub mask: u32,
     #[serde(default)]
     pub inherit_flags: Option<u32>,
+    /// The entry of the list on the disk that this one comes from. It keeps its place there, and is written back
+    /// byte for byte when type, rights and scope above still say what it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stored: Option<StoredAce>,
 }
 
 fn default_allow_str() -> String {
@@ -409,6 +370,9 @@ pub struct AclApplyRequest {
     /// Set by interactive UIs when the user edited the complete list of principals (e.g. deleted one).
     #[serde(default)]
     pub replace_all: Option<bool>,
+    /// The permission list of `path` itself stays untouched: only its owner is set, or only what lies below it changes.
+    #[serde(default)]
+    pub keep_list: bool,
 }
 
 impl AclApplyRequest {
@@ -428,6 +392,161 @@ impl AclApplyRequest {
         serde_json::from_str::<Self>(clean)
             .map_err(|e| format!("invalid ACL JSON payload: {e}"))
     }
+}
+
+/// One entry of a permission list as the file system keeps it. An entry nobody changes is written back from these
+/// bytes, so generic rights, conditions and types this editor can't show survive.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub struct StoredAce(Vec<u8>);
+
+impl std::fmt::Debug for StoredAce {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "StoredAce({})", self.hex())
+    }
+}
+
+impl From<StoredAce> for String {
+    fn from(ace: StoredAce) -> Self {
+        ace.hex()
+    }
+}
+
+impl TryFrom<String> for StoredAce {
+    type Error = String;
+
+    fn try_from(hex: String) -> Result<Self, String> {
+        let digits = hex.trim().as_bytes();
+        let bytes: Option<Vec<u8>> = digits
+            .chunks(2)
+            .map(|pair| {
+                let text = std::str::from_utf8(pair).ok().filter(|t| t.len() == 2)?;
+                u8::from_str_radix(text, 16).ok()
+            })
+            .collect();
+        bytes
+            .and_then(Self::from_bytes)
+            .ok_or_else(|| "invalid stored permission entry".to_owned())
+    }
+}
+
+impl StoredAce {
+    /// `bytes` as one complete entry: a header whose length is right, and rights behind it.
+    fn from_bytes(bytes: Vec<u8>) -> Option<Self> {
+        let len = usize::from(u16::from_le_bytes([*bytes.get(2)?, *bytes.get(3)?]));
+        (len == bytes.len() && len >= ACE_SID_OFFSET && len.is_multiple_of(4))
+            .then_some(Self(bytes))
+    }
+
+    fn hex(&self) -> String {
+        use std::fmt::Write as _;
+        self.0.iter().fold(String::new(), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
+    }
+
+    fn ace_type(&self) -> u8 {
+        self.0[0]
+    }
+
+    fn flags(&self) -> u8 {
+        self.0[1]
+    }
+
+    fn mask(&self) -> u32 {
+        self.u32_at(4).unwrap_or(0)
+    }
+
+    fn u32_at(&self, at: usize) -> Option<u32> {
+        let four = self.0.get(at..at + 4)?;
+        Some(u32::from_le_bytes([four[0], four[1], four[2], four[3]]))
+    }
+
+    fn access_kind(&self) -> AccessKind {
+        match self.ace_type() {
+            ACCESS_DENIED_ACE_TYPE
+            | ACCESS_DENIED_OBJECT_ACE_TYPE
+            | ACCESS_DENIED_CALLBACK_ACE_TYPE
+            | ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE => AccessKind::Deny,
+            _ => AccessKind::Allow,
+        }
+    }
+
+    /// A plain "allow" or "deny". The others carry a condition or an object type.
+    fn is_plain(&self) -> bool {
+        matches!(
+            self.ace_type(),
+            ACCESS_ALLOWED_ACE_TYPE | ACCESS_DENIED_ACE_TYPE
+        )
+    }
+
+    fn is_inherited(&self) -> bool {
+        self.flags() & INHERITED_ACE != 0
+    }
+
+    /// The account the entry is about, when its type says where that stands.
+    fn sid(&self) -> Option<&[u8]> {
+        let at = match self.ace_type() {
+            ACCESS_ALLOWED_ACE_TYPE
+            | ACCESS_DENIED_ACE_TYPE
+            | ACCESS_ALLOWED_CALLBACK_ACE_TYPE
+            | ACCESS_DENIED_CALLBACK_ACE_TYPE => ACE_SID_OFFSET,
+            ACCESS_ALLOWED_OBJECT_ACE_TYPE
+            | ACCESS_DENIED_OBJECT_ACE_TYPE
+            | ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE
+            | ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE => {
+                // Which of the two GUIDs stand in front of the SID.
+                let present = self.u32_at(ACE_SID_OFFSET)?;
+                ACE_SID_OFFSET + 4 + 16 * (present & 0b11).count_ones() as usize
+            }
+            _ => return None,
+        };
+        let rest = self.0.get(at..)?;
+        let (&revision, &parts) = (rest.first()?, rest.get(1)?);
+        if revision != 1 || parts > 15 {
+            return None;
+        }
+        rest.get(..8 + 4 * usize::from(parts))
+    }
+
+    /// The entry as one of the item's own.
+    fn as_explicit(&self) -> Vec<u8> {
+        let mut bytes = self.0.clone();
+        bytes[1] &= !INHERITED_ACE;
+        bytes
+    }
+
+    /// Whether it says exactly this. Rights are compared as they work, so `GENERIC_ALL` is full control.
+    fn says(&self, kind: AccessKind, mask: u32, inherit_flags: u32) -> bool {
+        self.access_kind() == kind
+            && normalize_access_mask(self.mask()) == normalize_access_mask(mask)
+            && u32::from(self.flags() & !INHERITED_ACE) == inherit_flags & !u32::from(INHERITED_ACE)
+    }
+}
+
+/// The entries of a list, in its order. `Err` when it is damaged: part of a list must never be written back as all of it.
+fn split_acl(list: &[u8]) -> Result<Vec<StoredAce>, u32> {
+    let count = match list.get(4..6) {
+        Some(two) if list.len() >= ACL_HEADER_LEN => u16::from_le_bytes([two[0], two[1]]),
+        _ => return Err(ERROR_INVALID_ACL),
+    };
+    let mut rest = &list[ACL_HEADER_LEN..];
+    let mut entries = Vec::with_capacity(usize::from(count));
+    for _ in 0..count {
+        let len = match rest.get(2..4) {
+            Some(two) => usize::from(u16::from_le_bytes([two[0], two[1]])),
+            None => return Err(ERROR_INVALID_ACL),
+        };
+        let entry = rest.get(..len).map(<[u8]>::to_vec);
+        entries.push(
+            entry
+                .and_then(StoredAce::from_bytes)
+                .ok_or(ERROR_INVALID_ACL)?,
+        );
+        rest = &rest[len..];
+    }
+    Ok(entries)
 }
 
 /// Standard 6-row Windows NTFS permissions matrix.
@@ -611,6 +730,34 @@ pub fn summarize_mask_ui(raw_mask: u32, is_dir: bool) -> &'static str {
     }
 }
 
+/// Which items below a folder an entry is for, in the words of Windows' own editor.
+fn scope_caption(inherit_flags: u32) -> &'static str {
+    let has = |bit: u8| inherit_flags & u32::from(bit) != 0;
+    match (
+        has(INHERIT_ONLY_ACE),
+        has(CONTAINER_INHERIT_ACE),
+        has(OBJECT_INHERIT_ACE),
+    ) {
+        (false, true, true) => "This folder, subfolders and files",
+        (false, true, false) => "This folder and subfolders",
+        (false, false, true) => "This folder and files",
+        (true, true, true) => "Subfolders and files only",
+        (true, true, false) => "Subfolders only",
+        (true, false, true) => "Files only",
+        (_, false, false) => "This folder only",
+    }
+}
+
+/// [`scope_caption`] in `lang`, for the NTFS window.
+pub fn summarize_scope(inherit_flags: u32, lang: super::l10n::ShellLang) -> &'static str {
+    security_text(lang, scope_caption(inherit_flags))
+}
+
+/// [`scope_caption`] in the language of Arke's own windows, for the card on the properties page.
+pub fn summarize_scope_ui(inherit_flags: u32) -> &'static str {
+    security_text(super::l10n::ui_lang(), scope_caption(inherit_flags))
+}
+
 /// Safe factory for well-known preset principals (`0` = Users, `1` = Everyone,
 /// `2` = Authenticated Users, `3+` = Administrators).
 pub fn build_preset_principal_row(preset: u8, is_dir: bool) -> (&'static str, NtfsPrincipalRow) {
@@ -641,11 +788,13 @@ pub fn build_preset_principal_row(preset: u8, is_dir: bool) -> (&'static str, Nt
                 0
             },
             is_inherited: false,
+            stored: None,
         },
     )
 }
 
-/// One principal row displayed and edited in both the GPUI Security Card and the Win32 NTFS window.
+/// One entry of the list, displayed and edited in both the GPUI Security Card and the Win32 NTFS window. Windows
+/// often splits the rights of one account over two entries with different scopes: each is a row of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NtfsPrincipalRow {
     pub sid: String,
@@ -654,6 +803,22 @@ pub struct NtfsPrincipalRow {
     pub mask: u32,
     pub inherit_flags: u32,
     pub is_inherited: bool,
+    /// The entry on the disk; a row somebody just added has none.
+    pub stored: Option<StoredAce>,
+}
+
+impl NtfsPrincipalRow {
+    /// Whether its rights can be changed here. An entry with a condition or an object type can only stay or go.
+    pub fn is_editable(&self) -> bool {
+        self.stored.as_ref().is_none_or(StoredAce::is_plain)
+    }
+
+    /// Whether it still says what stands on the disk.
+    fn is_untouched(&self) -> bool {
+        self.stored
+            .as_ref()
+            .is_some_and(|s| s.says(self.access_kind, self.mask, self.inherit_flags))
+    }
 }
 
 /// Full NTFS security snapshot for a file, folder, or drive.
@@ -669,8 +834,41 @@ pub struct NtfsSecuritySnapshot {
 }
 
 impl NtfsSecuritySnapshot {
-    /// Converts the current UI snapshot state into an [`AclApplyRequest`] ready to apply.
-    pub fn to_apply_request(&self, owner_override: Option<String>, recursive: bool) -> AclApplyRequest {
+    /// Whether `row` is still in the list once this is applied.
+    pub fn keeps(&self, row: &NtfsPrincipalRow) -> bool {
+        !(row.is_inherited && self.inheritance_mode == InheritanceMode::DisableRemove)
+    }
+
+    /// Makes the entry at `ix` one of the item's own, so that it can be changed. An item can't change one inherited
+    /// entry and go on inheriting the others: it stops inheriting and keeps them all as its own.
+    pub fn own_entry(&mut self, ix: usize) {
+        let Some(row) = self.principals.get_mut(ix).filter(|r| r.is_inherited) else {
+            return;
+        };
+        if self.inheritance_mode == InheritanceMode::DisableRemove {
+            // The other inherited ones are on their way out.
+            row.is_inherited = false;
+            return;
+        }
+        self.inheritance_mode = InheritanceMode::DisableKeep;
+        self.dacl_protected = true;
+        for row in &mut self.principals {
+            row.is_inherited = false;
+        }
+    }
+
+    /// Whether the permission list would be another one than in `before`, the state it was read in.
+    pub fn list_differs_from(&self, before: &Self) -> bool {
+        self.inheritance_mode != before.inheritance_mode || self.principals != before.principals
+    }
+
+    /// The request that turns `before`, the state on the disk, into this one. What nobody changed is not written.
+    pub fn to_apply_request(
+        &self,
+        before: &Self,
+        owner_override: Option<String>,
+        recursive: bool,
+    ) -> AclApplyRequest {
         let entries = self
             .principals
             .iter()
@@ -685,21 +883,14 @@ impl NtfsSecuritySnapshot {
                 {
                     return false;
                 }
-                normalize_access_mask(row.mask) != 0
+                row.is_untouched() || normalize_access_mask(row.mask) != 0
             })
             .map(|row| AclEntrySpec {
                 principal: row.sid.clone(),
                 access_type: row.access_kind.as_str().to_owned(),
                 mask: normalize_access_mask(row.mask),
-                inherit_flags: Some(if self.is_dir {
-                    if row.inherit_flags == 0 {
-                        DEFAULT_DIR_INHERIT_FLAGS
-                    } else {
-                        row.inherit_flags & 0x0F
-                    }
-                } else {
-                    0
-                }),
+                inherit_flags: Some(row.inherit_flags & !u32::from(INHERITED_ACE)),
+                stored: row.stored.clone(),
             })
             .collect();
 
@@ -707,9 +898,10 @@ impl NtfsSecuritySnapshot {
             path: self.path.to_string_lossy().into_owned(),
             owner: owner_override,
             inheritance: Some(self.inheritance_mode.as_str().to_owned()),
-            recursive,
+            recursive: recursive && self.is_dir,
             entries,
             replace_all: Some(true),
+            keep_list: !self.list_differs_from(before),
         }
     }
 }
@@ -786,6 +978,14 @@ pub fn to_win32_long_path(path: &Path) -> String {
         }
     } else {
         cleaned
+    }
+}
+
+/// `attrs` as `SetFileAttributesW` wants them: "none" has a bit of its own, which stands only for itself.
+pub const fn attributes_to_set(attrs: u32) -> u32 {
+    match attrs & !FILE_ATTRIBUTE_NORMAL {
+        0 => FILE_ATTRIBUTE_NORMAL,
+        attrs => attrs,
     }
 }
 
@@ -1070,138 +1270,105 @@ pub fn resolve_principal_sid(principal: &str) -> Result<Vec<u8>, String> {
 
 // ───────────────────────────── Raw ACL Parsing & Construction ─────────────────────────────
 
-#[derive(Clone, Debug)]
-struct ParsedAce {
-    sid_bytes: Vec<u8>,
-    sid_str: String,
-    access_kind: AccessKind,
-    mask: u32,
-    flags: u8,
-}
-
-impl ParsedAce {
-    const fn is_inherited(&self) -> bool {
-        (self.flags & INHERITED_ACE) != 0
-    }
-}
-
-fn parse_raw_dacl(dacl: *mut c_void) -> Vec<ParsedAce> {
+/// The entries of the list at `dacl`, in its order.
+fn read_acl(dacl: *mut c_void) -> Result<Vec<StoredAce>, u32> {
     if dacl.is_null() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let mut size_info = ACL_SIZE_INFORMATION::default();
-    let ok = unsafe {
-        GetAclInformation(
-            dacl,
-            (&raw mut size_info).cast(),
-            size_of::<ACL_SIZE_INFORMATION>() as u32,
-            ACL_SIZE_INFORMATION_CLASS,
-        )
+    // SAFETY: Windows handed out `dacl` inside a descriptor that is still alive; its header says how long the list is.
+    let list = unsafe {
+        let head = std::slice::from_raw_parts(dacl.cast::<u8>(), ACL_HEADER_LEN);
+        let len = usize::from(u16::from_le_bytes([head[2], head[3]])).max(ACL_HEADER_LEN);
+        std::slice::from_raw_parts(dacl.cast::<u8>(), len)
     };
-    if ok == 0 {
-        return Vec::new();
-    }
-    let mut out = Vec::with_capacity(size_info.ace_count as usize);
-    for idx in 0..size_info.ace_count {
-        let mut ace_ptr: *mut c_void = null_mut();
-        if unsafe { GetAce(dacl, idx, &mut ace_ptr) } == 0 || ace_ptr.is_null() {
-            continue;
-        }
-        let hdr = unsafe { *(ace_ptr.cast::<ACE_HEADER>()) };
-        let access_kind = match hdr.ace_type {
-            ACCESS_ALLOWED_ACE_TYPE => AccessKind::Allow,
-            ACCESS_DENIED_ACE_TYPE => AccessKind::Deny,
-            _ => continue,
-        };
-        let ace = ace_ptr.cast::<ACCESS_ALLOWED_ACE>();
-        let mask = unsafe { (*ace).mask };
-        let psid = unsafe { (&raw mut (*ace).sid_start).cast::<c_void>() };
-        let Some(sid_bytes) = copy_raw_psid(psid) else {
-            continue;
-        };
-        let Some(sid_str) = psid_to_string_sid(psid) else {
-            continue;
-        };
-        out.push(ParsedAce {
-            sid_bytes,
-            sid_str,
-            access_kind,
-            mask,
-            flags: hdr.ace_flags,
-        });
-    }
-    out
+    split_acl(list)
 }
 
-/// Builds a canonical 4-byte-aligned Win32 `ACL` buffer (`DENY` explicit ACEs first, `ALLOW`
-/// explicit ACEs second) suitable for passing directly to `SetNamedSecurityInfoW`.
-fn build_canonical_acl(aces: &[ParsedAce], is_dir: bool) -> Result<Vec<u8>, String> {
-    let mut ordered: Vec<&ParsedAce> = aces
-        .iter()
-        .filter(|a| a.mask != 0 && !a.sid_bytes.is_empty())
-        .collect();
-    // Canonical DACL order: explicit AccessDenied before explicit AccessAllowed.
-    ordered.sort_by_key(|a| match a.access_kind {
-        AccessKind::Deny => 0u8,
-        AccessKind::Allow => 1u8,
-    });
+/// An entry on its way into a new list.
+#[derive(Clone, Debug)]
+struct NewAce {
+    bytes: Vec<u8>,
+    kind: AccessKind,
+    /// It has a place in the list already and keeps it.
+    settled: bool,
+}
 
-    let mut total_bytes = size_of::<ACL_HEADER>();
-    for ace in &ordered {
-        // ACCESS_ALLOWED_ACE / ACCESS_DENIED_ACE size = sizeof(ACE_HEADER)(4) + sizeof(ACCESS_MASK)(4) + GetLengthSid
-        let ace_len = 8 + ace.sid_bytes.len();
-        total_bytes += (ace_len + 3) & !3;
-    }
-    // Add generous padding and align to 4 bytes; even an empty DACL needs valid ACL header (8 bytes).
-    total_bytes = ((total_bytes + 16) + 3) & !3;
-    let mut acl_buf = vec![0u8; total_bytes];
-    if unsafe { InitializeAcl(acl_buf.as_mut_ptr().cast(), total_bytes as u32, ACL_REVISION) } == 0
-    {
-        return Err(format!("InitializeAcl failed (err={})", unsafe {
-            GetLastError()
-        }));
-    }
-
-    for ace in ordered {
-        // Never write INHERITED_ACE bit into an explicit ACL; container inherit bits apply only to directories.
-        let clean_flags = if is_dir {
-            u32::from(ace.flags & !INHERITED_ACE)
-        } else {
-            0u32
-        };
-        let mut sid_copy = ace.sid_bytes.clone();
-        let ok = match ace.access_kind {
-            AccessKind::Deny => unsafe {
-                AddAccessDeniedAceEx(
-                    acl_buf.as_mut_ptr().cast(),
-                    ACL_REVISION,
-                    clean_flags,
-                    ace.mask,
-                    sid_copy.as_mut_ptr().cast(),
-                )
-            },
-            AccessKind::Allow => unsafe {
-                AddAccessAllowedAceEx(
-                    acl_buf.as_mut_ptr().cast(),
-                    ACL_REVISION,
-                    clean_flags,
-                    ace.mask,
-                    sid_copy.as_mut_ptr().cast(),
-                )
-            },
-        };
-        if ok == 0 {
-            return Err(format!("AddAccess*AceEx failed (err={})", unsafe {
-                GetLastError()
-            }));
+impl NewAce {
+    /// An entry of the old list, taken over as it is. One that was inherited becomes the item's own.
+    fn kept(stored: &StoredAce) -> Self {
+        Self {
+            bytes: stored.as_explicit(),
+            kind: stored.access_kind(),
+            settled: true,
         }
     }
-    Ok(acl_buf)
+
+    /// A plain entry with these rights.
+    fn plain(kind: AccessKind, mask: u32, flags: u8, sid: &[u8], settled: bool) -> Self {
+        let len = u16::try_from(ACE_SID_OFFSET + sid.len()).unwrap_or(u16::MAX);
+        let mut bytes = Vec::with_capacity(usize::from(len));
+        bytes.push(match kind {
+            AccessKind::Allow => ACCESS_ALLOWED_ACE_TYPE,
+            AccessKind::Deny => ACCESS_DENIED_ACE_TYPE,
+        });
+        bytes.push(flags & !INHERITED_ACE);
+        bytes.extend(len.to_le_bytes());
+        bytes.extend(mask.to_le_bytes());
+        bytes.extend(sid);
+        Self {
+            bytes,
+            kind,
+            settled,
+        }
+    }
+}
+
+/// A complete `ACL` for `SetNamedSecurityInfoW`. Entries that were in the list stay in their order; a new "deny" goes in
+/// front of them and a new "allow" behind them. So a list in Windows' order keeps it, and nothing else moves in another one.
+fn build_acl(entries: &[NewAce]) -> Result<Vec<u8>, u32> {
+    let place = |e: &NewAce| match (e.settled, e.kind) {
+        (false, AccessKind::Deny) => 0u8,
+        (true, _) => 1,
+        (false, AccessKind::Allow) => 2,
+    };
+    let mut ordered: Vec<&NewAce> = entries.iter().collect();
+    ordered.sort_by_key(|e| place(e));
+
+    let mut revision = ACL_REVISION;
+    let mut body: Vec<u8> = Vec::new();
+    for entry in &ordered {
+        revision = revision.max(match entry.bytes[0] {
+            ACCESS_ALLOWED_ACE_TYPE..=ACCESS_DENIED_ACE_TYPE
+            | ACCESS_ALLOWED_CALLBACK_ACE_TYPE..=ACCESS_DENIED_CALLBACK_ACE_TYPE => ACL_REVISION,
+            ACCESS_ALLOWED_COMPOUND_ACE_TYPE => ACL_REVISION_COMPOUND,
+            _ => ACL_REVISION_OBJECT,
+        });
+        body.extend(&entry.bytes);
+    }
+    let too_long = |_| ERROR_ALLOTTED_SPACE_EXCEEDED;
+    let size = u16::try_from(ACL_HEADER_LEN + body.len()).map_err(too_long)?;
+    let count = u16::try_from(ordered.len()).map_err(too_long)?;
+    let mut list = Vec::with_capacity(usize::from(size));
+    list.extend([revision, 0]);
+    list.extend(size.to_le_bytes());
+    list.extend(count.to_le_bytes());
+    list.extend([0, 0]);
+    list.extend(body);
+    Ok(list)
 }
 
 // ───────────────────────────── Reading NTFS Security Snapshot ─────────────────────────────
 
-/// Reads the live Owner, DACL protection state, and merged principal permission rows of `path`.
+/// The entry that stands for "no list at all", which lets everybody do everything.
+fn everyone_row(is_dir: bool) -> NtfsPrincipalRow {
+    let (_, row) = build_preset_principal_row(1, is_dir);
+    NtfsPrincipalRow {
+        mask: MASK_FULL_CONTROL,
+        ..row
+    }
+}
+
+/// Reads the live Owner, DACL protection state, and the permission entries of `path`, one row for each.
 pub fn read_ntfs_security(path: &Path) -> Result<NtfsSecuritySnapshot, String> {
     enable_security_privileges();
     let long_p = to_win32_long_path(path);
@@ -1245,36 +1412,44 @@ pub fn read_ntfs_security(path: &Path) -> Result<NtfsSecuritySnapshot, String> {
     let _ = unsafe { GetSecurityDescriptorControl(p_sd, &mut ctrl, &mut rev) };
     let dacl_protected = (ctrl & SE_DACL_PROTECTED) != 0;
 
-    let raw_aces = parse_raw_dacl(p_dacl);
-    let mut principals: Vec<NtfsPrincipalRow> = Vec::new();
-    for ace in raw_aces {
-        let norm_mask = normalize_access_mask(ace.mask);
-        if norm_mask == 0 {
-            continue;
-        }
-        let is_inh = ace.is_inherited();
-        let inh_flags = u32::from(ace.flags & !INHERITED_ACE);
-        // Merge split ACEs (e.g. Windows' `CREATOR OWNER` / `Users` IO-only + this-folder pair)
-        // that share `(sid, access_kind, is_inherited)`.
-        if let Some(existing) = principals.iter_mut().find(|r| {
-            r.sid.eq_ignore_ascii_case(&ace.sid_str)
-                && r.access_kind == ace.access_kind
-                && r.is_inherited == is_inh
-        }) {
-            existing.mask |= norm_mask;
-            existing.inherit_flags |= inh_flags;
-        } else {
-            let mut sid_mut = ace.sid_bytes;
-            let friendly = psid_to_friendly_name(sid_mut.as_mut_ptr().cast());
-            principals.push(NtfsPrincipalRow {
-                sid: ace.sid_str,
-                display_name: friendly,
-                access_kind: ace.access_kind,
-                mask: norm_mask,
-                inherit_flags: inh_flags,
-                is_inherited: is_inh,
-            });
-        }
+    let entries = read_acl(p_dacl).map_err(|code| {
+        format!(
+            "the permission list of '{}' is damaged (win32 err={code})",
+            path.display()
+        )
+    })?;
+    // The same account is often in several entries, and asking for a name can take a server's answer.
+    let mut names: Vec<(String, String)> = Vec::new();
+    let mut principals: Vec<NtfsPrincipalRow> = entries
+        .into_iter()
+        .map(|stored| {
+            let mut sid = stored.sid().map(<[u8]>::to_vec).unwrap_or_default();
+            let sid_text = sid_bytes_to_string(&sid).unwrap_or_default();
+            let known = names.iter().find(|(s, _)| *s == sid_text);
+            let display_name = if let Some((_, name)) = known {
+                name.clone()
+            } else {
+                let name = if sid_text.is_empty() {
+                    "?".to_owned()
+                } else {
+                    psid_to_friendly_name(sid.as_mut_ptr().cast())
+                };
+                names.push((sid_text.clone(), name.clone()));
+                name
+            };
+            NtfsPrincipalRow {
+                sid: sid_text,
+                display_name,
+                access_kind: stored.access_kind(),
+                mask: normalize_access_mask(stored.mask()),
+                inherit_flags: u32::from(stored.flags() & !INHERITED_ACE),
+                is_inherited: stored.is_inherited(),
+                stored: Some(stored),
+            }
+        })
+        .collect();
+    if p_dacl.is_null() {
+        principals.push(everyone_row(is_dir));
     }
 
     Ok(NtfsSecuritySnapshot {
@@ -1368,14 +1543,18 @@ fn set_named_or_handle_security(
 /// Enumerates direct child items of `dir` using `FindFirstFileW` (`\\?\...`), strictly filtering out
 /// `.` / `..` AND any entry with `FILE_ATTRIBUTE_REPARSE_POINT` (`0x0400`) so directory junctions
 /// (`mklink /J`) and symlinks are never entered or modified!
-fn list_non_reparse_children(dir: &Path) -> Vec<(PathBuf, u32)> {
+fn list_non_reparse_children(dir: &Path) -> Result<Vec<(PathBuf, u32)>, u32> {
     let base_long = to_win32_long_path(dir);
     let pattern = format!(r"{}\*", base_long.trim_end_matches('\\'));
     let wp = wide(&pattern);
     let mut fd: WIN32_FIND_DATAW = unsafe { std::mem::zeroed() };
     let h = unsafe { FindFirstFileW(wp.as_ptr(), &mut fd) };
     if h.is_null() || (h as isize) == -1 {
-        return Vec::new();
+        // The empty root folder of a drive has not even a `.` entry.
+        return match unsafe { GetLastError() } {
+            ERROR_FILE_NOT_FOUND => Ok(Vec::new()),
+            code => Err(code),
+        };
     }
     let _guard = FindCloseGuard(h);
     let mut children = Vec::new();
@@ -1394,115 +1573,201 @@ fn list_non_reparse_children(dir: &Path) -> Vec<(PathBuf, u32)> {
             }
         }
         if unsafe { FindNextFileW(h, &mut fd) } == 0 {
-            break;
+            return match unsafe { GetLastError() } {
+                ERROR_NO_MORE_FILES => Ok(children),
+                code => Err(code),
+            };
         }
     }
-    children
 }
 
-#[derive(Clone)]
-struct ResolvedEntry {
-    sid_bytes: Vec<u8>,
-    sid_str: String,
-    access_kind: AccessKind,
-    mask: u32,
-    inherit_flags: Option<u32>,
+/// What a walk over the items below a folder did. One item that refuses doesn't stop it.
+#[derive(Debug, Default)]
+struct Walk {
+    done: usize,
+    failed: usize,
+    first: Option<(PathBuf, u32)>,
 }
 
-fn apply_acl_single_node(
-    node: &Path,
-    is_dir: bool,
-    owner_sid: Option<&[u8]>,
-    inh_mode: InheritanceMode,
-    resolved_entries: &[ResolvedEntry],
-    replace_all: bool,
-) -> Result<(), u32> {
-    if let Some(owner) = owner_sid {
-        set_named_or_handle_security(
-            node,
-            OWNER_SECURITY_INFORMATION,
-            owner.as_ptr().cast_mut().cast(),
-            null_mut(),
-        )?;
+impl Walk {
+    fn note(&mut self, item: &Path, result: Result<(), u32>) {
+        match result {
+            Ok(()) => self.done += 1,
+            // Deleted or renamed since its folder was listed: nothing is left to do there.
+            Err(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND) => {}
+            Err(code) => {
+                self.failed += 1;
+                self.first.get_or_insert_with(|| (item.to_path_buf(), code));
+            }
+        }
     }
 
-    // Read current DACL so we can preserve non-overridden explicit ACEs (unless replace_all)
-    // and convert inherited ACEs when `inh_mode == DisableKeep`!
-    let lp = to_win32_long_path(node);
-    let wp = wide(&lp);
-    let mut cur_dacl: *mut c_void = null_mut();
-    let mut cur_sd: *mut c_void = null_mut();
-    let existing_aces = if unsafe {
+    /// Runs `change` on everything below `root`, folders before what is in them. Links and junctions are left out (`SG-05`).
+    fn below(root: &Path, mut change: impl FnMut(&Path, u32) -> Result<(), u32>) -> Self {
+        let mut walk = Self::default();
+        let mut folders = vec![root.to_path_buf()];
+        while let Some(folder) = folders.pop() {
+            let children = match list_non_reparse_children(&folder) {
+                Ok(children) => children,
+                Err(code) => {
+                    walk.note(&folder, Err(code));
+                    continue;
+                }
+            };
+            for (child, attr) in children {
+                walk.note(&child, change(&child, attr));
+                if attr & FILE_ATTRIBUTE_DIRECTORY != 0 {
+                    folders.push(child);
+                }
+            }
+        }
+        walk
+    }
+
+    /// The number of items changed, `root` included; or, when some refused, the first reason and what to tell the user.
+    fn outcome(self) -> Result<usize, (u32, String)> {
+        let done = self.done + 1;
+        match self.first {
+            None => Ok(done),
+            Some((item, code)) => Err((
+                code,
+                security_locale::partly_failed(
+                    super::l10n::current_lang(),
+                    done,
+                    self.failed,
+                    &item,
+                    &std::io::Error::from_raw_os_error(code.cast_signed()).to_string(),
+                ),
+            )),
+        }
+    }
+}
+
+/// An entry of a request, ready to be written.
+struct ResolvedEntry {
+    ace: NewAce,
+    /// The account whose old entries it replaces when the request doesn't bring the whole list.
+    sid_str: String,
+}
+
+/// Turns one entry of a request into bytes. An entry of the old list that still says the same keeps its own.
+fn resolve_entry(item: &AclEntrySpec, is_dir: bool) -> Result<ResolvedEntry, (u32, String)> {
+    let kind = AccessKind::parse(&item.access_type).map_err(|e| (ERROR_INVALID_PARAMETER, e))?;
+    let wanted = item.inherit_flags.unwrap_or(DEFAULT_DIR_INHERIT_FLAGS);
+    if let Some(stored) = &item.stored {
+        let sid_str = stored
+            .sid()
+            .and_then(sid_bytes_to_string)
+            .unwrap_or_default();
+        if !sid_str.eq_ignore_ascii_case(item.principal.trim()) {
+            return Err((
+                ERROR_INVALID_PARAMETER,
+                format!("the stored entry is not for '{}'", item.principal),
+            ));
+        }
+        if stored.says(kind, item.mask, wanted) {
+            let ace = NewAce::kept(stored);
+            return Ok(ResolvedEntry { ace, sid_str });
+        }
+        if !stored.is_plain() {
+            return Err((
+                ERROR_INVALID_PARAMETER,
+                "an entry with a condition or an object type can only be kept or removed"
+                    .to_owned(),
+            ));
+        }
+    }
+    let sid_bytes = resolve_principal_sid(&item.principal).map_err(|e| (1332, e))?;
+    let sid_str =
+        sid_bytes_to_string(&sid_bytes).unwrap_or_else(|| item.principal.trim().to_owned());
+    // Only folders hand anything down.
+    let flags = if is_dir { (wanted & 0x0F) as u8 } else { 0 };
+    let settled = item
+        .stored
+        .as_ref()
+        .is_some_and(|s| s.access_kind() == kind);
+    let ace = NewAce::plain(
+        kind,
+        normalize_access_mask(item.mask),
+        flags,
+        &sid_bytes,
+        settled,
+    );
+    Ok(ResolvedEntry { ace, sid_str })
+}
+
+/// The list of `node` as it is on the disk, and whether it is shut off from its folder's.
+fn current_entries(node: &Path) -> Result<(Vec<StoredAce>, bool), u32> {
+    let wp = wide(&to_win32_long_path(node));
+    let mut dacl: *mut c_void = null_mut();
+    let mut sd: *mut c_void = null_mut();
+    let rc = unsafe {
         GetNamedSecurityInfoW(
             wp.as_ptr(),
             SE_FILE_OBJECT,
             DACL_SECURITY_INFORMATION,
             null_mut(),
             null_mut(),
-            &mut cur_dacl,
+            &mut dacl,
             null_mut(),
-            &mut cur_sd,
+            &mut sd,
         )
-    } == 0
-    {
-        let _g = LocalFreeGuard(cur_sd);
-        parse_raw_dacl(cur_dacl)
-    } else {
-        Vec::new()
     };
+    if rc != 0 {
+        return Err(rc);
+    }
+    let _guard = LocalFreeGuard(sd);
+    let (mut control, mut revision) = (0u16, 0u32);
+    let _ = unsafe { GetSecurityDescriptorControl(sd, &mut control, &mut revision) };
+    Ok((read_acl(dacl)?, control & SE_DACL_PROTECTED != 0))
+}
 
-    let specified_sids: Vec<&str> = resolved_entries
-        .iter()
-        .map(|e| e.sid_str.as_str())
-        .collect();
-    let mut final_aces: Vec<ParsedAce> = Vec::new();
+fn set_owner(node: &Path, owner: Option<&[u8]>) -> Result<(), u32> {
+    let Some(owner) = owner else {
+        return Ok(());
+    };
+    set_named_or_handle_security(
+        node,
+        OWNER_SECURITY_INFORMATION,
+        owner.as_ptr().cast_mut().cast(),
+        null_mut(),
+    )
+}
 
+fn set_list(node: &Path, entries: &[NewAce], protected: bool) -> Result<(), u32> {
+    let mut list = build_acl(entries)?;
+    let info = DACL_SECURITY_INFORMATION
+        | if protected {
+            PROTECTED_DACL_SECURITY_INFORMATION
+        } else {
+            UNPROTECTED_DACL_SECURITY_INFORMATION
+        };
+    set_named_or_handle_security(node, info, null_mut(), list.as_mut_ptr().cast())
+}
+
+/// Writes the list of the item the request is about.
+fn apply_list(
+    node: &Path,
+    inh_mode: InheritanceMode,
+    resolved: &[ResolvedEntry],
+    replace_all: bool,
+) -> Result<(), u32> {
+    let mut entries: Vec<NewAce> = Vec::new();
     if !replace_all {
-        for old in existing_aces {
-            let overridden = specified_sids
+        // The entries of the other accounts stay. Inherited ones come back by themselves while the item inherits,
+        // and are turned into its own when it stops to and they are to be kept.
+        for old in current_entries(node)?.0 {
+            let sid = old.sid().and_then(sid_bytes_to_string).unwrap_or_default();
+            let replaced = resolved
                 .iter()
-                .any(|s| s.eq_ignore_ascii_case(&old.sid_str));
-            if overridden {
-                continue;
-            }
-            if old.is_inherited() {
-                if inh_mode == InheritanceMode::DisableKeep {
-                    // Convert inherited ACE into explicit ACE!
-                    final_aces.push(ParsedAce {
-                        flags: old.flags & !INHERITED_ACE,
-                        ..old
-                    });
-                }
-            } else {
-                final_aces.push(old);
+                .any(|e| e.sid_str.eq_ignore_ascii_case(&sid));
+            if !replaced && (!old.is_inherited() || inh_mode == InheritanceMode::DisableKeep) {
+                entries.push(NewAce::kept(&old));
             }
         }
     }
-
-    for entry in resolved_entries {
-        let flags = if is_dir {
-            entry.inherit_flags.unwrap_or(DEFAULT_DIR_INHERIT_FLAGS) as u8 & !INHERITED_ACE
-        } else {
-            0u8
-        };
-        final_aces.push(ParsedAce {
-            sid_bytes: entry.sid_bytes.clone(),
-            sid_str: entry.sid_str.clone(),
-            access_kind: entry.access_kind,
-            mask: entry.mask,
-            flags,
-        });
-    }
-
-    let mut acl_buf = build_canonical_acl(&final_aces, is_dir).map_err(|_err| ERROR_ACCESS_DENIED)?;
-    let sec_flags = DACL_SECURITY_INFORMATION
-        | match inh_mode {
-            InheritanceMode::Enable => UNPROTECTED_DACL_SECURITY_INFORMATION,
-            InheritanceMode::DisableKeep | InheritanceMode::DisableRemove => {
-                PROTECTED_DACL_SECURITY_INFORMATION
-            }
-        };
-    set_named_or_handle_security(node, sec_flags, null_mut(), acl_buf.as_mut_ptr().cast())
+    entries.extend(resolved.iter().map(|e| e.ace.clone()));
+    set_list(node, &entries, inh_mode != InheritanceMode::Enable)
 }
 
 /// Applies an [`AclApplyRequest`] directly in-process (returns `Err((win32_code, message))` on failure).
@@ -1550,77 +1815,41 @@ pub fn apply_acl_request(req: &AclApplyRequest) -> Result<usize, (u32, String)> 
             .unwrap_or(InheritanceMode::Enable)
     };
 
-    let mut resolved = Vec::with_capacity(req.entries.len());
-    for item in &req.entries {
-        let kind = AccessKind::parse(&item.access_type).map_err(|e| (87, e))?;
-        let sid_bytes = resolve_principal_sid(&item.principal).map_err(|e| (1332, e))?;
-        let sid_str =
-            sid_bytes_to_string(&sid_bytes).unwrap_or_else(|| item.principal.trim().to_owned());
-        resolved.push(ResolvedEntry {
-            sid_bytes,
-            sid_str,
-            access_kind: kind,
-            mask: normalize_access_mask(item.mask),
-            inherit_flags: item.inherit_flags,
-        });
-    }
+    let resolved = req
+        .entries
+        .iter()
+        .map(|item| resolve_entry(item, root_is_dir))
+        .collect::<Result<Vec<_>, _>>()?;
 
-    let replace_all = req.replace_all.unwrap_or(false);
-    apply_acl_single_node(
-        &root,
-        root_is_dir,
-        owner_sid.as_deref(),
-        inh_mode,
-        &resolved,
-        replace_all,
-    )
-    .map_err(|code| {
-        (
-            code,
-            format!(
-                "SetNamedSecurityInfoW failed on '{}' (win32 err={code})",
-                root.display()
-            ),
-        )
-    })?;
-
-    let mut touched = 1usize;
-    if req.recursive && root_is_dir {
-        // Depth-first traversal strictly skipping FILE_ATTRIBUTE_REPARSE_POINT (`SG-05`).
-        // On every non-reparse child, ensure Owner (if requested) and explicit/unprotected DACL
-        // inheritance from parent so previously-protected children also receive exact permissions!
-        let mut stack = list_non_reparse_children(&root);
-        while let Some((child, child_attr)) = stack.pop() {
-            if is_reparse_point_attr(child_attr) {
-                continue;
+    // The owner first: it may always change the list.
+    set_owner(&root, owner_sid.as_deref())
+        .and_then(|()| {
+            if req.keep_list {
+                return Ok(());
             }
-            let child_is_dir = (child_attr & FILE_ATTRIBUTE_DIRECTORY) != 0;
-            // Unprotect child and apply matching entries (or clean inherited propagation from parent).
-            apply_acl_single_node(
-                &child,
-                child_is_dir,
-                owner_sid.as_deref(),
-                InheritanceMode::Enable,
-                &resolved,
-                true,
+            let replace_all = req.replace_all.unwrap_or(false);
+            apply_list(&root, inh_mode, &resolved, replace_all)
+        })
+        .map_err(|code| {
+            (
+                code,
+                format!(
+                    "SetNamedSecurityInfoW failed on '{}' (win32 err={code})",
+                    root.display()
+                ),
             )
-            .map_err(|code| {
-                (
-                    code,
-                    format!(
-                        "recursive ACL apply failed on '{}' (win32 err={code})",
-                        child.display()
-                    ),
-                )
-            })?;
-            touched += 1;
-            if child_is_dir {
-                stack.extend(list_non_reparse_children(&child));
-            }
-        }
-    }
+        })?;
 
-    Ok(touched)
+    if !req.recursive || !root_is_dir {
+        return Ok(1);
+    }
+    // What lies below gives up its own entries and gets what the folder hands down, as Windows does it. An entry
+    // for "this folder only" stays with the folder, and one for "files only" takes effect on files alone.
+    Walk::below(&root, |child, _| {
+        set_owner(child, owner_sid.as_deref())?;
+        set_list(child, &[], false)
+    })
+    .outcome()
 }
 
 /// Applies [`AclApplyRequest`], automatically elevating via `ShellExecuteExW("runas", explorer.exe, "--s2c-acl-apply <temp.json>")`
@@ -1670,106 +1899,54 @@ fn unlock_single_node_for_admins(
     let wp = wide(&lp);
 
     // 1. Pre-clear ReadOnly if possible
+    let writable = attributes_to_set(attr & !FILE_ATTRIBUTE_READONLY);
     if (attr & FILE_ATTRIBUTE_READONLY) != 0 {
-        let new_attr = (attr & !FILE_ATTRIBUTE_READONLY).max(FILE_ATTRIBUTE_NORMAL);
         unsafe {
-            let _ = SetFileAttributesW(wp.as_ptr(), new_attr);
+            let _ = SetFileAttributesW(wp.as_ptr(), writable);
         }
     }
 
     // 2. Take Ownership -> BUILTIN\Administrators (S-1-5-32-544)
-    set_named_or_handle_security(
-        path,
-        OWNER_SECURITY_INFORMATION,
-        admins_sid.as_ptr().cast_mut().cast(),
-        null_mut(),
-    )?;
+    set_owner(path, Some(admins_sid))?;
 
     // 3. Read existing DACL, purge ALL ACCESS_DENIED_ACE targeting Administrators/SYSTEM (and old
     // duplicate explicit Admins/SYSTEM ACEs), and grant explicit Administrators (OI)(CI)(F) + SYSTEM (OI)(CI)(F)!
-    let mut cur_dacl: *mut c_void = null_mut();
-    let mut cur_sd: *mut c_void = null_mut();
-    let mut ctrl: u16 = 0;
-    let existing = if unsafe {
-        GetNamedSecurityInfoW(
-            wp.as_ptr(),
-            SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION,
-            null_mut(),
-            null_mut(),
-            &mut cur_dacl,
-            null_mut(),
-            &mut cur_sd,
-        )
-    } == 0
-    {
-        let _g = LocalFreeGuard(cur_sd);
-        let mut rev = 0u32;
-        let _ = unsafe { GetSecurityDescriptorControl(cur_sd, &mut ctrl, &mut rev) };
-        parse_raw_dacl(cur_dacl)
-    } else {
-        Vec::new()
-    };
-
+    let (existing, protected) = current_entries(path)?;
     let flags = if is_dir {
         OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
     } else {
         0
     };
-    let mut new_aces = Vec::with_capacity(existing.len() + 2);
-    new_aces.push(ParsedAce {
-        sid_bytes: admins_sid.to_vec(),
-        sid_str: "S-1-5-32-544".to_owned(),
-        access_kind: AccessKind::Allow,
-        mask: MASK_FULL_CONTROL,
-        flags,
-    });
-    new_aces.push(ParsedAce {
-        sid_bytes: system_sid.to_vec(),
-        sid_str: "S-1-5-18".to_owned(),
-        access_kind: AccessKind::Allow,
-        mask: MASK_FULL_CONTROL,
-        flags,
-    });
-
-    for ace in existing {
-        let is_admins_or_sys = ace.sid_str.eq_ignore_ascii_case("S-1-5-32-544")
-            || ace.sid_str.eq_ignore_ascii_case("S-1-5-18");
-        if ace.access_kind == AccessKind::Deny && is_admins_or_sys {
-            // Strip explicit/inherited DENY on Administrators or SYSTEM!
-            continue;
-        }
-        if ace.is_inherited() {
-            if (ctrl & SE_DACL_PROTECTED) != 0 {
-                if !is_admins_or_sys {
-                    new_aces.push(ParsedAce {
-                        flags: ace.flags & !INHERITED_ACE,
-                        ..ace
-                    });
-                }
-            }
-            continue;
-        }
-        if !is_admins_or_sys {
-            new_aces.push(ace);
+    let mut entries = vec![
+        NewAce::plain(
+            AccessKind::Allow,
+            MASK_FULL_CONTROL,
+            flags,
+            admins_sid,
+            false,
+        ),
+        NewAce::plain(
+            AccessKind::Allow,
+            MASK_FULL_CONTROL,
+            flags,
+            system_sid,
+            false,
+        ),
+    ];
+    for old in existing {
+        let ours = old.sid() == Some(admins_sid) || old.sid() == Some(system_sid);
+        // An inherited entry comes back from the folder by itself, unless the item is shut off from it.
+        if !ours && (!old.is_inherited() || protected) {
+            entries.push(NewAce::kept(&old));
         }
     }
-
-    let mut acl_buf = build_canonical_acl(&new_aces, is_dir).map_err(|_err| ERROR_ACCESS_DENIED)?;
-    let dacl_info = DACL_SECURITY_INFORMATION
-        | if (ctrl & SE_DACL_PROTECTED) != 0 {
-            PROTECTED_DACL_SECURITY_INFORMATION
-        } else {
-            UNPROTECTED_DACL_SECURITY_INFORMATION
-        };
-    set_named_or_handle_security(path, dacl_info, null_mut(), acl_buf.as_mut_ptr().cast())?;
+    set_list(path, &entries, protected)?;
 
     // 4. Ensure ReadOnly attribute is cleared now that DACL grants full write attributes access
-    if (attr & FILE_ATTRIBUTE_READONLY) != 0 {
-        let new_attr = (attr & !FILE_ATTRIBUTE_READONLY).max(FILE_ATTRIBUTE_NORMAL);
-        unsafe {
-            let _ = SetFileAttributesW(wp.as_ptr(), new_attr);
-        }
+    if (attr & FILE_ATTRIBUTE_READONLY) != 0
+        && unsafe { SetFileAttributesW(wp.as_ptr(), writable) } == 0
+    {
+        return Err(unsafe { GetLastError() });
     }
     Ok(())
 }
@@ -1804,75 +1981,75 @@ pub fn take_super_admin_ownership_in_process(target: &Path) -> Result<usize, (u3
         )
     })?;
 
-    let mut count = 1usize;
-    if (root_attr & FILE_ATTRIBUTE_DIRECTORY) != 0 {
-        let mut stack = list_non_reparse_children(&root);
-        while let Some((child, child_attr)) = stack.pop() {
-            if is_reparse_point_attr(child_attr) {
-                continue;
-            }
-            unlock_single_node_for_admins(&child, child_attr, &admins_sid, &system_sid).map_err(
-                |code| {
-                    (
-                        code,
-                        format!(
-                            "take ownership failed on '{}' (win32 err={code})",
-                            child.display()
-                        ),
-                    )
-                },
-            )?;
-            count += 1;
-            if (child_attr & FILE_ATTRIBUTE_DIRECTORY) != 0 {
-                stack.extend(list_non_reparse_children(&child));
-            }
-        }
+    if (root_attr & FILE_ATTRIBUTE_DIRECTORY) == 0 {
+        return Ok(1);
     }
-    Ok(count)
+    Walk::below(&root, |child, attr| {
+        unlock_single_node_for_admins(child, attr, &admins_sid, &system_sid)
+    })
+    .outcome()
 }
 
-/// Shows the Win32 `#32770` system-root anti-footgun warning (`MB_YESNOCANCEL | MB_ICONWARNING |
-/// MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND`). Default focus is button 2 ("No"), and pressing
-/// `Esc` or `WM_CLOSE` returns `IDCANCEL` -> `false` (safe abort, zero changes!).
-pub fn confirm_protected_system_takeown(path: &Path) -> bool {
+/// A warning in front of everything. `owner` is null in a process that has no window of its own. `None` when it
+/// can't be shown.
+pub(super) fn warning_box(
+    owner: *mut c_void,
+    title: &str,
+    body: &str,
+    buttons: u32,
+) -> Option<i32> {
     type MessageBoxWFn =
         unsafe extern "system" fn(*mut c_void, *const u16, *const u16, u32) -> i32;
-    const MB_YESNOCANCEL: u32 = 0x0000_0003;
     const MB_ICONWARNING: u32 = 0x0000_0030;
-    const MB_DEFBUTTON2: u32 = 0x0000_0100;
     const MB_SETFOREGROUND: u32 = 0x0001_0000;
     const MB_TOPMOST: u32 = 0x0004_0000;
-    const IDYES: i32 = 6;
 
     let u32_w = wide("user32.dll");
     let hmod = unsafe { LoadLibraryExW(u32_w.as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
     if hmod.is_null() {
-        return false;
+        return None;
     }
     let proc = unsafe { GetProcAddress(hmod, c"MessageBoxW".as_ptr()) };
-    let confirmed = if !proc.is_null() {
+    let answer = (!proc.is_null()).then(|| {
         let msg_box: MessageBoxWFn = unsafe { std::mem::transmute(proc) };
-        let lang = super::l10n::current_lang();
-        let title = security_text(lang, "Protected System Directory Warning");
-        let body = security_locale::protected_warning(lang, path);
-        let wt = wide(title);
-        let wb = wide(&body);
-        let ans = unsafe {
+        let (title, body) = (wide(title), wide(body));
+        unsafe {
             msg_box(
-                null_mut(),
-                wb.as_ptr(),
-                wt.as_ptr(),
-                MB_YESNOCANCEL | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND,
+                owner,
+                body.as_ptr(),
+                title.as_ptr(),
+                buttons | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND,
             )
-        };
-        ans == IDYES
-    } else {
-        false
-    };
+        }
+    });
     unsafe {
         let _ = FreeLibrary(hmod);
     }
-    confirmed
+    answer
+}
+
+/// Shows the Win32 `#32770` system-root anti-footgun warning (`MB_YESNOCANCEL | MB_DEFBUTTON2`).
+/// Default focus is button 2 ("No"), and pressing `Esc` or `WM_CLOSE` returns `IDCANCEL` ->
+/// `false` (safe abort, zero changes!).
+pub fn confirm_protected_system_takeown(path: &Path) -> bool {
+    const MB_YESNOCANCEL: u32 = 0x0000_0003;
+    const MB_DEFBUTTON2: u32 = 0x0000_0100;
+    const IDYES: i32 = 6;
+    let lang = super::l10n::current_lang();
+    let answer = warning_box(
+        null_mut(),
+        security_text(lang, "Protected System Directory Warning"),
+        &security_locale::protected_warning(lang, path),
+        MB_YESNOCANCEL | MB_DEFBUTTON2,
+    );
+    answer == Some(IDYES)
+}
+
+/// Says why taking ownership didn't work, or not everywhere, when the menu started it in a process of its own.
+pub fn tell_takeown_failure(text: &str) {
+    if warning_box(null_mut(), super::l10n::tr("sec.take_ownership"), text, 0).is_none() {
+        log::error!("s2c-take-ownership: the message could not be shown");
+    }
 }
 
 /// Self-elevates `explorer.exe <flag> "<path>"` via `ShellExecuteExW("runas")` with zero console window
@@ -2161,21 +2338,25 @@ mod tests {
                     access_type: "allow".to_owned(),
                     mask: MASK_FULL_CONTROL,
                     inherit_flags: None,
+                    stored: None,
                 },
                 AclEntrySpec {
                     principal: "S-1-5-18".to_owned(),
                     access_type: "allow".to_owned(),
                     mask: MASK_FULL_CONTROL,
                     inherit_flags: None,
+                    stored: None,
                 },
                 AclEntrySpec {
                     principal: "S-1-5-32-545".to_owned(),
                     access_type: "allow".to_owned(),
                     mask: MASK_MODIFY,
                     inherit_flags: None,
+                    stored: None,
                 },
             ],
             replace_all: None,
+            keep_list: false,
         };
         apply_acl_request(&req).expect("apply_acl_request succeeded");
 
@@ -2209,5 +2390,342 @@ mod tests {
             );
             let _ = std::fs::remove_dir(&junction);
         }
+    }
+
+    const DACL_AND_FLAGS: u32 = DACL_SECURITY_INFORMATION;
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            text: *const u16,
+            revision: u32,
+            descriptor: *mut *mut c_void,
+            size: *mut u32,
+        ) -> i32;
+        fn ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            descriptor: *mut c_void,
+            revision: u32,
+            information: u32,
+            text: *mut *mut u16,
+            len: *mut u32,
+        ) -> i32;
+    }
+
+    /// Gives `path` exactly the list `sddl` says, cut off from its folder's.
+    fn set_sddl(path: &Path, sddl: &str) {
+        let text = wide(sddl);
+        let mut sd: *mut c_void = null_mut();
+        let ok = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                text.as_ptr(),
+                1,
+                &mut sd,
+                null_mut(),
+            )
+        };
+        assert_ne!(ok, 0, "{sddl}: {}", std::io::Error::last_os_error());
+        let _guard = LocalFreeGuard(sd);
+        let (mut present, mut defaulted) = (0, 0);
+        let mut dacl: *mut c_void = null_mut();
+        assert_ne!(
+            unsafe { GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut defaulted) },
+            0
+        );
+        let info = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+        set_named_or_handle_security(path, info, null_mut(), dacl).expect("the test's own list");
+    }
+
+    /// The list of `path` as Windows writes it down.
+    fn sddl(path: &Path) -> String {
+        let name = wide(&to_win32_long_path(path));
+        let mut sd: *mut c_void = null_mut();
+        let rc = unsafe {
+            GetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_AND_FLAGS,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                &mut sd,
+            )
+        };
+        assert_eq!(rc, 0);
+        let _guard = LocalFreeGuard(sd);
+        let mut text: *mut u16 = null_mut();
+        let mut len = 0u32;
+        let ok = unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                sd,
+                1,
+                DACL_AND_FLAGS,
+                &mut text,
+                &mut len,
+            )
+        };
+        assert_ne!(ok, 0);
+        let _text = LocalFreeGuard(text.cast());
+        let chars = unsafe { std::slice::from_raw_parts(text, len as usize) };
+        from_wide_nul(chars)
+    }
+
+    /// What Windows gives its own folders: one account split over two entries, one for the folder and one for what is
+    /// in it, generic rights, an entry for "this folder only", and one with a condition.
+    const SPLIT: &str = "D:PAI(D;;WP;;;BG)(A;;0x1301bf;;;BA)(A;OICIIO;GA;;;BA)(A;;0x1301bf;;;SY)(A;OICIIO;GA;;;SY)\
+        (A;;0x1200a9;;;BU)(XA;OICI;0x1200a9;;;WD;(Exists USER://S2C.Test))(A;OICIIO;GA;;;CO)";
+
+    #[test]
+    fn applying_an_unchanged_folder_writes_the_same_list_again() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let dir = tmp.path().join("split");
+        std::fs::create_dir(&dir).expect("mkdir");
+        set_sddl(&dir, SPLIT);
+        let before = sddl(&dir);
+
+        let snap = read_ntfs_security(&dir).expect("read");
+        assert_eq!(snap.principals.len(), 8, "every entry is a row of its own");
+        let users = snap.principals.iter().find(|r| r.sid == "S-1-5-32-545");
+        assert_eq!(users.map(|r| r.inherit_flags), Some(0), "this folder only");
+        assert!(!snap.list_differs_from(&snap.clone()));
+        let request = snap.to_apply_request(&snap, None, false);
+        assert!(request.keep_list, "nothing changed, so nothing is written");
+
+        // Even when the list is written, it is the same one.
+        let forced = AclApplyRequest {
+            keep_list: false,
+            ..request
+        };
+        // The elevated helper gets the request as text.
+        let text = serde_json::to_string(&forced).expect("json");
+        let forced = AclApplyRequest::load_from_arg(&text).expect("read back");
+        apply_acl_request(&forced).expect("apply");
+        assert_eq!(sddl(&dir), before);
+    }
+
+    #[test]
+    fn changing_one_entry_leaves_the_others_alone() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let dir = tmp.path().join("split");
+        std::fs::create_dir(&dir).expect("mkdir");
+        set_sddl(&dir, SPLIT);
+        let saved = read_ntfs_security(&dir).expect("read");
+
+        let mut snap = saved.clone();
+        let users = snap.principals.iter().position(|r| r.sid == "S-1-5-32-545");
+        let users = users.expect("Users");
+        snap.principals[users].mask = MASK_MODIFY;
+        assert!(snap.list_differs_from(&saved));
+        apply_acl_request(&snap.to_apply_request(&saved, None, false)).expect("apply");
+        assert_eq!(
+            sddl(&dir),
+            sddl_of(SPLIT).replace("(A;;0x1200a9;;;BU)", "(A;;0x1301bf;;;BU)"),
+            "only the rights of Users, for this folder only, in the same place"
+        );
+
+        // A new entry of each kind: "deny" in front, "allow" behind.
+        let saved = read_ntfs_security(&dir).expect("read");
+        let mut snap = saved.clone();
+        let (_, deny) = build_preset_principal_row(1, true);
+        let deny = NtfsPrincipalRow {
+            access_kind: AccessKind::Deny,
+            mask: MASK_READ,
+            ..deny
+        };
+        let (_, allow) = build_preset_principal_row(2, true);
+        snap.principals.extend([allow, deny]);
+        apply_acl_request(&snap.to_apply_request(&saved, None, false)).expect("apply");
+        let list = sddl(&dir);
+        assert!(
+            list.starts_with("D:PAI(D;OICI;FR;;;WD)(D;;WP;;;BG)"),
+            "{list}"
+        );
+        assert!(
+            list.ends_with("(A;OICIIO;GA;;;CO)(A;OICI;0x1301bf;;;AU)"),
+            "{list}"
+        );
+    }
+
+    /// `text` in Windows' own spelling.
+    fn sddl_of(text: &str) -> String {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        set_sddl(tmp.path(), text);
+        sddl(tmp.path())
+    }
+
+    #[test]
+    fn an_entry_with_a_condition_can_stay_or_go_but_not_change() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        set_sddl(tmp.path(), SPLIT);
+        let saved = read_ntfs_security(tmp.path()).expect("read");
+        let at = saved.principals.iter().position(|r| !r.is_editable());
+        let at = at.expect("the entry with the condition");
+        assert_eq!(saved.principals[at].sid, "S-1-1-0");
+
+        let mut changed = saved.clone();
+        changed.principals[at].mask = MASK_FULL_CONTROL;
+        let refused = apply_acl_request(&changed.to_apply_request(&saved, None, false));
+        assert_eq!(
+            refused.map_err(|(code, _)| code),
+            Err(ERROR_INVALID_PARAMETER)
+        );
+
+        let mut without = saved.clone();
+        without.principals.remove(at);
+        apply_acl_request(&without.to_apply_request(&saved, None, false)).expect("apply");
+        let list = sddl(tmp.path());
+        assert!(!list.contains("XA"), "{list}");
+    }
+
+    #[test]
+    fn below_the_folder_only_what_it_hands_down_arrives() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let dir = tmp.path().join("top");
+        let sub = dir.join("sub");
+        let secret = sub.join("secret.txt");
+        std::fs::create_dir_all(&sub).expect("mkdir");
+        std::fs::write(&secret, b"x").expect("write");
+        // Users may only look at the folder itself; what is in it belongs to the administrators.
+        set_sddl(
+            &dir,
+            "D:P(A;OICI;FA;;;BA)(A;;0x1200a9;;;BU)(A;OICIIO;GA;;;CO)",
+        );
+        set_sddl(&secret, "D:P(A;;FA;;;BA)(A;;FA;;;WD)");
+        let before = sddl(&dir);
+
+        let snap = read_ntfs_security(&dir).expect("read");
+        let changed = apply_acl_request(&snap.to_apply_request(&snap, None, true)).expect("apply");
+        assert_eq!(changed, 3);
+        assert_eq!(
+            sddl(&dir),
+            before,
+            "the folder's own list was not asked to change"
+        );
+        let file = read_ntfs_security(&secret).expect("read");
+        let everybody = |r: &&NtfsPrincipalRow| r.sid == "S-1-5-32-545" || r.sid == "S-1-1-0";
+        assert_eq!(file.principals.iter().find(everybody), None);
+        assert!(file.principals.iter().all(|r| r.is_inherited), "{file:?}");
+    }
+
+    #[test]
+    fn one_item_that_refuses_does_not_stop_the_walk() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        for name in ["a", "b", "c"] {
+            std::fs::create_dir(tmp.path().join(name)).expect("mkdir");
+            std::fs::write(tmp.path().join(name).join("x.txt"), b"x").expect("write");
+        }
+        let mut seen = 0usize;
+        let walk = Walk::below(tmp.path(), |item, _| {
+            seen += 1;
+            match item.file_name().and_then(|n| n.to_str()) {
+                Some("b") => Err(ERROR_ACCESS_DENIED),
+                Some("c") => Err(ERROR_FILE_NOT_FOUND),
+                _ => Ok(()),
+            }
+        });
+        assert_eq!(seen, 6, "what is in the refused folder is tried as well");
+        assert_eq!(
+            (walk.done, walk.failed),
+            (4, 1),
+            "gone meanwhile is no failure"
+        );
+        let (code, text) = walk.outcome().expect_err("one refused");
+        assert_eq!(code, ERROR_ACCESS_DENIED);
+        assert!(
+            text.contains(&tmp.path().join("b").display().to_string()),
+            "{text}"
+        );
+        assert!(text.contains('5'), "the folder itself counts: {text}");
+    }
+
+    #[test]
+    fn taking_ownership_keeps_the_other_attributes_of_a_file() {
+        assert_eq!(attributes_to_set(0), FILE_ATTRIBUTE_NORMAL);
+        assert_eq!(attributes_to_set(FILE_ATTRIBUTE_NORMAL | 1), 1);
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let file = tmp.path().join("hidden.txt");
+        std::fs::write(&file, b"x").expect("write");
+        let name = wide(&file.to_string_lossy());
+        let all = FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN_BIT | 0x20;
+        assert_ne!(unsafe { SetFileAttributesW(name.as_ptr(), all) }, 0);
+        let attr = query_raw_attributes(&file).expect("attributes");
+        let admins = resolve_principal_sid("S-1-5-32-544").expect("sid");
+        let system = resolve_principal_sid("S-1-5-18").expect("sid");
+        enable_security_privileges();
+        match unlock_single_node_for_admins(&file, attr, &admins, &system) {
+            Ok(()) => assert_eq!(
+                query_raw_attributes(&file),
+                Some(FILE_ATTRIBUTE_HIDDEN_BIT | 0x20)
+            ),
+            // Without administrator rights the owner can't be set; the attributes are written before that.
+            Err(code) => {
+                assert!(!is_current_process_elevated(), "win32 {code}");
+                assert_eq!(
+                    query_raw_attributes(&file),
+                    Some(FILE_ATTRIBUTE_HIDDEN_BIT | 0x20)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_damaged_list_is_refused_instead_of_shortened() {
+        let sid = resolve_principal_sid("S-1-1-0").expect("sid");
+        let ace = NewAce::plain(AccessKind::Allow, MASK_READ, 0, &sid, false);
+        let list = build_acl(&[ace.clone(), ace]).expect("list");
+        assert_eq!(split_acl(&list).map(|l| l.len()), Ok(2));
+        assert_eq!(split_acl(&list[..list.len() - 4]), Err(ERROR_INVALID_ACL));
+        assert_eq!(split_acl(&[2, 0]), Err(ERROR_INVALID_ACL));
+        let mut wrong = list;
+        wrong[ACL_HEADER_LEN + 2] = 6;
+        assert_eq!(split_acl(&wrong), Err(ERROR_INVALID_ACL));
+        assert!(StoredAce::try_from("00140".to_owned()).is_err());
+        assert!(StoredAce::try_from("zz".to_owned()).is_err());
+    }
+
+    #[test]
+    fn choosing_how_to_inherit_and_going_back_changes_nothing() {
+        let row = |sid: &str, is_inherited| {
+            let (_, row) = build_preset_principal_row(0, true);
+            NtfsPrincipalRow {
+                sid: sid.to_owned(),
+                is_inherited,
+                ..row
+            }
+        };
+        let saved = NtfsSecuritySnapshot {
+            path: PathBuf::from(r"C:\x"),
+            is_dir: true,
+            owner_sid: "S-1-5-18".to_owned(),
+            owner_display: String::new(),
+            dacl_protected: false,
+            inheritance_mode: InheritanceMode::Enable,
+            principals: vec![
+                row("S-1-1-0", false),
+                row("S-1-5-11", true),
+                row("S-1-5-18", true),
+            ],
+        };
+        let mut snap = saved.clone();
+        snap.inheritance_mode = InheritanceMode::DisableRemove;
+        assert!(snap.list_differs_from(&saved));
+        assert_eq!(snap.principals.iter().filter(|r| snap.keeps(r)).count(), 1);
+        snap.inheritance_mode = InheritanceMode::Enable;
+        assert!(!snap.list_differs_from(&saved));
+
+        // Changing one inherited entry makes all of them the folder's own.
+        snap.own_entry(0);
+        assert!(
+            !snap.list_differs_from(&saved),
+            "that one is its own already"
+        );
+        snap.own_entry(1);
+        assert_eq!(snap.inheritance_mode, InheritanceMode::DisableKeep);
+        assert_eq!(snap.to_apply_request(&saved, None, false).entries.len(), 3);
+        // ... unless the others are to go anyway.
+        let mut snap = saved.clone();
+        snap.inheritance_mode = InheritanceMode::DisableRemove;
+        snap.own_entry(1);
+        assert_eq!(snap.to_apply_request(&saved, None, false).entries.len(), 2);
     }
 }

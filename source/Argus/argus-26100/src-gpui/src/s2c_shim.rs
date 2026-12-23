@@ -10,11 +10,17 @@
 //! 6. Registers classic `TaskManagerWindow` window class for 100% compatibility with `FindWindowW`.
 
 #![cfg(windows)]
-#![allow(non_snake_case, non_camel_case_types, clippy::upper_case_acronyms)]
+#![allow(
+    non_snake_case,
+    non_camel_case_types,
+    clippy::upper_case_acronyms,
+    reason = "Win32 types and functions keep the names of the Windows SDK headers"
+)]
 
 use argus_view_logic::page::Page;
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
+use std::sync::{Mutex, OnceLock, mpsc};
 
 use s2c_ipc_contract::{
     LKMD_ABORT_IF_PRESSURE, LKMD_CAPTURE_HYPERVISOR, LKMD_CAPTURE_NONESSENTIAL_HV,
@@ -136,6 +142,9 @@ unsafe extern "system" {
     ) -> HWND;
     fn DefWindowProcW(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT;
     fn DestroyWindow(hwnd: HWND) -> i32;
+    fn UnregisterClassW(cls: *const u16, inst: HINSTANCE) -> i32;
+    fn PostMessageW(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> i32;
+    fn PostQuitMessage(code: i32);
     fn GetMessageW(msg: *mut MSG, hwnd: HWND, min: u32, max: u32) -> i32;
     fn TranslateMessage(msg: *const MSG) -> i32;
     fn DispatchMessageW(msg: *const MSG) -> LRESULT;
@@ -316,15 +325,28 @@ pub fn call_privileged_pipe(req: PrivRequest) -> Result<PrivResponse, u32> {
     PrivResponse::decode(&rbuf).map_err(|_| 13u32)
 }
 
+/// The class of the native task manager's window.
+const CLASSIC_CLASS: &str = "TaskManagerWindow";
+
+/// The hidden window behind `FindWindowW("TaskManagerWindow", NULL)`.
+struct ClassProxy {
+    /// The window, once the thread has made it; 0 if it could not.
+    hwnd: mpsc::Receiver<isize>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+static CLASS_PROXY: Mutex<Option<ClassProxy>> = Mutex::new(None);
+
 /// Registers a background classic `TaskManagerWindow` class so `FindWindowW("TaskManagerWindow", NULL)`
 /// works seamlessly alongside the Argus GPUI window.
 pub fn spawn_classic_class_proxy() {
-    let _ = std::thread::Builder::new()
+    let (made, hwnd) = mpsc::channel();
+    let thread = std::thread::Builder::new()
         .name("s2c-taskmgr-class-proxy".into())
-        .spawn(|| unsafe {
+        .spawn(move || unsafe {
             let hinst = GetModuleHandleW(null());
-            let cls = wide("TaskManagerWindow");
-            let title = wide("任务管理器");
+            let cls = wide(CLASSIC_CLASS);
+            let title = wide("任务管理器"); // i18n-ignore: found by its class, never seen
             let wc = WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: 0,
@@ -354,24 +376,93 @@ pub fn spawn_classic_class_proxy() {
                 hinst,
                 null_mut(),
             );
-            if hwnd.is_null() {
-                return;
+            let _ = made.send(hwnd as isize);
+            if !hwnd.is_null() {
+                let mut msg: MSG = std::mem::zeroed();
+                while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
             }
-            let mut msg: MSG = std::mem::zeroed();
-            while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
+            // The emergency window (`emergency_window`) has this class too,
+            // with a procedure of its own.
+            let _ = UnregisterClassW(cls.as_ptr(), hinst);
         });
+    if let Ok(thread) = thread {
+        *CLASS_PROXY.lock().unwrap_or_else(|e| e.into_inner()) = Some(ClassProxy { hwnd, thread });
+    }
 }
 
-unsafe extern "system" fn proxy_wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    const WM_CLOSE: u32 = 0x0010;
-    if msg == WM_CLOSE {
-        // Closing TaskManagerWindow via WM_CLOSE / taskkill MUST exit Taskmgr.exe completely!
-        std::process::exit(0);
+/// Takes the hidden window and its class away, and waits for that.
+fn retire_classic_class_proxy() {
+    let proxy = CLASS_PROXY.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let Some(ClassProxy { hwnd, thread }) = proxy else {
+        return;
+    };
+    let hwnd = hwnd.recv().unwrap_or(0);
+    // Without a window the thread is over already.
+    if hwnd == 0 || unsafe { PostMessageW(hwnd as HWND, WM_RETIRE, 0, 0) } != 0 {
+        let _ = thread.join();
     }
-    unsafe { DefWindowProcW(hwnd, msg, w, l) }
+}
+
+/// Shows the emergency window in this process, which could not draw its own,
+/// until it is closed. False if that failed too.
+///
+/// `place` is given back first: this process answers no later start any more.
+/// The next one tries the graphics again, and brings this window forward when
+/// they still fail.
+pub(crate) fn emergency_window(place: crate::instance::Owner) -> bool {
+    drop(place);
+    crate::leaving::call_off();
+    retire_classic_class_proxy();
+    s2c_win32_fallback::run_win32_fallback_taskmgr(
+        s2c_win32_fallback::FallbackReason::GpuInitFailed,
+    ) == 0
+}
+
+/// How the running program quits, from `quit_with`.
+static QUIT: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+/// Closing `TaskManagerWindow` from now on quits as closing the main window
+/// does: settings and preferences are saved and the trace sessions end.
+pub fn quit_with(quit: impl Fn() + Send + Sync + 'static) {
+    let _ = QUIT.set(Box::new(quit));
+}
+
+/// Asks the program to quit; false before there is one.
+fn quit_program() -> bool {
+    let Some(quit) = QUIT.get() else {
+        return false;
+    };
+    quit();
+    true
+}
+
+const WM_DESTROY: u32 = 0x0002;
+const WM_CLOSE: u32 = 0x0010;
+/// `retire_classic_class_proxy`: a message of its own, `WM_CLOSE` quits.
+const WM_RETIRE: u32 = 0x8000 + 1; // WM_APP + 1
+
+unsafe extern "system" fn proxy_wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match msg {
+        // Closing TaskManagerWindow via WM_CLOSE / taskkill MUST exit Taskmgr.exe completely!
+        WM_CLOSE => {
+            if !quit_program() {
+                std::process::exit(0);
+            }
+            0
+        }
+        WM_RETIRE => {
+            unsafe { DestroyWindow(hwnd) };
+            0
+        }
+        WM_DESTROY => {
+            unsafe { PostQuitMessage(0) };
+            0
+        }
+        _ => unsafe { DefWindowProcW(hwnd, msg, w, l) },
+    }
 }
 
 /// Queries `user32!GetWindowBand` on a temporary popup window to report true ZBID
@@ -416,6 +507,19 @@ pub fn probe_window_band() -> u32 {
     band
 }
 
+/// Writes a probe's report to the file named after `--out`, if there is one.
+/// Fails with the error's code: a script must not take the probe's result for
+/// a report nobody can read.
+fn write_report(args: &[String], report: &str) -> Result<(), i32> {
+    const ERROR_WRITE_FAULT: i32 = 29;
+    let path = args
+        .iter()
+        .position(|arg| arg == "--out")
+        .and_then(|at| args.get(at + 1));
+    path.map_or(Ok(()), |path| std::fs::write(path, report))
+        .map_err(|error| error.raw_os_error().unwrap_or(ERROR_WRITE_FAULT))
+}
+
 /// Anchors PE hardening symbols + locks DLL search path + handles `--s2c-*` diagnostic probes
 /// BEFORE Argus internal helper modes (`--argus-reveal`, `explorer::run_mode`, `tasks::run_mode`) run.
 pub fn early_init_and_probes() -> Option<i32> {
@@ -427,7 +531,7 @@ pub fn early_init_and_probes() -> Option<i32> {
     unsafe {
         let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     }
-    let args: Vec<String> = std::env::args().collect();
+    let args = argus_core::arguments();
     let cli = NativeCli::parse(&args);
 
     if cli.selftest {
@@ -446,12 +550,7 @@ pub fn early_init_and_probes() -> Option<i32> {
         let report = format!(
             "S2C_TASKMGR_SELFTEST elev_type={elev} il=0x{il:X} ui_access={uia} zbid={band} wct_ok={wct_ok} agentic_cap={agentic} power_throttling_off={pt_off} crash_dump_mode={dump_mode} tray_disabled=true close_exits=true priv_pipe={priv_res:?}\n"
         );
-        if let Some(pos) = args.iter().position(|a| a == "--out")
-            && let Some(out_path) = args.get(pos + 1)
-        {
-            let _ = std::fs::write(out_path, &report);
-        }
-        return Some(0);
+        return Some(write_report(&args, &report).err().unwrap_or(0));
     }
     if cli.probe_priv_pipe {
         let res = call_privileged_pipe(PrivRequest {
@@ -463,12 +562,8 @@ pub fn early_init_and_probes() -> Option<i32> {
             Ok(r) => r.status as i32,
             Err(e) => e as i32,
         };
-        if let Some(pos) = args.iter().position(|a| a == "--out")
-            && let Some(out_path) = args.get(pos + 1)
-        {
-            let _ = std::fs::write(out_path, format!("PRIV_PIPE_RESULT={res:?} CODE={code}\n"));
-        }
-        return Some(code);
+        let report = format!("PRIV_PIPE_RESULT={res:?} CODE={code}\n");
+        return Some(write_report(&args, &report).err().unwrap_or(code));
     }
     // Preserve the old diagnostic option as an explicit ERROR_NOT_SUPPORTED.
     if cli.probe_bootstrap {
@@ -481,7 +576,7 @@ pub fn early_init_and_probes() -> Option<i32> {
 /// `argus_service::run_mode`) and BEFORE Argus GPUI initialization.
 /// Finish non-interactive actions and enforce policy before any task manager UI is created.
 pub fn pre_start() -> Result<NativeCli, i32> {
-    let args: Vec<String> = std::env::args().collect();
+    let args = argus_core::arguments();
     let cli = NativeCli::parse(&args);
 
     // Step 0: DisableTaskMgr Group Policy enforcement (identical to winlogon.exe)
@@ -514,6 +609,10 @@ pub fn pre_start() -> Result<NativeCli, i32> {
     // with this window. Never delegate opening the UI to a privileged process.
     // Step 2: Four-way adaptive UI gate -> <3 MiB pure Win32 fallback!
     if let Some(reason) = s2c_win32_fallback::detect_fallback_reason(&args) {
+        // The window that is open already is worth more, and needs no memory.
+        if crate::instance::show_running(&crate::default_identifier(), &args) {
+            return Err(0);
+        }
         let rc = s2c_win32_fallback::run_win32_fallback_taskmgr(reason);
         return Err(rc);
     }
@@ -527,6 +626,68 @@ pub fn pre_start() -> Result<NativeCli, i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_close_of_the_classic_window_quits_the_program_once_it_runs() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicU32, Ordering};
+        assert!(!quit_program());
+        let asked = Arc::new(AtomicU32::new(0));
+        quit_with({
+            let asked = asked.clone();
+            move || {
+                asked.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+        assert!(quit_program());
+        assert_eq!(asked.load(Ordering::Relaxed), 1);
+    }
+
+    /// After a failed start of the graphics the emergency window needs the
+    /// class for itself: with the hidden window's procedure it would be empty,
+    /// and closing it would do something else.
+    #[test]
+    fn the_hidden_classic_window_gives_its_class_back() {
+        unsafe extern "system" fn emergency(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            unsafe { DefWindowProcW(hwnd, msg, w, l) }
+        }
+        let cls = wide(CLASSIC_CLASS);
+        let hinst = unsafe { GetModuleHandleW(null()) };
+        let register = || {
+            let mut wc: WNDCLASSEXW = unsafe { std::mem::zeroed() };
+            wc.cbSize = std::mem::size_of::<WNDCLASSEXW>() as u32;
+            wc.lpfnWndProc = Some(emergency);
+            wc.hInstance = hinst;
+            wc.lpszClassName = cls.as_ptr();
+            unsafe { RegisterClassExW(&wc) }
+        };
+        spawn_classic_class_proxy();
+        // The thread has made the window once the other end of this is read.
+        retire_classic_class_proxy();
+        assert_ne!(register(), 0, "the class is still taken");
+        unsafe { UnregisterClassW(cls.as_ptr(), hinst) };
+        // Nothing to take away: nothing to wait for either.
+        retire_classic_class_proxy();
+    }
+
+    #[test]
+    fn a_probe_whose_report_cannot_be_written_fails() {
+        let folder = std::env::temp_dir();
+        let file = folder.join(format!("argus-probe-report-{}.txt", std::process::id()));
+        let args = |path: &std::path::Path| {
+            ["Taskmgr.exe", "--out", &path.to_string_lossy()]
+                .map(String::from)
+                .to_vec()
+        };
+        assert_eq!(write_report(&args(&file), "report"), Ok(()));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "report");
+        std::fs::remove_file(&file).unwrap();
+        // A folder is no file to write to.
+        assert!(write_report(&args(&folder), "report").is_err());
+        // No file asked for: nothing to fail.
+        assert_eq!(write_report(&["Taskmgr.exe".into()], "report"), Ok(()));
+        assert_eq!(write_report(&["--out".into()], "report"), Ok(()));
+    }
 
     #[test]
     fn legacy_start_flags_cannot_request_a_privileged_operation() {
@@ -596,7 +757,11 @@ mod tests {
         ] {
             let args = ["Taskmgr.exe", switch].map(String::from);
             assert_eq!(NativeCli::parse(&args).page(), Some(expected), "{switch}");
-            assert_eq!(NativeCli::reactivation_page(&args), Some(expected), "{switch}");
+            assert_eq!(
+                NativeCli::reactivation_page(&args),
+                Some(expected),
+                "{switch}"
+            );
         }
         let msconfig = ["Taskmgr.exe", "/7", "/Startup"].map(String::from);
         assert_eq!(NativeCli::parse(&msconfig).page(), Some(Page::Startup));

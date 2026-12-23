@@ -3,6 +3,7 @@
 //! the user startup marker, run autoruns, display consent, or consume RunOnce.
 use super::ffi::{self, HKEY_LOCAL_MACHINE, reg_read_dword, reg_read_string};
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::Security::{
     CheckTokenMembership, CreateWellKnownSid, PSID, SECURITY_MAX_SID_SIZE, WinInteractiveSid,
 };
@@ -74,11 +75,22 @@ impl Status {
         }
         None
     }
+
+    /// Start must not open over the pages of setup. Audit mode counts as setup for user
+    /// programs, but its administrator works on the desktop and gets the menu.
+    fn blocks_start(&self) -> Option<&'static str> {
+        let desktop = self.session != 0 && self.interactive && self.default_desktop;
+        let audit = self.audit.is_some_and(|v| v != 0);
+        if desktop && audit && !self.setup_user {
+            return None;
+        }
+        self.defer_reason()
+    }
 }
 
 #[link(name = "user32")]
 // SAFETY: these signatures match the Windows user-object APIs. Borrowed
-// thread desktops are never closed. Only OpenInputDesktop returns ownership.
+// thread desktops are never closed, an opened one is.
 unsafe extern "system" {
     fn GetThreadDesktop(tid: u32) -> *mut c_void;
     fn OpenInputDesktop(flags: u32, inherit: i32, access: u32) -> *mut c_void;
@@ -116,37 +128,19 @@ pub(super) fn desktop() -> bool {
     named_default(unsafe { GetThreadDesktop(ffi::GetCurrentThreadId()) })
 }
 
-/// Only the caller in cloaked_search can combine this guard with a live,
-/// unchanged foreground window, the exact inbox package and both identities.
-pub(super) fn search_desktop(tid: u32) -> bool {
-    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SUCCESS, SetLastError};
+/// Whether the user looks at the ordinary desktop. The lock screen and a screen saver have one of
+/// their own, which may not be opened at all.
+pub(super) fn in_use() -> bool {
     const DESKTOP_READOBJECTS: u32 = 1;
-    if tid == 0 || !desktop() {
-        return false;
+    // SAFETY: a handle for the name only, closed below.
+    unsafe {
+        let desktop = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS);
+        let ordinary = named_default(desktop);
+        if !desktop.is_null() {
+            CloseDesktop(desktop);
+        }
+        ordinary
     }
-    // SAFETY: read-only, not inheritable, no desktop switch. A missing
-    // input desktop or an unreadable name must leave handling to Windows.
-    let input = unsafe { OpenInputDesktop(0, 0, DESKTOP_READOBJECTS) };
-    if input.is_null() {
-        return false;
-    }
-    let active = named_default(input);
-    // SAFETY: this function owns the sole OpenInputDesktop handle.
-    if unsafe { CloseDesktop(input) } == 0 || !active {
-        return false;
-    }
-    // SAFETY: clear stale errors before reading the borrowed desktop. In
-    // 29716, the packaged SearchHost thread can refuse this one query.
-    // A readable non-Default desktop or a failed name read never qualifies.
-    let target = unsafe {
-        SetLastError(ERROR_SUCCESS);
-        GetThreadDesktop(tid)
-    };
-    if target.is_null() {
-        // SAFETY: read this thread's error immediately after the null result.
-        return unsafe { ffi::GetLastError() } == ERROR_ACCESS_DENIED.0;
-    }
-    named_default(target)
 }
 
 fn interactive() -> bool {
@@ -256,6 +250,22 @@ pub(super) fn ready(stage: &str) -> bool {
     true
 }
 
+/// Whether the Windows key may open Start. Setup never comes back in a running shell, so the
+/// first yes is final and later presses cost nothing.
+pub(super) fn start_allowed() -> bool {
+    static ALLOWED: AtomicBool = AtomicBool::new(false);
+    if ALLOWED.load(Ordering::Relaxed) {
+        return true;
+    }
+    let state = current();
+    if let Some(reason) = state.blocks_start() {
+        log::info!("s2c-start: closed during setup, reason={reason}, {state:?}");
+        return false;
+    }
+    ALLOWED.store(true, Ordering::Relaxed);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,6 +348,52 @@ mod tests {
                 ..user()
             };
             assert!(pending.defer_reason().is_some());
+        }
+    }
+
+    #[test]
+    fn the_windows_key_waits_for_setup_but_not_for_audit_mode() {
+        let audit = || Status {
+            audit: Some(1),
+            complete: Some(false),
+            image: Some(RESEAL[0].into()),
+            ..user()
+        };
+        for open in [user(), audit()] {
+            assert_eq!(open.blocks_start(), None, "{open:?}");
+        }
+        for blocked in [
+            Status {
+                setup_user: true,
+                ..audit()
+            },
+            Status {
+                default_desktop: false,
+                ..audit()
+            },
+            Status {
+                session: 0,
+                ..audit()
+            },
+            Status {
+                interactive: false,
+                ..audit()
+            },
+            Status {
+                setup_user: true,
+                ..user()
+            },
+            Status {
+                oobe: Some(1),
+                complete: Some(false),
+                ..user()
+            },
+            Status {
+                setup: Some(1),
+                ..user()
+            },
+        ] {
+            assert!(blocked.blocks_start().is_some(), "{blocked:?}");
         }
     }
 

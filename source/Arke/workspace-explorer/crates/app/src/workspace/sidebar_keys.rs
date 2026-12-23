@@ -60,7 +60,9 @@ actions!(
         SidebarMenu,
         /// F2: renames the row, where its menu has Rename (a favorite, a drive, a network
         /// place), as that item does (#795).
-        SidebarRename
+        SidebarRename,
+        /// Alt+Enter: the row's properties, where its menu has them (a folder, a drive, This PC).
+        SidebarProperties
     ]
 );
 
@@ -80,6 +82,7 @@ pub(crate) fn bind_keys(cx: &mut gpui::App) {
         gpui::KeyBinding::new("menu", SidebarMenu, sidebar),
         gpui::KeyBinding::new("shift-menu", SidebarMenu, sidebar),
         gpui::KeyBinding::new("f2", SidebarRename, sidebar),
+        gpui::KeyBinding::new("alt-enter", SidebarProperties, sidebar),
         // A space typed in a rename box in the sidebar is text, not "open the row" (#807).
         gpui::KeyBinding::new("space", gpui::NoAction, Some("Sidebar > TextInput")),
     ]);
@@ -265,7 +268,7 @@ impl SidebarKeys {
 
 impl Workspace {
     /// Whether the sidebar can take the keyboard (shown, not collapsed to its icons).
-    fn sidebar_takes_keys(cx: &mut gpui::App) -> bool {
+    pub(super) fn sidebar_takes_keys(cx: &mut gpui::App) -> bool {
         // Not while it is collapsed, nor while it has nothing to show and isn't drawn.
         !crate::theme::sidebar_gone()
             && !crate::settings::SettingsStore::global(cx)
@@ -710,7 +713,12 @@ impl Workspace {
     }
 
     /// Opens the cursor's row's menu, as a right click on the row does: below its start.
-    pub(super) fn sidebar_menu(&mut self, _: &SidebarMenu, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn sidebar_menu(
+        &mut self,
+        _: &SidebarMenu,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (row, at) = {
             let sidebar = self.sidebar.read(cx);
             let Some(key) = sidebar.keys.cursor.borrow().clone() else {
@@ -724,9 +732,44 @@ impl Workspace {
         let items = menu(self, cx);
         if !items.is_empty() {
             let position = gpui::point(at.left() + gpui::px(16.), at.bottom());
-            self.open_sidebar_menu(position, items, cx);
             // From the keyboard: the access keys are underlined from the start.
-            self.show_menu_cues();
+            self.open_folder_menu(position, items, true, window, cx);
+        }
+    }
+
+    /// The command `wanted` picks from the menu of the row the keyboard is on.
+    fn cursor_command(
+        &self,
+        cx: &mut Context<Self>,
+        wanted: impl Fn(&super::sidebar::SidebarAction) -> bool,
+    ) -> Option<super::sidebar::SidebarAction> {
+        let row = {
+            let sidebar = self.sidebar.read(cx);
+            let key = sidebar.keys.cursor.borrow().clone()?;
+            sidebar.keys.row(&key)
+        };
+        let menu = row?.menu?;
+        menu(self, cx)
+            .into_iter()
+            .map(|(_, action)| action)
+            .find(wanted)
+    }
+
+    pub(super) fn sidebar_properties(
+        &mut self,
+        _: &SidebarProperties,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let properties = self.cursor_command(cx, |action| {
+            matches!(
+                action,
+                super::sidebar::SidebarAction::Properties(..)
+                    | super::sidebar::SidebarAction::SystemProperties
+            )
+        });
+        if let Some(action) = properties {
+            self.run_sidebar_action(action, window, cx);
         }
     }
 
@@ -736,23 +779,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let row = {
-            let sidebar = self.sidebar.read(cx);
-            let Some(key) = sidebar.keys.cursor.borrow().clone() else {
-                return;
-            };
-            sidebar.keys.row(&key)
-        };
-        let Some(menu) = row.and_then(|r| r.menu) else {
-            return;
-        };
-        let rename = menu(self, cx).into_iter().find_map(|(_, action)| {
+        let rename = self.cursor_command(cx, |action| {
             matches!(
                 action,
                 super::sidebar::SidebarAction::RenameFavorite(_)
                     | super::sidebar::SidebarAction::RenamePlace(_)
             )
-            .then_some(action)
         });
         if let Some(action) = rename {
             let back = window.focused(cx);

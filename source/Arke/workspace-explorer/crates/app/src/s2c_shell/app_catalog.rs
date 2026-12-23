@@ -322,6 +322,23 @@ fn internal_package_server(path: &Path) -> bool {
         && root.as_os_str().eq_ignore_ascii_case(std::ffi::OsStr::new(r"C:\Program Files\WindowsApps"))
 }
 
+/// Programs of Windows that show nothing when somebody opens them by themselves: Internet Explorer
+/// hands over to a browser that is not here, and the others wait for a document or a script. They
+/// have an App Path, or a shortcut that Windows made when a script ran (`cscript.exe`). Preserve
+/// same-named programs elsewhere.
+fn without_window(path: &Path) -> bool {
+    [
+        r"C:\Program Files\Internet Explorer\IEDIAGCMD.EXE",
+        r"C:\Program Files\Internet Explorer\IEXPLORE.EXE",
+        r"C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE",
+        r"C:\Windows\System32\licensemanagershellext.exe",
+        r"C:\Windows\System32\cscript.exe",
+        r"C:\Windows\System32\wscript.exe",
+    ]
+    .iter()
+    .any(|known| path.as_os_str().eq_ignore_ascii_case(known))
+}
+
 fn registered_programs() -> Vec<PathBuf> {
     let mut files = Vec::new();
     for (hive, key) in [
@@ -374,6 +391,7 @@ fn registered_programs() -> Vec<PathBuf> {
                         .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
                     && !path.to_string_lossy().starts_with(r"\\")
                     && !internal_package_server(&path)
+                    && !without_window(&path)
                     && path.is_file()
                 {
                     files.push(path);
@@ -556,7 +574,9 @@ fn enumerate(
             // activation and Store context actions. Do not list the private EXE.
             continue;
         }
-        if super::update_entries::hidden(target, args) {
+        if super::update_entries::hidden(target, args)
+            || (args.is_empty() && without_window(target))
+        {
             continue;
         }
         if let Some(id) = super::activation::package_id(target) {
@@ -633,6 +653,26 @@ pub(super) fn search<'a>(items: impl Iterator<Item = &'a MenuItem>, query: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skip_only_programs_of_windows_that_open_nothing() {
+        for name in [
+            r"C:\Program Files\Internet Explorer\iexplore.exe",
+            r"C:\PROGRAM FILES\Internet Explorer\IEDIAGCMD.EXE",
+            r"c:\windows\system32\LicenseManagerShellExt.exe",
+            r"C:\Windows\System32\cscript.exe",
+        ] {
+            assert!(without_window(Path::new(name)), "{name}");
+        }
+        for name in [
+            r"D:\Tools\iexplore.exe",
+            r"C:\Program Files\Internet Explorer\other.exe",
+            r"C:\Windows\System32\SnippingTool.exe",
+            r"C:\Users\a\cscript.exe",
+        ] {
+            assert!(!without_window(Path::new(name)), "{name}");
+        }
+    }
 
     #[test]
     fn skip_only_observed_background_package_aliases() {

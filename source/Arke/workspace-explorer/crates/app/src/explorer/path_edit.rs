@@ -10,14 +10,55 @@ use gpui::{App, Context, Entity, FocusHandle, Focusable, Window};
 use super::{AppEvent, Explorer, FocusPathBar, TypingIn, spawn_thread};
 use crate::text_input::{InputEvent, TextInput};
 
+/// What can be typed in the path bar that is neither a folder nor a command (S2C).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    /// Home, which is This PC as well.
+    Home,
+    RecycleBin,
+    #[cfg(windows)]
+    ControlPanel,
+}
+
+/// The page that `typed` names: as the shell writes it (`shell:RecycleBinFolder`, This PC's
+/// `::{20D04FE0-...}`), or as it is called on the screen.
+fn page_named(typed: &str) -> Option<Page> {
+    use arke_core::takeover::{Route, Target, route_argument};
+    let typed = arke_core::path::unquote(typed);
+    if of_the_shell(typed) {
+        return match route_argument(typed) {
+            Route::Arke(Target::Home) => Some(Page::Home),
+            Route::Arke(Target::RecycleBin) => Some(Page::RecycleBin),
+            Route::Arke(Target::Folder(_)) | Route::Explorer(_) => None,
+        };
+    }
+    let typed = typed.to_lowercase();
+    let called = |name: &str| name.to_lowercase() == typed;
+    if called(&t!("sidebar.this_pc")) || called(&t!("home.title")) {
+        return Some(Page::Home);
+    }
+    if called(&t!("recycle.title")) {
+        return Some(Page::RecycleBin);
+    }
+    #[cfg(windows)]
+    if called(crate::s2c_shell::l10n::control_panel()) {
+        return Some(Page::ControlPanel);
+    }
+    None
+}
+
+/// Whether `typed` starts as the shell writes its own places.
+fn of_the_shell(typed: &str) -> bool {
+    let lower = typed.to_ascii_lowercase();
+    lower.starts_with("shell:") || lower.starts_with("::")
+}
+
 /// What File Explorer is to be given for `typed` when it names one of the shell's own places by
 /// prefix (`shell:Downloads`, `::{CLSID}`, `shell:::{CLSID}`) and Arke has no page for it (#504);
-/// `None` for anything else, and for the few places Arke does show (Home, the Recycle Bin), which
-/// go the way they did.
+/// `None` for anything else, and for the few places Arke does show ([`page_named`]).
 fn namespace_argument(typed: &str) -> Option<String> {
     let typed = arke_core::path::unquote(typed);
-    let lower = typed.to_ascii_lowercase();
-    if !(lower.starts_with("shell:") || lower.starts_with("::")) {
+    if !of_the_shell(typed) {
         return None;
     }
     match arke_core::takeover::route_argument(typed) {
@@ -80,7 +121,7 @@ impl Explorer {
         let text = self
             .display_path()
             .filter(|_| !self.path_bar.on_home())
-            .map_or_default(|p| p.display().to_string());
+            .map_or_default(arke_core::path::shown_text);
         self.path_bar.editing = true;
         self.path_bar.begin_edit(text, cx);
         let focus = self.path_bar.input.read(cx).focus_handle(cx);
@@ -158,6 +199,22 @@ impl Explorer {
         if self.path_bar.on_home() && text.trim().is_empty() {
             return;
         }
+        if let Some(page) = self.typed_web_page(&text, cx) {
+            crate::workspace::update_page::open_url(&page, cx);
+            return;
+        }
+        // A folder here with such a name comes first.
+        if let Some(page) = page_named(&text)
+            && (self.path_bar.on_home() || !self.has_folder(&text))
+        {
+            match page {
+                Page::Home => cx.emit(super::ExplorerEvent::OpenHome),
+                Page::RecycleBin => cx.emit(super::ExplorerEvent::OpenRecycle),
+                #[cfg(windows)]
+                Page::ControlPanel => self.run_in_current_folder("control.exe".to_owned(), cx),
+            }
+            return;
+        }
         // Not a path (cmd, powershell, wt, `code .`, ...): run it in the current folder, like
         // Explorer.
         if let Some(command) = self.command_in_path_bar(&text) {
@@ -170,6 +227,22 @@ impl Explorer {
             }
             return;
         }
+        // A password in a typed address (`ftp://user:password@host`, as File Explorer takes it,
+        // #1169) signs in to that server this session and goes no further: the location is the
+        // address without it.
+        let text = match arke_core::remote::split_password(&text) {
+            Some((address, password)) => {
+                if let Some(url) = arke_core::remote::RemoteUrl::parse_input(&address) {
+                    self.services.remotes.use_typed_password(&url, password);
+                }
+                // Nor does it stay in the box, or in its Undo.
+                self.path_bar
+                    .input
+                    .update(cx, |input, cx| input.set_text(address.clone(), cx));
+                address
+            }
+            None => text,
+        };
         let expanded = self.services.shell.expand_env(&text);
         // `shell:...` and `::{CLSID}`: Explorer's places Arke can't list (#504).
         if let Some(arg) = namespace_argument(&expanded) {
@@ -179,7 +252,14 @@ impl Explorer {
         let base = self
             .display_path()
             .map_or_else(|| PathBuf::from("C:\\"), Path::to_path_buf);
-        if let Some(target) = arke_core::path::resolve_input(&base, &expanded) {
+        if let Some(mut target) = arke_core::path::resolve_input(&base, &expanded) {
+            // `C:\docs\pack.zip\` asks for the archive as a folder, whatever opens the file: the
+            // separator says so on the way there (`path::ends_with_separator`).
+            if super::enter::typed_as_folder(&expanded, &target) {
+                target.push("");
+            }
+            // A connected phone may be typed by the name it shows.
+            target = crate::remote_shell::by_phone_name(target);
             // A relative path that starts with no name in this folder may be a Control Panel page
             // typed as Explorer shows it (`Control Panel\Network and Internet`): the shell says,
             // off the UI thread, and Explorer opens it (#504). Typing a name that is here, or
@@ -203,16 +283,23 @@ impl Explorer {
         }
     }
 
+    /// The web page the path bar's `text` is the address of, see
+    /// [`crate::settings::Settings::web_page`].
+    pub(super) fn typed_web_page(&self, text: &str, cx: &mut App) -> Option<String> {
+        let settings = &crate::settings::SettingsStore::global(cx).read(cx).settings;
+        settings.web_page(text, self.display_path())
+    }
+
     /// Whether `typed` (what the path bar held, variables expanded) is a relative path that starts
     /// with no name in this folder, so only the shell can tell whether it is one of its own places.
     /// Cheap: no shell or disk access. Not on Home or in a pinned tab, where a path goes through
-    /// other routes, and never for a remote location.
+    /// other routes, and never for a remote location or one in an archive.
     fn may_be_namespace_path(&self, typed: &str, target: &Path) -> bool {
         let typed = arke_core::path::unquote(typed);
         let rooted = typed.starts_with(['\\', '/', '.']) || typed.contains(':');
         if rooted
             || self.path_bar.on_home()
-            || arke_core::remote::is_remote(target)
+            || arke_core::site::off_disk(target)
             || arke_core::net::server_of(target).is_some()
             || self.locked_elsewhere(target)
         {
@@ -263,12 +350,17 @@ impl Explorer {
         if pathy {
             return None;
         }
-        let folder_named = self.model.as_ref().is_some_and(|m| {
+        (!self.has_folder(text)).then(|| text.to_string())
+    }
+
+    /// Whether the folder shown has a folder called `name`.
+    fn has_folder(&self, name: &str) -> bool {
+        let name = arke_core::path::unquote(name);
+        self.model.as_ref().is_some_and(|m| {
             m.entries
                 .iter()
-                .any(|e| e.is_dir_like() && e.name.eq_ignore_ascii_case(text))
-        });
-        (!folder_named).then(|| text.to_string())
+                .any(|e| e.is_dir_like() && e.name.eq_ignore_ascii_case(name))
+        })
     }
 
     /// Asks the shell, off the UI thread, whether `typed` is one of its own places: File Explorer

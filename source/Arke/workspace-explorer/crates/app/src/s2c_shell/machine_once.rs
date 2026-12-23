@@ -371,22 +371,22 @@ fn explanation(item: &Item, lang: super::l10n::ShellLang) -> (&'static str, Stri
 
 fn ask(item: &Item) -> io::Result<()> {
     use windows::Win32::UI::WindowsAndMessaging::{
-        IDYES, MB_DEFBUTTON2, MB_ICONINFORMATION, MB_YESNO, MessageBoxW,
+        IDOK, MB_DEFBUTTON2, MB_ICONINFORMATION, MB_OKCANCEL, MessageBoxW,
     };
     let (title, text) = explanation(item, super::l10n::current_lang());
     let title = wide(title);
     let text = wide(&text);
     // SAFETY: this dedicated worker owns both strings through modal return.
-    // The default is No. Any failure or rejection leaves the entry alone.
+    // The default is Cancel. Any failure or rejection leaves the entry alone.
     let choice = unsafe {
         MessageBoxW(
             None,
             PCWSTR(text.as_ptr()),
             PCWSTR(title.as_ptr()),
-            MB_YESNO | MB_DEFBUTTON2 | MB_ICONINFORMATION,
+            MB_OKCANCEL | MB_DEFBUTTON2 | MB_ICONINFORMATION,
         )
     };
-    if choice == IDYES {
+    if choice == IDOK {
         Ok(())
     } else {
         Err(error(1223))

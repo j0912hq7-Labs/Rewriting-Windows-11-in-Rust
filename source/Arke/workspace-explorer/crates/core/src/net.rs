@@ -124,6 +124,31 @@ pub fn share_server(path: &Path) -> Option<&str> {
     (!listed_as_folder).then_some(server)
 }
 
+/// Whether the UNC path `\\server\share\...` (or `\\?\UNC\...`) is served by the WebDAV
+/// redirector: a server written `server@SSL` or `server@8080`, or a share or folder named
+/// `DavWWWRoot`. String handling only.
+pub fn is_webdav_unc(path: &Path) -> bool {
+    let Some(text) = path.to_str() else {
+        return false;
+    };
+    let Some(rest) = text
+        .strip_prefix(r"\\?\UNC\")
+        .or_else(|| text.strip_prefix(r"\\"))
+    else {
+        return false;
+    };
+    let mut parts = rest.split(['\\', '/']);
+    let server = parts.next().unwrap_or_default();
+    server.contains('@') || parts.any(|p| p.eq_ignore_ascii_case("DavWWWRoot"))
+}
+
+/// Whether `path` is on a WebDAV server reached through Windows' WebDAV redirector: a UNC path of
+/// that kind, or a mapped drive `unc` says points to one. Such locations throttle and drop the
+/// connection when walked whole, so they are never added to the index automatically.
+pub fn is_webdav_location(path: &Path, unc: impl Fn(&Path) -> Option<PathBuf>) -> bool {
+    is_webdav_unc(path) || unc(path).is_some_and(|target| is_webdav_unc(&target))
+}
+
 /// Whether `path` is inside a WSL distro (`\\wsl$\<distro>\...` or `\\wsl.localhost\<distro>\...`).
 /// The 9P share behind it sends no change notifications, so a view of it learns about changes
 /// only by listing again. String handling only.
@@ -174,6 +199,15 @@ pub enum FailKind {
     Offline,
     /// Needs sign-in: offer "Sign in..." (Windows credential dialog).
     NeedsLogin,
+    /// The phone or other device it is on was disconnected: what was shown of it is gone as well,
+    /// and comes back when it does (S2C).
+    Gone,
+    /// The phone it is on is locked, or shares no files: worth asking again by itself while that
+    /// is what is shown (S2C).
+    Locked,
+    /// The user was asked for something it takes (an archive's password) and said no: nothing to
+    /// report where there is something else to show.
+    Declined,
 }
 
 /// An error that already knows how to present itself: remote locations (SFTP, WebDAV) wrap their
@@ -427,6 +461,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "UNC paths")]
     fn finds_the_server_of_unc_paths() {
         assert_eq!(
             server_of(Path::new(r"\\nas\share\docs")),
@@ -461,6 +496,39 @@ mod tests {
     }
 
     #[test]
+    fn webdav_locations_are_recognized() {
+        for dav in [
+            r"\\contoso.sharepoint.com@SSL\DavWWWRoot\sites\team",
+            r"\\server@8080\share",
+            r"\\server@SSL",
+            r"\\server\DavWWWRoot\docs",
+            r"\\server\davwwwroot",
+            r"\\?\UNC\server@SSL\DavWWWRoot\x",
+        ] {
+            assert!(is_webdav_unc(Path::new(dav)), "{dav}");
+        }
+        for plain in [
+            r"\\nas\docs",
+            r"\\nas\docs\DavWWWRootNot",
+            r"\\wsl$\Ubuntu",
+            r"C:\Users",
+            r"X:\",
+            "sftp://host/dav",
+        ] {
+            assert!(!is_webdav_unc(Path::new(plain)), "{plain}");
+        }
+        let mapped = |p: &Path| {
+            (p == Path::new(r"X:\")).then(|| PathBuf::from(r"\\host@SSL\DavWWWRoot\lib"))
+        };
+        assert!(is_webdav_location(Path::new(r"X:\"), mapped));
+        assert!(!is_webdav_location(Path::new(r"Y:\"), mapped));
+        assert!(is_webdav_location(Path::new(r"\\h@SSL\DavWWWRoot"), |_| {
+            None
+        }));
+    }
+
+    #[test]
+    #[cfg_attr(not(windows), ignore = "UNC paths")]
     fn bare_server_paths_are_recognized() {
         assert_eq!(bare_server(Path::new(r"\\192.0.2.10")), Some("192.0.2.10"));
         assert_eq!(bare_server(Path::new(r"\\nas\")), Some("nas"));
@@ -528,6 +596,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows error codes")]
     fn network_errors_get_the_right_button() {
         let kind =
             |code: i32, network: bool| describe(&io::Error::from_raw_os_error(code), network).1;
@@ -548,6 +617,26 @@ mod tests {
         assert_eq!(
             describe(&io::Error::from_raw_os_error(denied), false).0,
             t!("io.denied")
+        );
+        // A drive's own states, as Win32 errors and as HRESULTs, in Arke's words (S2C).
+        for (codes, text) in [
+            ([0x8031_0000_u32.cast_signed(); 2], t!("io.drive_locked")),
+            ([21, 0x8007_0015_u32.cast_signed()], t!("io.no_media")),
+            ([1112, 0x8007_0458_u32.cast_signed()], t!("io.no_media")),
+            (
+                [1005, 0x8007_03ED_u32.cast_signed()],
+                t!("io.drive_unformatted"),
+            ),
+        ] {
+            for code in codes {
+                let said = describe(&io::Error::from_raw_os_error(code), false);
+                assert_eq!(said, (text.to_string(), FailKind::Other), "{code:#x}");
+            }
+        }
+        // A drive that another process has locked is not BitLocker's.
+        assert_ne!(
+            describe(&io::Error::from_raw_os_error(108), false).0,
+            t!("io.drive_locked")
         );
         assert_eq!(kind(64, true), FailKind::Offline, "connection dropped");
         assert_eq!(kind(121, true), FailKind::Offline, "timeout");

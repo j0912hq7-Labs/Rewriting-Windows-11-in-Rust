@@ -557,7 +557,7 @@ pub fn run_mode(assets: Option<Assets>) -> Option<i32> {
     if let Some(assets) = assets {
         let _ = ASSETS.set(assets);
     }
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let args: Vec<_> = argus_core::arguments().into_iter().skip(1).collect();
     match args.as_slice() {
         [mode, action, owner, pid, created] if mode == MANAGE && action == "enable" => {
             clear_error();
@@ -602,6 +602,16 @@ fn clear_error() {
     }
 }
 
+pub(crate) fn restore_for_cleanup() -> crate::util::Result<()> {
+    match uninstall_guard() {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            log_line("portable cleanup task manager restore failed", &error);
+            Err(crate::util::TASK_MANAGER_ACTIVE)
+        }
+    }
+}
+
 fn uninstall_guard() -> Result<()> {
     let machine = machine()?;
     if registry::observe(registry::KEY)?.debugger.as_ref() != Some(&replacement(&machine.dir)) {
@@ -617,7 +627,7 @@ fn uninstall_guard() -> Result<()> {
 
 pub fn launcher_main() -> i32 {
     argus_core::privilege::raise_self_priority();
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let args: Vec<_> = argus_core::arguments().into_iter().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--probe-child") if args.len() == 1 => 0,
         Some("--probe-ui") if args.len() == 3 && valid_image(&args[1]) => {
@@ -679,7 +689,7 @@ pub fn launcher_main() -> i32 {
 }
 
 pub fn recover_main() -> i32 {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let args: Vec<_> = argus_core::arguments().into_iter().skip(1).collect();
     if args == ["--uninstall-check"] {
         let result = (|| {
             let machine = machine()?;

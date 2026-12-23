@@ -1,22 +1,26 @@
 //! File transfers and the Windows extension menu shared by Progman and the GDI
 //! folder window. Reuse Arke's CF_HDROP/Preferred DropEffect implementation,
 //! interactive file operation engine and isolated Shell menu host.
+mod bring;
 pub(super) mod integrated;
 pub(super) mod reader;
+
+pub(super) use bring::{Bring, discard};
 
 use super::ffi::{self, HMENU, HWND, POINT, wide};
 use super::l10n::{self, ShellLang};
 use arke_platform::types::{
     ClipboardFiles, FileOp, OpOutcome, ShellMenu, ShellMenuEntry, WindowRef,
 };
-use arke_platform::windows::fileops;
+use arke_platform::windows::{fileops, virtual_drop};
 use parking_lot::Mutex;
 use std::path::PathBuf;
 use std::ptr::null;
 use std::sync::LazyLock;
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use windows::Win32::UI::WindowsAndMessaging::{
-    IDYES, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_YESNO, MessageBoxW,
+    IDOK, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_OKCANCEL, MessageBoxW,
 };
 use windows::core::PCWSTR;
 
@@ -123,15 +127,16 @@ pub(super) fn properties_key(key: ffi::WPARAM, flags: ffi::LPARAM) -> Option<boo
     (key == ffi::VK_RETURN && flags & (1 << 29) != 0).then_some(flags & (1 << 30) == 0)
 }
 
-const DELETE_PERMANENT: i32 = 0x7106;
+pub(super) const DELETE_PERMANENT: i32 = 0x7106;
 
 /// Decode the message on the UI thread. A held Delete must not advance
-/// through a refreshed selection or open a second confirmation.
+/// through a refreshed selection or open a second confirmation, and a held
+/// Ctrl+V must not paste again and again.
 pub(super) fn shortcut(ctrl: bool, shift: bool, key: usize, flags: isize) -> Option<i32> {
     match (ctrl, key) {
         (true, 0x43) => Some(COPY),
         (true, 0x58) => Some(CUT),
-        (true, 0x56) => Some(PASTE),
+        (true, 0x56) if flags & (1 << 30) == 0 => Some(PASTE),
         (_, ffi::VK_DELETE) if flags & (1 << 30) == 0 => {
             Some(if shift { DELETE_PERMANENT } else { RECYCLE })
         }
@@ -187,7 +192,7 @@ fn delete_prompt(lang: ShellLang, paths: &[PathBuf]) -> String {
     lines.join("\n")
 }
 
-fn owns_window(owner: usize) -> bool {
+pub(super) fn owns_window(owner: usize) -> bool {
     let mut pid = 0;
     // SAFETY: only query a handle. The window may have closed since enqueue.
     unsafe {
@@ -196,22 +201,22 @@ fn owns_window(owner: usize) -> bool {
     }
 }
 
-fn confirm_delete(owner: usize, paths: &[PathBuf]) -> bool {
+pub(super) fn confirm_delete(owner: usize, paths: &[PathBuf]) -> bool {
     let lang = l10n::current_lang();
     let title = wide(words(lang)[5]);
     let message = wide(&delete_prompt(lang, paths));
     let parent = windows::Win32::Foundation::HWND(owner as _);
-    // SAFETY: local strings remain alive through the modal call. The default
-    // is No. Any other result, including a Windows error, cancels the request.
+    // SAFETY: local strings remain alive through the modal call. The default is Cancel, and Escape
+    // means it too. Any other result, including a Windows error, cancels the request.
     let answer = unsafe {
         MessageBoxW(
             Some(parent),
             PCWSTR(message.as_ptr()),
             PCWSTR(title.as_ptr()),
-            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+            MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
         )
     };
-    answer == IDYES && owns_window(owner)
+    answer == IDOK && owns_window(owner)
 }
 
 fn delete_request(
@@ -235,8 +240,12 @@ fn delete_request(
     Some(FileOp::Delete { paths, recycle })
 }
 
-fn report(owner: usize, detail: &str) {
+pub(super) fn report(owner: usize, detail: &str) {
     log::warn!("s2c-shell file operation: {detail}");
+    // The tests run on somebody's desktop, where nobody waits for a message.
+    if cfg!(test) {
+        return;
+    }
     let title = wide(words(l10n::current_lang())[5]);
     let detail = wide(detail);
     let owner = windows::Win32::Foundation::HWND(owner as _);
@@ -274,7 +283,7 @@ fn paste_op(files: ClipboardFiles, dest: PathBuf) -> Option<FileOp> {
     })
 }
 
-fn changed(owner: usize) {
+pub(super) fn changed(owner: usize) {
     super::desktop_shortcut::post_desktop_refresh();
     // SAFETY: this is a refresh-only message with no pointers.
     unsafe {
@@ -289,19 +298,76 @@ enum MenuAction {
     // tracking a popup. A separate click requests it from the isolated host
     // instead of making the desktop wait on an extension in WM_INITMENUPOPUP.
     Expand(u32),
+    /// Windows' "Choose another app" (`openas`), which the host can't show in front: asked for
+    /// from here. The id is what the host would run.
+    OpenWith(u32),
 }
 
 enum Work {
     Put(ClipboardFiles),
     Paste(PathBuf),
-    Delete { paths: Vec<PathBuf>, recycle: bool },
+    /// What was read from the clipboard for a paste; for files that were cut the number that
+    /// tells whether they are still on it afterwards.
+    Transfer {
+        op: FileOp,
+        cut: Option<u32>,
+    },
+    /// The clipboard has files that are nowhere on the disk (a mail's attachment, a phone's).
+    Virtual(PathBuf),
+    /// What was let go on the desktop, for this folder; where, if it is the desktop itself.
+    Bring {
+        what: Bring,
+        dest: PathBuf,
+        at: Option<(i32, i32)>,
+    },
+    Delete {
+        paths: Vec<PathBuf>,
+        recycle: bool,
+    },
     Restore(arke_platform::types::RecycledItem),
     Query(Vec<PathBuf>, i32, i32),
     Menu(u64, MenuAction, (i32, i32)),
+    #[cfg(test)]
+    Test {
+        in_order: bool,
+        work: Box<dyn FnOnce() + Send>,
+    },
 }
 
+/// The menu that was asked for last. One that is ready only after that is not shown any more.
+static ASKED: AtomicU64 = AtomicU64::new(0);
+
 impl Work {
-    fn run(self, owner: usize) -> Result<(), String> {
+    /// Ctrl+V pastes what Ctrl+C put on the clipboard before: these keep their order.
+    fn in_order(&self) -> bool {
+        match self {
+            Self::Put(_) | Self::Paste(_) => true,
+            #[cfg(test)]
+            Self::Test { in_order, .. } => *in_order,
+            _ => false,
+        }
+    }
+
+    /// The menu this belongs to, which has to be let go of when it doesn't run.
+    fn session(&self) -> Option<u64> {
+        match self {
+            Self::Menu(session, ..) => Some(*session),
+            _ => None,
+        }
+    }
+
+    /// Its number when it asks for a menu, from the thread of the user's click.
+    fn turn(&self) -> u64 {
+        match self {
+            Self::Query(..) | Self::Menu(_, MenuAction::Expand(_), _) => {
+                ASKED.fetch_add(1, Ordering::Relaxed) + 1
+            }
+            _ => 0,
+        }
+    }
+
+    /// Does it. What is left to do for a paste comes back, and has a thread of its own.
+    fn run(self, owner: usize, turn: u64) -> Result<Option<Self>, String> {
         let window = Some(WindowRef::from_raw(owner as isize));
         match self {
             Self::Put(files) => {
@@ -310,24 +376,40 @@ impl Work {
             Self::Paste(dest) => {
                 let Some((files, seq)) = fileops::clipboard_files().map_err(|e| e.to_string())?
                 else {
-                    return Err(std::io::Error::from_raw_os_error(13).to_string());
+                    if virtual_drop::clipboard_has_virtual_files() {
+                        return Ok(Some(Self::Virtual(dest)));
+                    }
+                    // Text, a picture or nothing: there are no files to paste.
+                    return Ok(None);
                 };
-                let cut = files.cut;
+                let cut = files.cut.then_some(seq);
                 let op = paste_op(files, dest)
                     .ok_or_else(|| std::io::Error::from_raw_os_error(87).to_string())?;
-                let result = fileops::perform(&op, window, false);
+                return Ok(Some(Self::Transfer { op, cut }));
+            }
+            Self::Transfer { op, cut } => {
+                // A name that is taken is a question, not a failure: Windows asks it.
+                let result = fileops::perform_asking(&op, window);
                 changed(owner);
-                if result.map_err(|e| e.to_string())? == OpOutcome::Done && cut {
+                if result.map_err(|e| e.to_string())? == OpOutcome::Done
+                    && let Some(seq) = cut
+                {
                     fileops::clear_clipboard_if(seq);
                 }
             }
+            Self::Virtual(dest) => {
+                let result = bring::paste(window, dest);
+                changed(owner);
+                result?;
+            }
+            Self::Bring { what, dest, at } => bring_now(owner, what, dest, at)?,
             Self::Restore(item) => {
                 use arke_platform::types::{PutBack, Undo};
-                use arke_platform::windows::{recycle, shell_notify};
+                use arke_platform::windows::shell_notify;
                 let leaf = std::path::Path::new(&item.name);
                 if !item.from.is_absolute()
                     || leaf.file_name() != Some(leaf.as_os_str())
-                    || !recycle::list().map_err(|e| e.to_string())?.contains(&item)
+                    || !super::recycled_view::holds(&item)?
                 {
                     changed(owner);
                     return Err(std::io::Error::from_raw_os_error(1168).to_string());
@@ -344,23 +426,22 @@ impl Work {
             }
             Self::Delete { paths, recycle } => {
                 if !owns_window(owner) {
-                    return Ok(());
+                    return Ok(None);
                 }
                 let count = paths.len();
                 let Some(op) = delete_request(paths, recycle, |paths| confirm_delete(owner, paths))
                 else {
                     log::info!("s2c-shell: delete recycle={recycle} count={count} cancelled");
-                    return Ok(());
+                    return Ok(None);
                 };
                 let result = fileops::perform(&op, window, false);
                 changed(owner);
                 let done = result.map_err(|e| e.to_string())? == OpOutcome::Done;
                 log::info!("s2c-shell: delete recycle={recycle} count={count} done={done}");
             }
-            Self::Query(..) if !owns_window(owner) => return Ok(()),
+            Self::Query(..) if !owns_window(owner) => {}
             Self::Menu(session, ..) if !owns_window(owner) => {
                 crate::shell_host::release(session);
-                return Ok(());
             }
             Self::Query(paths, x, y) => {
                 // Never load an extension into the desktop process, including
@@ -370,7 +451,7 @@ impl Work {
                 }
                 let menu =
                     crate::shell_host::query(&paths, false, true).map_err(|e| e.to_string())?;
-                publish(owner, reader::filtered(menu), x, y)?;
+                publish(owner, turn, reader::filtered(menu), x, y)?;
             }
             Self::Menu(session, MenuAction::Expand(index), (x, y)) => {
                 let entries = match crate::shell_host::fill_submenu(session, index) {
@@ -382,6 +463,7 @@ impl Work {
                 };
                 publish(
                     owner,
+                    turn,
                     reader::filtered(ShellMenu {
                         session,
                         entries,
@@ -391,7 +473,16 @@ impl Work {
                     y,
                 )?;
             }
-            Self::Menu(session, MenuAction::Invoke(id), point) => {
+            Self::Menu(session, MenuAction::OpenWith(_), _)
+                if let Some(path) = crate::shell_host::item_of(session) =>
+            {
+                crate::shell_host::release(session);
+                // The desktop goes on while the window is open; a file window waits for it.
+                let window = owner as HWND;
+                let window = (window != super::desktop::desktop_hwnd()).then_some(window);
+                super::open_with_dialog::spawn_from(window, &path, false)?;
+            }
+            Self::Menu(session, MenuAction::Invoke(id) | MenuAction::OpenWith(id), point) => {
                 let result = crate::shell_host::invoke(session, id, point, window);
                 log::info!(
                     "s2c-context: completed session={session} id={id} ok={}",
@@ -400,22 +491,29 @@ impl Work {
                 changed(owner);
                 result.map_err(|e| e.to_string())?;
             }
+            #[cfg(test)]
+            Self::Test { work, .. } => work(),
         }
-        Ok(())
+        Ok(None)
     }
 }
 
-// One ordered queue preserves Ctrl+C then Ctrl+V, without blocking either
-// window procedure on clipboard ownership, COM, disk I/O or progress dialogs.
+// One thread writes and reads the clipboard, so Ctrl+C then Ctrl+V keeps its order without either
+// window waiting for the clipboard, COM or a disk. Everything that can take long has a thread of
+// its own: a copy of many gigabytes, a question to the user, the dialog of a menu command. Nothing
+// else waits for it, in this window or any other.
 type Task = (usize, Work);
-static QUEUE: LazyLock<Result<SyncSender<Task>, String>> = LazyLock::new(|| {
-    let (sender, rx) = sync_channel::<Task>(32);
+static CLIPBOARD: LazyLock<Result<Sender<Task>, String>> = LazyLock::new(|| {
+    let (sender, tasks) = channel::<Task>();
     std::thread::Builder::new()
-        .name("s2c-file-commands".into())
+        .name("s2c-clipboard".into())
         .spawn(move || {
-            while let Ok((owner, work)) = rx.recv() {
-                if let Err(e) = work.run(owner) {
-                    report(owner, &e);
+            for (owner, work) in tasks {
+                match work.run(owner, 0) {
+                    Ok(None) => {}
+                    Ok(Some(rest)) => on_its_own(owner, rest),
+                    // The box is open until the user has read it.
+                    Err(e) => separately(move || report(owner, &e)),
                 }
             }
         })
@@ -423,8 +521,49 @@ static QUEUE: LazyLock<Result<SyncSender<Task>, String>> = LazyLock::new(|| {
     Ok(sender)
 });
 
-fn publish(owner: usize, menu: ShellMenu, x: i32, y: i32) -> Result<(), String> {
+fn spawn(work: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("s2c-file-command".into())
+        .spawn(work)
+        .map(drop)
+}
+
+/// Runs `work` on a thread of its own, or right here when there is none to be had.
+fn separately(work: impl FnOnce() + Send + Clone + 'static) {
+    if spawn(work.clone()).is_err() {
+        work();
+    }
+}
+
+/// Carries out `work` on a thread of its own and says there what went wrong.
+fn start(owner: usize, work: Work) -> Result<(), String> {
+    let (session, turn) = (work.session(), work.turn());
+    let started = spawn(move || {
+        if let Err(e) = work.run(owner, turn) {
+            report(owner, &e);
+        }
+    });
+    started.map_err(|e| {
+        if let Some(session) = session {
+            crate::shell_host::release(session);
+        }
+        e.to_string()
+    })
+}
+
+fn on_its_own(owner: usize, work: Work) {
+    if let Err(e) = start(owner, work) {
+        separately(move || report(owner, &e));
+    }
+}
+
+/// Hands a menu that was asked for at `turn` to its window.
+fn publish(owner: usize, turn: u64, menu: ShellMenu, x: i32, y: i32) -> Result<(), String> {
     let session = menu.session;
+    if turn != ASKED.load(Ordering::Relaxed) {
+        crate::shell_host::release(session);
+        return Ok(());
+    }
     if menu.entries.is_empty() {
         crate::shell_host::release(session);
         return Err(std::io::Error::from_raw_os_error(1168).to_string());
@@ -445,28 +584,43 @@ fn publish(owner: usize, menu: ShellMenu, x: i32, y: i32) -> Result<(), String> 
 }
 
 fn enqueue(owner: HWND, work: Work) {
-    let error = match &*QUEUE {
-        Ok(sender) => match sender.try_send((owner as usize, work)) {
-            Ok(()) => return,
-            Err(e) => {
-                let detail = e.to_string();
-                use std::sync::mpsc::TrySendError::{Disconnected, Full};
-                if let Full((_, Work::Menu(session, _, _)))
-                | Disconnected((_, Work::Menu(session, _, _))) = e
-                {
-                    crate::shell_host::release(session);
-                }
-                detail
-            }
-        },
-        Err(e) => {
-            if let Work::Menu(session, _, _) = work {
-                crate::shell_host::release(session);
-            }
-            e.clone()
+    let owner = owner as usize;
+    let taken = if work.in_order() {
+        match &*CLIPBOARD {
+            Ok(clipboard) => clipboard.send((owner, work)).map_err(|e| e.to_string()),
+            Err(e) => Err(e.clone()),
         }
+    } else {
+        start(owner, work)
     };
-    report(owner as usize, &error);
+    if let Err(e) = taken {
+        // On the desktop's own thread, whose other windows go on working behind the message.
+        super::shell_loop::modal(|| report(owner, &e));
+    }
+}
+
+/// Brings what was let go on the desktop into `dest`; `at` is the place on the desktop, where that
+/// is the folder.
+pub(super) fn bring(owner: HWND, what: Bring, dest: PathBuf, at: Option<(i32, i32)>) {
+    enqueue(owner, Work::Bring { what, dest, at });
+}
+
+/// [`bring`] on this thread, for a program that looks at the outcome as soon as its drop is over.
+pub(super) fn bring_now(
+    owner: usize,
+    what: Bring,
+    dest: PathBuf,
+    at: Option<(i32, i32)>,
+) -> Result<(), String> {
+    let result = what.run(Some(WindowRef::from_raw(owner as isize)), dest, at);
+    changed(owner);
+    result
+}
+
+/// Says on a thread of its own what went wrong with something asked for in the window `owner`.
+pub(super) fn complain(owner: HWND, why: String) {
+    let owner = owner as usize;
+    separately(move || report(owner, &why));
 }
 
 pub(super) fn restore(owner: HWND, item: arke_platform::types::RecycledItem) {
@@ -538,15 +692,8 @@ pub(super) fn show(owner: HWND, cookie: usize) {
     // returned as integers instead of delivered to the owner as WM_COMMAND.
     let selected = unsafe {
         let _ = ffi::SetForegroundWindow(owner);
-        let result = ffi::TrackPopupMenu(
-            root,
-            ffi::TPM_RETURNCMD | ffi::TPM_RIGHTBUTTON,
-            x,
-            y,
-            0,
-            owner,
-            null(),
-        );
+        let flags = ffi::TPM_RETURNCMD | ffi::TPM_RIGHTBUTTON;
+        let result = super::shell_loop::track_menu(root, flags, POINT { x, y }, owner);
         let _ = ffi::DestroyMenu(root);
         result
     };
@@ -561,6 +708,9 @@ pub(super) fn show(owner: HWND, cookie: usize) {
 mod tests {
     use super::*;
     use std::path::Path;
+    use std::ptr::null_mut;
+    use std::time::Duration;
+
     #[test]
     fn labels_and_shortcuts_cover_all_five_locales() {
         for lang in [
@@ -573,10 +723,88 @@ mod tests {
             assert!(words(lang).iter().all(|x| !x.is_empty()));
             for (key, id) in [(b'C', COPY), (b'X', CUT), (b'V', PASTE)] {
                 assert_eq!(shortcut(true, false, key as usize, 1), Some(id));
+                let held = shortcut(true, false, key as usize, 1 << 30);
+                assert_eq!(held, (id != PASTE).then_some(id));
                 assert_eq!(shortcut(false, false, key as usize, 1), None);
             }
         }
     }
+    /// A menu command whose dialog was open kept every later command waiting: copy, delete and
+    /// menus of the desktop and of all plain folder windows.
+    #[test]
+    fn a_command_that_takes_its_time_keeps_no_other_waiting() {
+        let long = Duration::from_secs(20);
+        let (go, wait) = channel::<()>();
+        let (told, ended) = channel();
+        let tell = told.clone();
+        let work = |in_order, work| Work::Test { in_order, work };
+        enqueue(
+            null_mut(),
+            work(
+                false,
+                Box::new(move || {
+                    let _ = wait.recv_timeout(long);
+                    tell.send("the dialog").unwrap();
+                }),
+            ),
+        );
+        for in_order in [false, true] {
+            let tell = told.clone();
+            let next = work(in_order, Box::new(move || tell.send("another").unwrap()));
+            enqueue(null_mut(), next);
+            assert_eq!(ended.recv_timeout(long), Ok("another"));
+        }
+        go.send(()).unwrap();
+        assert_eq!(ended.recv_timeout(long), Ok("the dialog"));
+    }
+
+    #[test]
+    fn the_clipboard_keeps_the_order_of_the_keys() {
+        let files = || ClipboardFiles {
+            paths: vec![PathBuf::from(r"C:\a")],
+            cut: true,
+        };
+        assert!(Work::Put(files()).in_order());
+        assert!(Work::Paste(PathBuf::from(r"C:\b")).in_order());
+        let op = paste_op(files(), PathBuf::from(r"C:\b")).unwrap();
+        assert!(!Work::Transfer { op, cut: Some(1) }.in_order());
+        assert!(!Work::Menu(1, MenuAction::Invoke(1), (0, 0)).in_order());
+
+        let (told, seen) = channel();
+        for n in 0..200 {
+            let told = told.clone();
+            let work = Box::new(move || told.send(n).unwrap());
+            enqueue(
+                null_mut(),
+                Work::Test {
+                    in_order: true,
+                    work,
+                },
+            );
+        }
+        drop(told);
+        assert_eq!(
+            seen.iter().collect::<Vec<_>>(),
+            (0..200).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_menu_that_comes_late_gives_way_to_the_one_asked_for_since() {
+        let query = || Work::Query(vec![PathBuf::from(r"C:\a")], 0, 0);
+        let expand = Work::Menu(1, MenuAction::Expand(1), (0, 0));
+        let (first, second, third) = (query().turn(), query().turn(), expand.turn());
+        assert!(first < second && second < third);
+        assert_eq!(Work::Menu(1, MenuAction::Invoke(1), (0, 0)).turn(), 0);
+        // No window of this process: the last one gets there, the first one is let go of before.
+        let empty = || ShellMenu {
+            session: u64::MAX,
+            ..ShellMenu::default()
+        };
+        assert!(publish(0, first, empty(), 0, 0).is_ok());
+        assert!(publish(0, third, empty(), 0, 0).is_err());
+    }
+
     #[test]
     fn delete_key_distinguishes_recycle_permanent_and_repeats() {
         for ctrl in [true, false] {

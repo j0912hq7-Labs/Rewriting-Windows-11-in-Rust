@@ -47,7 +47,7 @@ pub(super) fn update_uri(text: &str) -> bool {
         return false;
     };
     name == "update"
-        || include_str!("settings_search/visibility.txt")
+        || include_str!("update_entries/hidden_pages.txt")
             .trim()
             .strip_prefix("hide:")
             .is_some_and(|list| list.split(';').any(|entry| entry == name))
@@ -230,13 +230,13 @@ mod tests {
         if !applies() {
             return;
         }
-        let pages = include_str!("settings_search/visibility.txt")
+        let pages = include_str!("update_entries/hidden_pages.txt")
             .trim()
             .strip_prefix("hide:")
             .unwrap();
-        assert_eq!(pages.split(';').count(), 44);
-        assert_eq!(pages.split(';').collect::<std::collections::BTreeSet<_>>().len(), 44);
-        assert_eq!(pages, concat!("windowsupdate;windowsupdate-action;windowsupdate-activehours;windowsupdate-anotheruser;windowsupdate-history;windowsupdate-ipu;windowsupdate-optionalupdates;windowsupdate-options;windowsupdate-restartoptions;windowsupdate-uninstallupdates;windowsupdate-seekerondemand;windowsupdate-ux;windowsupdate-allowupdateservice;windowsinsider;windowsinsider-optin;delivery-optimization;delivery-optimization-activity;delivery-optimization-advanced;recovery;troubleshoot;a9;recall;recall-advanced;clicktodo;aicomponents;personalization-copilot;personalization-textinput-copilot-hardwarekey;privacy-backgroundaitasks;agenttools;privacy-agenttools;maps;maps-downloadmaps;crossdevice;mobile-devices;mobile-devices-addphone;mobile-devices-addphone-direct;system-resume",";windowsdefender;findmydevice",";privacy-systemaimodels;appactions;security-baseline;security-virusandthreatprotection;security-deviceprotection"));
+        assert_eq!(pages.split(';').count(), 39);
+        assert_eq!(pages.split(';').collect::<std::collections::BTreeSet<_>>().len(), 39);
+        assert_eq!(pages, concat!("windowsupdate;windowsupdate-action;windowsupdate-activehours;windowsupdate-anotheruser;windowsupdate-history;windowsupdate-ipu;windowsupdate-optionalupdates;windowsupdate-options;windowsupdate-restartoptions;windowsupdate-uninstallupdates;windowsupdate-seekerondemand;windowsupdate-ux;windowsupdate-allowupdateservice;windowsinsider;windowsinsider-optin;delivery-optimization;delivery-optimization-activity;delivery-optimization-advanced;recovery;troubleshoot;a9;recall;recall-advanced;clicktodo;aicomponents;personalization-copilot;personalization-textinput-copilot-hardwarekey;privacy-backgroundaitasks;agenttools;privacy-agenttools;maps;maps-downloadmaps",";windowsdefender;findmydevice",";privacy-systemaimodels;appactions;security-baseline;security-virusandthreatprotection;security-deviceprotection"));
         for hidden in ["ms-settings:windowsdefender", "MS-SETTINGS:FindMyDevice?source=Control"] {
             assert!(virtual_entry(hidden), "{hidden}");
         }
@@ -244,6 +244,9 @@ mod tests {
             "windowsdefender-alt:", "ms-windows-store://downloadsandupdates",
             "ms-settings:display", "ms-settings:regionlanguage", "ms-settings:optionalfeatures",
             "ms-settings:typing", "ms-settings:windowsdefender-other", "ms-settings:findmydevice-extra",
+            "ms-settings:about", "ms-settings:crossdevice", "ms-settings:mobile-devices",
+            "ms-settings:mobile-devices-addphone", "ms-settings:mobile-devices-addphone-direct",
+            "ms-settings:system-resume", r"shell:AppsFolder\Microsoft.YourPhone_8wekyb3d8bbwe!App",
         ] {
             assert!(!virtual_entry(kept), "{kept}");
         }
@@ -251,12 +254,10 @@ mod tests {
             assert!(virtual_entry(&format!("ms-settings:{name}?from=Start")));
             assert!(!virtual_entry(&format!("ms-settings:{name}-unrelated")));
         }
-        for name in ["Microsoft.Copilot", "Microsoft.YourPhone"] {
-            let cmd = format!(r"shell:AppsFolder\{name}_8wekyb3d8bbwe!App");
-            assert!(virtual_entry(&cmd));
-            assert!(!virtual_entry(&format!("{cmd} --settings")));
-            assert!(!virtual_entry(&format!(r"C:\Users\qa\{name}.txt")));
-        }
+        let copilot = r"shell:AppsFolder\Microsoft.Copilot_8wekyb3d8bbwe!App";
+        assert!(virtual_entry(copilot));
+        assert!(!virtual_entry(&format!("{copilot} --settings")));
+        assert!(!virtual_entry(r"C:\Users\qa\Microsoft.Copilot.txt"));
         for id in ["Microsoft.WindowsStore", "Microsoft.GamingApp", "MSTeams", "Microsoft.MicrosoftOfficeHub"] {
             assert!(!virtual_entry(&format!(r"shell:AppsFolder\{id}_8wekyb3d8bbwe!App")));
         }

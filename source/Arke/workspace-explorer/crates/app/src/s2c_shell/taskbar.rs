@@ -10,65 +10,70 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use parking_lot::Mutex;
 use s2c_ipc_contract::ThemeTokens;
 
 use super::ffi::{
-    AppendMenuW, BeginPaint, BitBlt, COPYDATASTRUCT, CS_DBLCLKS,
-    CallNextHookEx, ClientToScreen, CloseHandle, CopyIcon, CreateCompatibleBitmap,
-    CreateCompatibleDC, CreatePen, CreatePopupMenu, CreateSolidBrush, CreateWindowExW, DI_NORMAL,
-    DT_CENTER, DT_LEFT, DefWindowProcW, DeleteDC, DeleteObject, DeregisterShellHookWindow,
-    DestroyIcon, DestroyMenu, DestroyWindow, DrawIconEx, EndPaint, EnumWindows, FillRect, FW_BOLD,
-    FW_MEDIUM, FW_NORMAL, FW_SEMIBOLD, GCLP_HICON, GCLP_HICONSM, GW_OWNER, GWL_EXSTYLE, GWL_STYLE,
-    GetAsyncKeyState, GetClassLongPtrW, GetClassNameW, GetClientRect, GetCurrentProcessId,
-    GetForegroundWindow, GetLocalTime, GetModuleHandleW,
-    GetSystemMetrics, GetTickCount64, GetWindow, GetWindowLongW, GetWindowTextW,
-    GetWindowThreadProcessId, HHOOK,
-    HICON, HWND, HWND_TOPMOST, HSHELL_FLASH, HSHELL_REDRAW, HSHELL_RUDEAPPACTIVATED,
-    HSHELL_WINDOWACTIVATED, HSHELL_WINDOWCREATED, HSHELL_WINDOWDESTROYED, ICON_BIG, ICON_SMALL,
-    ICON_SMALL2, InvalidateRect, IsIconic, IsWindow, IsWindowVisible,
-    IsZoomed, KBDLLHOOKSTRUCT, KillTimer, LPARAM, LRESULT, LineTo, LoadCursorW,
-    MF_SEPARATOR, MF_STRING, MOD_NOREPEAT, MOD_WIN, MoveToEx, OpenProcess, PAINTSTRUCT, POINT,
-    PROCESS_TERMINATE, PS_SOLID, PostMessageW, PostQuitMessage, RECT, RegisterClassExW,
-    RegisterHotKey, RegisterShellHookWindow, RegisterWindowMessageW, SC_MAXIMIZE, SC_MINIMIZE,
-    SC_RESTORE, SC_TASKLIST, SMTO_ABORTIFHUNG, SM_CXSCREEN, SM_CYSCREEN, SPIF_SENDCHANGE,
-    SPI_SETWORKAREA, SRCCOPY, SWP_SHOWWINDOW, SW_MINIMIZE, SW_RESTORE, SW_SHOW, SYSTEMTIME,
-    SelectObject, SendMessageTimeoutW, SetBkMode, SetForegroundWindow, SetTimer, SetWindowPos,
-    SetWindowsHookExW, ShowWindow, SystemParametersInfoW, TPM_BOTTOMALIGN, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, TRANSPARENT, TerminateProcess, TrackPopupMenu, UnhookWindowsHookEx,
-    UnregisterHotKey, UpdateWindow, VK_LWIN, VK_PAUSE, VK_RWIN, WH_KEYBOARD_LL,
-    WM_APP_S2C_OPEN_START, WM_APP_S2C_PROBE_TRAY_COUNT, WM_APP_S2C_REFRESH_DESKTOP,
-    WM_APP_S2C_TOGGLE_START, WM_APP_S2C_TOGGLE_THEME, WM_CLOSE, WM_CONTEXTMENU, WM_COPYDATA,
-    WM_DESTROY, WM_DISPLAYCHANGE, WM_ERASEBKGND, WM_EXPLORER_EXIT, WM_GETICON, WM_HOTKEY,
-    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP,
-    WM_SETTINGCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WNDCLASSEXW, WPARAM,
-    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE, draw_text_line, fill_round_rect, from_wide_nul,
-    get_path_icon, get_taskman_window, is_light_system_theme, is_window_cloaked, make_font,
-    open_run_dialog, query_process_image_basename_lower, set_light_theme, set_taskman_window,
-    set_window_dark_and_round, shell_launch, shell_launch_verb, sync_uxtheme_menu_mode,
-    track_mouse_leave, wide, ChangeWindowMessageFilterEx, PROCESS_QUERY_LIMITED_INFORMATION,
-    QueryFullProcessImageNameW, ReleaseCapture, SetCapture, WM_APP,
+    AppendMenuW, BeginPaint, BitBlt, COPYDATASTRUCT, CS_DBLCLKS, ChangeWindowMessageFilterEx,
+    ClientToScreen, CloseHandle, CreateCompatibleBitmap, CreateCompatibleDC, CreatePen,
+    CreatePopupMenu, CreateSolidBrush, CreateWindowExW, DI_NORMAL, DT_CENTER, DT_LEFT,
+    DefWindowProcW, DeleteDC, DeleteObject, DeregisterShellHookWindow, DestroyIcon, DestroyMenu,
+    DestroyWindow, DrawIconEx, EndPaint, EnumWindows, FW_BOLD, FW_MEDIUM, FW_NORMAL, FW_SEMIBOLD,
+    FillRect, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAsyncKeyState, GetClassNameW, GetClientRect,
+    GetForegroundWindow, GetLocalTime, GetModuleHandleW, GetSystemMetrics, GetTickCount64,
+    GetWindow, GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, HICON, HSHELL_FLASH,
+    HSHELL_REDRAW, HSHELL_RUDEAPPACTIVATED, HSHELL_WINDOWACTIVATED, HSHELL_WINDOWCREATED,
+    HSHELL_WINDOWDESTROYED, HWND, HWND_TOPMOST, InvalidateRect, IsIconic, IsWindow,
+    IsWindowVisible, IsZoomed, KillTimer, LPARAM, LRESULT, LineTo, LoadCursorW, MF_SEPARATOR,
+    MF_STRING, MOD_NOREPEAT, MOD_WIN, MoveToEx, OpenProcess, PAINTSTRUCT, POINT,
+    PROCESS_QUERY_LIMITED_INFORMATION, PS_SOLID, PostMessageW, PostQuitMessage,
+    QueryFullProcessImageNameW, RECT, RegisterClassExW, RegisterHotKey, RegisterShellHookWindow,
+    RegisterWindowMessageW, ReleaseCapture, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SC_TASKLIST,
+    SM_CXSCREEN, SM_CYSCREEN, SPI_SETWORKAREA, SPIF_SENDCHANGE, SRCCOPY, SW_MINIMIZE, SW_RESTORE,
+    SW_SHOW, SWP_SHOWWINDOW, SYSTEMTIME, SelectObject, SetBkMode, SetCapture, SetForegroundWindow,
+    SetTimer, SetWindowPos, ShowWindow, SystemParametersInfoW, TPM_BOTTOMALIGN, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, TRANSPARENT, UnregisterHotKey, UpdateWindow, VK_LWIN, VK_PAUSE, VK_RWIN,
+    WM_APP, WM_APP_S2C_OPEN_START, WM_APP_S2C_PROBE_TRAY_COUNT, WM_APP_S2C_REFRESH_DESKTOP,
+    WM_APP_S2C_TOGGLE_START, WM_APP_S2C_TOGGLE_THEME, WM_COPYDATA, WM_DESTROY,
+    WM_DISPLAYCHANGE, WM_ERASEBKGND, WM_EXPLORER_EXIT, WM_HOTKEY, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSELEAVE, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SYSCOMMAND, WM_TIMER,
+    WNDCLASSEXW, WPARAM, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE, draw_text_line, fill_round_rect,
+    from_wide_nul, get_path_icon, get_taskman_window, is_light_system_theme, is_window_cloaked,
+    make_font, open_run_dialog, set_light_theme, set_taskman_window, set_window_dark_and_round,
+    shell_launch, shell_launch_verb, sync_uxtheme_menu_mode, track_mouse_leave, wide,
 };
 use super::flyouts::{self, FlyoutKind};
 use super::l10n;
 use super::chord_release::{Goal as ChordGoal, Pending as PendingChord, Step as ChordStep};
 use super::net_flyout;
+use super::shell_loop;
 mod action_center;
+mod app_command;
+mod bubble;
+mod fullscreen;
+mod more_keys;
+mod numbers;
+mod picture;
+#[cfg(test)]
+mod stage;
+mod switcher;
+mod taskband;
+mod tray;
+mod walk;
+mod window_icon;
 use super::start_menu;
 use super::session::{self, PowerAction};
 use super::minimize_keys;
 use super::keyboard::picker;
-use super::window_cycle::{Desktop, Request, Transition, Window, WindowCycle};
+use super::window_cycle::{Desktop, Others, Request, Transition, Window, WindowCycle};
 use super::taskbar_pins::{self, PinStore, WM_S2C_TASKBAR_PINS_CHANGED};
 
 const TIMER_SYNC: usize = 401;
 const TIMER_FOCUS: usize = 402;
 const TIMER_CHORD: usize = 403;
-const TIMER_START: usize = 404;
 const TASKBAR_HEIGHT_DIP: i32 = 44;
 /// Worker → UI: freshly loaded pins are waiting in [`PIN_RESULT`].
 const WM_S2C_PINS_LOADED: u32 = WM_APP + 0x263;
@@ -96,87 +101,52 @@ const HK_WIN_D: i32 = 3;
 const HK_WIN_X: i32 = 4;
 const HK_WIN_I: i32 = 6;
 const HK_WIN_PAUSE: i32 = 7;
+/// win32k keeps Win+Space for itself. `start_keys::hook` reports it, nobody registers it.
 const HK_WIN_SPACE: i32 = 8;
-const SHELL_HOTKEYS: [(i32, u32); 7] = [
+const SHELL_HOTKEYS: [(i32, u32); 6] = [
     (HK_WIN_E, b'E' as u32),
     (HK_WIN_R, b'R' as u32),
     (HK_WIN_D, b'D' as u32),
     (HK_WIN_X, b'X' as u32),
     (HK_WIN_I, b'I' as u32),
     (HK_WIN_PAUSE, VK_PAUSE),
-    (HK_WIN_SPACE, 0x20),
 ];
 
-// Set up shell chords on this thread before the immersive runtime starts.
-// A thread registration needs no HWND and leaves both key transitions with
-// USER32. When only the letter is consumed, the system can open Start on Win-up.
-const THREAD_WIN_X: i32 = 0x53a4;
-const THREAD_WIN_I: i32 = 0x53a6;
-const THREAD_CHORDS: [(i32, i32, u8); 2] = [
-    (THREAD_WIN_X, HK_WIN_X, b'X'),
-    (THREAD_WIN_I, HK_WIN_I, b'I'),
-];
+/// The immersive runtime takes these two when it starts first.
+const EARLY_HOTKEYS: [i32; 2] = [HK_WIN_X, HK_WIN_I];
 thread_local! {
-    static THREAD_KEYS: Cell<usize> = const { Cell::new(0) };
+    static EARLY_REGISTERED: Cell<usize> = const { Cell::new(0) };
 }
 
+/// Before the immersive runtime starts. `start_keys::inbox` forwards them to the taskbar.
 pub(super) fn register_shell_chords() {
+    let inbox = super::start_keys::inbox();
+    if inbox.is_null() {
+        return;
+    }
     let mut registered = 0;
-    for (thread_id, command, key) in THREAD_CHORDS {
-        // SAFETY: the null HWND registers this process-local ID on the current thread.
-        let ok = unsafe { RegisterHotKey(null_mut(), thread_id, MOD_WIN | MOD_NOREPEAT, u32::from(key)) } != 0;
-        if ok {
-            registered |= 1usize << command;
-            log::info!("s2c-chord: thread Win+{} registered=true", char::from(key));
+    for (id, vk) in SHELL_HOTKEYS {
+        if !EARLY_HOTKEYS.contains(&id) {
+            continue;
+        }
+        // SAFETY: a fixed ID on a window of this thread.
+        if unsafe { RegisterHotKey(inbox, id, MOD_WIN | MOD_NOREPEAT, vk) } != 0 {
+            registered |= 1usize << id;
         } else {
-            let err = std::io::Error::last_os_error();
-            log::info!("s2c-chord: thread Win+{} registered=false error={err}", char::from(key));
+            log::info!("s2c-chord: early id={id} not granted: {}", std::io::Error::last_os_error());
         }
     }
-    THREAD_KEYS.set(registered);
+    log::info!("s2c-chord: early hotkeys mask={registered:#x}");
+    EARLY_REGISTERED.set(registered);
+    more_keys::register_early(inbox);
 }
-
-pub(super) fn route_thread_hotkey(msg: &mut super::ffi::MSG, tray: HWND) {
-    let state = if WIN_KEY_HELD.load(Ordering::Acquire) {
-        super::start_keys::WinState::Down
-    } else {
-        super::start_keys::WinState::Up
-    };
-    super::start_keys::route(msg, tray, state);
-    if msg.message != WM_HOTKEY || !msg.hwnd.is_null() || tray.is_null() {
-        return;
-    }
-    let code = msg.l_param as u32;
-    if code & (0xffff & !MOD_NOREPEAT) != MOD_WIN {
-        return;
-    }
-    for (thread_id, command, key) in THREAD_CHORDS {
-        if THREAD_KEYS.get() & (1usize << command) != 0
-            && msg.w_param == thread_id as usize && code >> 16 == u32::from(key)
-        {
-            msg.hwnd = tray;
-            msg.w_param = command as usize;
-            return;
-        }
-    }
-}
-
-const SHELLTRAYDATA_SIGNATURE: u32 = 0x3475_3423;
-const NIM_ADD: u32 = 0;
-const NIM_MODIFY: u32 = 1;
-const NIM_DELETE: u32 = 2;
-const NIM_SETVERSION: u32 = 4;
-const NIF_MESSAGE: u32 = 0x01;
-const NIF_ICON: u32 = 0x02;
-const NIF_TIP: u32 = 0x04;
-const NIF_STATE: u32 = 0x08;
-const NIS_HIDDEN: u32 = 0x01;
 
 #[derive(Clone, PartialEq)]
 struct TaskItem {
     hwnd: HWND,
     title: String,
-    icon: HICON,
+    /// The window's own. `None` when it has none that can be seen.
+    icon: Option<std::rc::Rc<picture::Picture>>,
     /// Presentation only. Never use this path for launch or pin identity.
     fallback_icon: Option<&'static str>,
     active: bool,
@@ -268,32 +238,14 @@ pub(crate) fn drop_index_for(groups: &[(usize, i32, i32)], dragged: usize, x: i3
         .count()
 }
 
-struct TrayIconEntry {
-    hwnd: HWND,
-    uid: u32,
-    callback_msg: u32,
-    version: u32,
-    icon: HICON,
-    tip: String,
-    hidden: bool,
-}
-
-impl Drop for TrayIconEntry {
-    fn drop(&mut self) {
-        if !self.icon.is_null() {
-            unsafe {
-                let _ = DestroyIcon(self.icon);
-            }
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BarHit {
     StartButton,
     QuickExplorer,
     TaskBtn(usize),
     PinBtn(usize),
+    /// The list of what has no room.
+    MoreBtn,
     ThirdPartyTray(usize),
     ImeBtn,
     NetBtn,
@@ -317,7 +269,9 @@ struct TaskbarState {
     explorer_icon: HICON,
     tasks: Vec<TaskItem>,
     task_icons: super::menu_icons::MenuIcons,
-    tray_icons: Vec<TrayIconEntry>,
+    tray_icons: tray::Icons,
+    /// The icon that has the pressed mouse button.
+    tray_press: Option<tray::Who>,
     hits: Vec<(RECT, BarHit)>,
     hover: Option<usize>,
     ime_label: String,
@@ -330,7 +284,13 @@ struct TaskbarState {
     pins: Vec<PinButton>,
     /// `(pin index, rect)` of every pin group drawn in the last paint (display order).
     pin_groups: Vec<(usize, RECT)>,
+    /// What had no room in the last paint.
+    more: Vec<Slot>,
     press: Option<Press>,
+    /// The keyboard is on the taskbar.
+    walk: Option<walk::Walk>,
+    /// The keyboard went from there into a menu or a panel, and into no other window since.
+    opened_from: Option<walk::Walk>,
     tick: u32,
     last_minute: u16,
     last_glyph: Option<net_flyout::NetGlyph>,
@@ -347,70 +307,68 @@ impl Drop for TaskbarState {
 }
 
 thread_local! {
-    static PREVIOUS_LAYOUT: Cell<Option<super::keyboard::BeforeSwitch>> = const { Cell::new(None) };
     static RELEASE_CHORD: Cell<Option<PendingChord>> = const {Cell::new(None)};
     static RETURN_FOCUS: Cell<Option<super::foreground::ReturnFocus>> = const {Cell::new(None)};
+    /// Threads that did not answer during this show-desktop request. Each is asked only once.
+    static SILENT: RefCell<Vec<u32>> = const {RefCell::new(Vec::new())};
     static FRAME_TASKS: RefCell<HashMap<Window, (String, String)>> = RefCell::new(HashMap::new());
     static SHOW_DESKTOP: WindowCycle = const { WindowCycle::new() };
+    static OTHERS: WindowCycle = const { WindowCycle::new() };
     static MINIMIZE_KEYS: Cell<minimize_keys::Bindings> = const { Cell::new(minimize_keys::Bindings::None) };
     static RESTORE_MINIMIZED_LAYOUT: Cell<bool> = const { Cell::new(false) };
     static SYNC_ACTIVE: Cell<bool> = const { Cell::new(false) };
     static TASKBAR: RefCell<Option<TaskbarState>> = const { RefCell::new(None) };
 }
 
-static SYSTEM_HOTKEYS: AtomicUsize = AtomicUsize::new(0);
-static FALLBACK_HELD: AtomicUsize = AtomicUsize::new(0);
-static WIN_KEY_HOOK: AtomicUsize = AtomicUsize::new(0);
 static WIN_KEY_TRAY_HWND: AtomicUsize = AtomicUsize::new(0);
-static WIN_KEY_HELD: AtomicBool = AtomicBool::new(false);
-static WIN_KEY_COMBO: AtomicBool = AtomicBool::new(false);
-static LAST_START_TOGGLE_MS: AtomicU64 = AtomicU64::new(0);
 
-fn debounced_toggle_start(hwnd: HWND) {
-    debounced_start_request(hwnd, None);
-}
-
-fn debounced_start_request(hwnd: HWND, request: Option<super::start_handoff::Request>) {
-    let now = unsafe { GetTickCount64() };
-    let prev = LAST_START_TOGGLE_MS.load(Ordering::Acquire);
-    if now.saturating_sub(prev) < 140 {
+/// Open or close Start for a key. Every route ends here.
+fn start_request(hwnd: HWND, source: super::start_keys::Source, time: u32) {
+    let again = match source {
+        super::start_keys::Source::Key => (super::start_keys::BY_KEY, time as LPARAM),
+        super::start_keys::Source::System => (0, 0),
+    };
+    if shell_loop::leave_menu(hwnd, WM_APP_S2C_TOGGLE_START, again.0, again.1) {
         return;
     }
-    LAST_START_TOGGLE_MS.store(now, Ordering::Release);
-    start_menu::toggle_from(hwnd, request);
-    unsafe {
-        let _ = InvalidateRect(hwnd, null(), 0);
+    if super::start_keys::accept(source, time) {
+        cancel_chord(hwnd);
+        start_menu::toggle_by_key();
+        super::start_keys::finished();
+        // SAFETY: redraw the Start button of the live taskbar.
+        unsafe { let _ = InvalidateRect(hwnd, null(), 0); }
     }
+    super::start_keys::keyboard_settled();
 }
 
 pub(super) fn owns_primary_tray(hwnd: HWND) -> bool {
     !hwnd.is_null() && WIN_KEY_TRAY_HWND.load(Ordering::Acquire) == hwnd as usize
 }
 
-pub(super) fn refresh_logo_registration(hwnd: HWND) {
-    if owns_primary_tray(hwnd) && WIN_KEY_HOOK.load(Ordering::Acquire) != 0 {
-        super::start_keys::logo::update(hwnd, true);
+/// A menu closed and nothing was chosen in it.
+pub(super) fn menu_left(owner: HWND) {
+    if owns_primary_tray(owner)
+        // SAFETY: the window of this thread that has the keyboard.
+        && unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() }.0 == owner
+    {
+        walk::again(owner);
     }
 }
 
-fn pending_start_tap(hwnd: HWND) {
-    let request = super::start_handoff::take_win();
-    if !super::start_keys::take_pending() {
-        return;
-    }
-    if request.is_none() && super::installation::native_desktop() {
-        return;
-    }
-    log::info!("s2c-start: Win-up compatibility route");
-    debounced_start_request(hwnd, request);
-}
+/// `SHQueryUserNotificationState` asks the taskbar with this message and gives its answer to the
+/// program. Without one the program gets 0, which stands for nothing, and may never notify.
+const WM_NOTIFICATION_STATE: u32 = 0x4EF;
 
-fn native_ctrl_escape(hwnd: HWND, time: u32, route: &'static str) {
-    if let Some(origin) = super::start_keys::take_exact(time) {
-        log::info!("s2c-start: exact Ctrl+Esc route={route}");
-        let request = super::start_handoff::Request::ctrl_escape(origin, time);
-        debounced_start_request(hwnd, Some(request));
-    }
+fn notification_state(present: bool, full_screen: bool) -> LRESULT {
+    use windows::Win32::UI::Shell::{QUNS_ACCEPTS_NOTIFICATIONS, QUNS_BUSY, QUNS_NOT_PRESENT};
+    let state = if !present {
+        QUNS_NOT_PRESENT
+    } else if full_screen {
+        QUNS_BUSY
+    } else {
+        QUNS_ACCEPTS_NOTIFICATIONS
+    };
+    state.0 as LRESULT
 }
 
 /// Confirm taskbar ownership after the runtime and the shell windows are ready.
@@ -421,152 +379,10 @@ pub fn reassert_taskman_ownership() {
     }
 }
 
-fn map_win_shell_chord_vk(vk: u32) -> Option<i32> {
-    SHELL_HOTKEYS.iter().find_map(|&(id, key)| (key == vk).then_some(id))
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum HotkeyPath { System, Compatibility, Repeat }
-
-fn hotkey_down(id: i32, registered: usize, held: &AtomicUsize) -> HotkeyPath {
-    let bit = 1usize << id;
-    if registered & bit != 0 {
-        HotkeyPath::System
-    } else if held.fetch_or(bit, Ordering::AcqRel) & bit == 0 {
-        HotkeyPath::Compatibility
-    } else {
-        HotkeyPath::Repeat
-    }
-}
-
 /// Reserved chords must reach USER32 as a whole. Swallowing X or Space
 /// alone turns Win-up into a bare Windows key in the shell broker.
-fn observe_reserved(id:i32) -> bool {
+fn observe_reserved(id: i32) -> bool {
     matches!(id, HK_WIN_SPACE | HK_WIN_X)
-}
-
-fn hotkey_up(id: i32, held: &AtomicUsize) -> bool {
-    let bit = 1usize << id;
-    held.fetch_and(!bit, Ordering::AcqRel) & bit != 0
-}
-
-/// Let USER32 deliver registered chords, including both key transitions. If
-/// we swallow the letter, Windows may interpret Win-up as a bare Win and
-/// activate SearchHost. Only an unavailable chord uses the compatibility path.
-/// This hook never dispatches a shell action synchronously.
-unsafe extern "system" fn win_key_ll_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-    if code >= 0 && l != 0 {
-        let kb = unsafe { &*(l as *const KBDLLHOOKSTRUCT) };
-        let msg = w as u32;
-        let is_win = kb.vk_code == VK_LWIN || kb.vk_code == VK_RWIN;
-        if kb.vk_code == super::ffi::VK_ESCAPE as u32
-            && matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP)
-            && super::start_keys::escape(
-                WIN_KEY_TRAY_HWND.load(Ordering::Acquire) as HWND,
-                matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN),
-                kb.flags, kb.time,
-            )
-        {
-            return 1;
-        }
-        match msg {
-            WM_KEYDOWN | WM_SYSKEYDOWN => {
-                if kb.vk_code == super::ffi::VK_ESCAPE as u32
-                    && start_menu::pending_escape()
-                    && !WIN_KEY_HELD.load(Ordering::Acquire)
-                    && [0x10, 0x11, 0x12].into_iter().all(|key| {
-                        // SAFETY: only bare Esc can dismiss an unowned popup.
-                        (unsafe { GetAsyncKeyState(key) }) >= 0
-                    })
-                {
-                    let tray = WIN_KEY_TRAY_HWND.load(Ordering::Acquire) as HWND;
-                    if !tray.is_null() {
-                        // SAFETY: never consume Esc. Queue only dismissal on
-                        // the shell's own thread and pass the event onward.
-                        unsafe { let _ = PostMessageW(tray, WM_APP_S2C_TOGGLE_START, 2, 0); }
-                    }
-                }
-                if is_win {
-                    if !WIN_KEY_HELD.swap(true, Ordering::AcqRel) {
-                        super::start_keys::logo::down(kb.vk_code, kb.flags);
-                        super::start_handoff::win_down(kb.flags);
-                        let modified = [0x10, 0x11, 0x12].into_iter().any(|key| {
-                            // SAFETY: the known virtual keys query only Shift, Ctrl and Alt.
-                            (unsafe { GetAsyncKeyState(key) }) < 0
-                        });
-                        WIN_KEY_COMBO.store(modified, Ordering::Release);
-                        FALLBACK_HELD.store(0, Ordering::Release);
-                    }
-                } else {
-                    let async_win = (unsafe { GetAsyncKeyState(VK_LWIN as i32) } as u16 & 0x8000) != 0
-                        || (unsafe { GetAsyncKeyState(VK_RWIN as i32) } as u16 & 0x8000) != 0;
-                    if WIN_KEY_HELD.load(Ordering::Acquire) || async_win {
-                        WIN_KEY_HELD.store(true, Ordering::Release);
-                        WIN_KEY_COMBO.store(true, Ordering::Release);
-                        let ctrl = (unsafe { GetAsyncKeyState(0x11) } as u16 & 0x8000) != 0;
-                        let alt = (unsafe { GetAsyncKeyState(0x12) } as u16 & 0x8000) != 0;
-                        let shift = (unsafe { GetAsyncKeyState(0x10) } as u16 & 0x8000) != 0;
-                        if !ctrl
-                            && !alt
-                            && !shift
-                            && let Some(hk_id) = map_win_shell_chord_vk(kb.vk_code)
-                        {
-                            let tray = WIN_KEY_TRAY_HWND.load(Ordering::Acquire) as HWND;
-                            if !tray.is_null() {
-                                match hotkey_down(hk_id, SYSTEM_HOTKEYS.load(Ordering::Acquire), &FALLBACK_HELD) {
-                                    HotkeyPath::System => {}
-                                    HotkeyPath::Repeat if observe_reserved(hk_id) => {}
-                                    HotkeyPath::Repeat => return 1,
-                                    HotkeyPath::Compatibility => {
-                                        if hk_id==HK_WIN_SPACE {
-                                            PREVIOUS_LAYOUT.set(super::keyboard::before_switch());
-                                        }
-                                        if unsafe {PostMessageW(tray,WM_HOTKEY,hk_id as WPARAM,0)}==0 {
-                                            hotkey_up(hk_id,&FALLBACK_HELD);
-                                            if hk_id==HK_WIN_SPACE {PREVIOUS_LAYOUT.set(None);}
-                                        } else if !observe_reserved(hk_id) {
-                                            return 1;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            WM_KEYUP | WM_SYSKEYUP => {
-                if is_win {
-                    let was_held = WIN_KEY_HELD.swap(false, Ordering::AcqRel);
-                    let was_combo = WIN_KEY_COMBO.swap(false, Ordering::AcqRel);
-                    let gesture = if was_held && !was_combo {
-                        super::start_keys::Gesture::Tap
-                    } else {
-                        super::start_keys::Gesture::Chord
-                    };
-                    super::start_handoff::win_up(gesture, kb.flags, kb.time);
-                    super::start_keys::logo::up(kb.vk_code, kb.flags, kb.time, gesture);
-                    super::start_keys::win_up(kb.time, gesture);
-                    if super::start_keys::pending(kb.time) {
-                        let tray = WIN_KEY_TRAY_HWND.load(Ordering::Acquire) as HWND;
-                        if !tray.is_null() {
-                            // SAFETY: fixed event on our own queue. Pass both Win
-                            // transitions through USER32, including on failure.
-                            if unsafe { PostMessageW(tray, WM_APP_S2C_TOGGLE_START, 1, kb.time as isize) } != 0 {
-                                super::start_keys::activation::paired_tap(tray, kb.time);
-                            }
-                        }
-                    }
-                } else if let Some(id) = map_win_shell_chord_vk(kb.vk_code)
-                    && hotkey_up(id, &FALLBACK_HELD)
-                    && !observe_reserved(id)
-                {
-                    return 1;
-                }
-            }
-            _ => {}
-        }
-    }
-    unsafe { CallNextHookEx(null_mut(), code, w, l) }
 }
 
 fn s(dpi: i32, dip: i32) -> i32 {
@@ -617,6 +433,8 @@ fn resync_taskbar_metrics(hwnd: HWND, forced_dpi: Option<i32>) {
         unsafe {
             let _ = SetWindowPos(hwnd, HWND_TOPMOST, 0, sh - bar_h, sw, bar_h, SWP_SHOWWINDOW | super::ffi::SWP_NOACTIVATE);
         }
+        fullscreen::raised();
+        fullscreen::follow(hwnd);
     }
     unsafe {
         let _ = InvalidateRect(hwnd, null(), 0);
@@ -719,29 +537,27 @@ pub fn create_taskbar_window() -> HWND {
     let _ = set_taskman_window(hwnd);
     taskbar_minimized_layout(true);
     WIN_KEY_TRAY_HWND.store(hwnd as usize, Ordering::Release);
-    let hhook = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, win_key_ll_proc, hinst, 0) };
-    if !hhook.is_null() {
-        WIN_KEY_HOOK.store(hhook as usize, Ordering::Release);
-        super::start_keys::logo::update(hwnd, true);
-        log::info!("s2c-shell: installed 24H2 WH_KEYBOARD_LL Win-chord & bare-Win coordinator");
-    }
     unsafe {
         let _ = RegisterShellHookWindow(hwnd);
     }
     let shell_hook_msg = unsafe { RegisterWindowMessageW(wide("SHELLHOOK").as_ptr()) };
 
-    let mut registered = 0usize;
+    let mut registered = EARLY_REGISTERED.get();
+    // win32k answers Win+Space itself, so it is always read from the key stream.
+    let mut replaced = vec![super::start_keys::Chord { id: HK_WIN_SPACE, vk: 0x20, shared: true }];
     for (id, vk) in SHELL_HOTKEYS {
-        // SAFETY: a thread registration and a tray registration are exclusive.
-        if THREAD_KEYS.get() & (1usize << id) != 0
+        // SAFETY: a fixed ID on the taskbar window this thread has just created.
+        if registered & (1usize << id) != 0
             || unsafe { RegisterHotKey(hwnd, id, MOD_WIN | MOD_NOREPEAT, vk) } != 0
         {
             registered |= 1usize << id;
         } else {
-            log::info!("s2c-shell: RegisterHotKey id={id} error={}", std::io::Error::last_os_error());
+            log::info!("s2c-shell: hotkey id={id} not granted, read from the key stream: {}", std::io::Error::last_os_error());
+            replaced.push(super::start_keys::Chord { id, vk, shared: observe_reserved(id) });
         }
     }
-    SYSTEM_HOTKEYS.store(registered, Ordering::Release);
+    replaced.extend(more_keys::register_late(hwnd));
+    super::start_keys::hook::start(hwnd, !super::installation::has_inbox_start(), replaced);
     // The native runtime has already had its opportunity. Never add N to
     // SHELL_HOTKEYS: an unavailable notification key must stay with its owner.
     action_center::register(hwnd);
@@ -781,7 +597,8 @@ pub fn create_taskbar_window() -> HWND {
             explorer_icon,
             tasks: Vec::new(),
             task_icons: super::menu_icons::MenuIcons::default(),
-            tray_icons: Vec::new(),
+            tray_icons: tray::Icons::default(),
+            tray_press: None,
             hits: Vec::new(),
             hover: None,
             ime_label: detect_ime_label(),
@@ -793,7 +610,10 @@ pub fn create_taskbar_window() -> HWND {
             bat_status: flyouts::query_battery_status(),
             pins: Vec::new(),
             pin_groups: Vec::new(),
+            more: Vec::new(),
             press: None,
+            walk: None,
+            opened_from: None,
             tick: 0,
             last_minute: u16::MAX,
             last_glyph: None,
@@ -813,6 +633,7 @@ pub fn create_taskbar_window() -> HWND {
     request_pin_reload(hwnd);
     start_pin_watcher(hwnd);
     net_flyout::request_tray_probe();
+    taskband::attach(hwnd);
     sync_task_windows();
 
     // SAFETY: our window is initialized and all coordinates are in screen pixels.
@@ -820,8 +641,9 @@ pub fn create_taskbar_window() -> HWND {
         let _ = SetWindowPos(hwnd, HWND_TOPMOST, 0, sh - bar_h, sw, bar_h, SWP_SHOWWINDOW | super::ffi::SWP_NOACTIVATE);
         let _ = ShowWindow(hwnd, super::ffi::SW_SHOWNOACTIVATE);
         let _ = UpdateWindow(hwnd);
-        let _ = SetTimer(hwnd, TIMER_SYNC, 250, null());
+        let _ = SetTimer(hwnd, TIMER_SYNC, shell_loop::TICK_MS, null());
     }
+    fullscreen::raised();
     hwnd
 }
 
@@ -835,26 +657,12 @@ fn release_minimize_key(hwnd: HWND, id: i32) -> bool {
 }
 
 pub fn destroy_taskbar() {
+    // Destroys the window behind the early hotkeys, which ends their registration.
     super::start_keys::release();
-    super::start_handoff::clear();
+    let early = EARLY_REGISTERED.replace(0);
     super::restore_stack::cancel();
-    let thread_keys = THREAD_KEYS.replace(0);
-    for (thread_id, command, _) in THREAD_CHORDS {
-        if thread_keys & (1usize << command) != 0 {
-            // SAFETY: unregister precisely the IDs successfully registered by this thread.
-            unsafe { let _ = UnregisterHotKey(null_mut(), thread_id); }
-        }
-    }
     taskbar_minimized_layout(false);
-    let hhook = WIN_KEY_HOOK.swap(0, Ordering::AcqRel) as HHOOK;
-    if !hhook.is_null() {
-        unsafe {
-            let _ = UnhookWindowsHookEx(hhook);
-        }
-    }
     WIN_KEY_TRAY_HWND.store(0, Ordering::Release);
-    SYSTEM_HOTKEYS.store(0, Ordering::Release);
-    FALLBACK_HELD.store(0, Ordering::Release);
     let hwnd = TASKBAR.with(|c| c.borrow_mut().take().map(|st| st.hwnd));
     let bindings = MINIMIZE_KEYS.replace(minimize_keys::Bindings::None);
     if let Some(h) = hwnd
@@ -862,8 +670,11 @@ pub fn destroy_taskbar() {
         && unsafe { IsWindow(h) != 0 }
     {
         picker::shutdown(h);
+        switcher::close();
+        more_keys::release(h);
         action_center::release(h);
-        super::start_keys::logo::update(h, false);
+        bubble::close_all();
+        taskband::detach();
         bindings.release(|id| {
             release_minimize_key(h, id);
         });
@@ -871,10 +682,9 @@ pub fn destroy_taskbar() {
             let _ = KillTimer(h, TIMER_SYNC);
             let _ = KillTimer(h, TIMER_FOCUS);
             let _ = KillTimer(h, TIMER_CHORD);
-            let _ = KillTimer(h, TIMER_START);
             RELEASE_CHORD.set(None);
             for (id, _) in SHELL_HOTKEYS {
-                if thread_keys & (1usize << id) == 0 {
+                if early & (1usize << id) == 0 {
                     let _ = UnregisterHotKey(h, id);
                 }
             }
@@ -911,21 +721,21 @@ pub(super) fn start_return_target(front: HWND) -> Option<Window> {
     (first == Some(candidate)).then_some(target)
 }
 
-pub(super) fn return_from_start(menu: HWND, target: Window, stamp: u32) {
+pub(super) fn return_from_start(menu: HWND, target: Window) {
     let tray = WIN_KEY_TRAY_HWND.load(Ordering::Acquire) as HWND;
     let current = super::foreground::current();
     if current == target.hwnd as HWND {
         return;
     }
-    if super::start_focus::may_return(current as usize, menu as usize, tray as usize,
-            super::foreground::input_stamp(), stamp)
+    let visible = if is_window_cloaked(current) { null_mut() } else { current };
+    if super::start_focus::may_return(visible as usize, menu as usize, tray as usize,
+            super::desktop::desktop_hwnd() as usize)
         && ShellDesktop.is_minimized(target) == Some(false)
         && is_taskbar_window(target.hwnd as HWND)
         && super::foreground::current() == current
-        && super::foreground::input_stamp() == Some(stamp)
     {
         ShellDesktop.focus(target);
-        log::info!("s2c-start: escape return target={:#x} observed={:#x}",
+        log::info!("s2c-start: keyboard returned to target={:#x} observed={:#x}",
             target.hwnd, super::foreground::current() as usize);
     }
 }
@@ -959,9 +769,8 @@ fn poll_chord(tray: HWND) {
     // SAFETY: query key state from this timer, outside the low-level callback.
     let (held,front,now) = unsafe {
         let win_down = GetAsyncKeyState(VK_LWIN as i32)<0 || GetAsyncKeyState(VK_RWIN as i32)<0;
-        let key = match pending.goal { ChordGoal::Menu=>HK_WIN_X,ChordGoal::KeepInput=>HK_WIN_SPACE };
-        let key_down = FALLBACK_HELD.load(Ordering::Acquire) & (1usize << key) != 0;
-        (win_down || key_down,GetForegroundWindow(),GetTickCount64())
+        let key = match pending.goal { ChordGoal::Menu=>i32::from(b'X'),ChordGoal::KeepInput=>0x20 };
+        (win_down || GetAsyncKeyState(key)<0,GetForegroundWindow(),GetTickCount64())
     };
     let visible = if front.is_null() || is_window_cloaked(front) {None} else {ShellDesktop::identify(front)};
     let step = pending.poll(now,held,visible,ShellDesktop::identify(tray));
@@ -981,7 +790,7 @@ fn poll_chord(tray: HWND) {
             } else {false}
         }
         ChordStep::CheckLayout => {
-            if let Some(before)=PREVIOUS_LAYOUT.take() {
+            if let Some(before)=super::start_keys::hook::take_layout() {
                 let (bar, prior)=input_windows();
                 super::keyboard::complete_switch(before,bar,prior);
             }
@@ -1020,22 +829,6 @@ fn poll_chord(tray: HWND) {
 fn cycle_keyboard_layout() {
     let (tray, prior) = input_windows();
     super::keyboard::cycle(tray, prior);
-}
-
-fn dispatch_tray_mouse(th: HWND, uid: u32, cb: u32, version: u32, mouse_msg: u32, pt: POINT) {
-    if cb == 0 || th.is_null() {
-        return;
-    }
-    let (wparam, lparam) = if version >= 4 {
-        let xy = ((pt.x as u16) as usize) | (((pt.y as u16) as usize) << 16);
-        let mu = ((mouse_msg as u16) as isize) | (((uid as u16) as isize) << 16);
-        (xy, mu)
-    } else {
-        (uid as WPARAM, mouse_msg as LPARAM)
-    };
-    unsafe {
-        let _ = PostMessageW(th, cb, wparam, lparam);
-    }
 }
 
 /// A titled, visible and unowned top-level window can be an ordinary task
@@ -1115,6 +908,28 @@ pub(super) fn is_taskbar_window(hwnd: HWND) -> bool {
     unsafe { GetWindowTextW(hwnd, title_buf.as_mut_ptr(), title_buf.len() as i32) > 0 }
 }
 
+/// The windows with a button: those of [`task_windows`], unless a program said otherwise about its
+/// own window through `ITaskbarList`.
+fn windows_with_button() -> Vec<HWND> {
+    let mut windows = task_windows();
+    windows.retain(|&hwnd| taskband::wish(hwnd) != Some(false));
+    for hwnd in taskband::wanted() {
+        if has_button(hwnd) && !windows.contains(&hwnd) {
+            windows.push(hwnd);
+        }
+    }
+    windows
+}
+
+fn has_button(hwnd: HWND) -> bool {
+    match taskband::wish(hwnd) {
+        // SAFETY: a query for a handle that may be stale.
+        Some(true) => (unsafe { IsWindowVisible(hwnd) } != 0) && !is_window_cloaked(hwnd),
+        Some(false) => false,
+        None => is_taskbar_window(hwnd),
+    }
+}
+
 /// Resolves an exe path whose built-in Win32 icon serves as fallback for UWP `ApplicationFrameWindow`
 /// windows that return NULL for `WM_GETICON` / `GCLP_HICONSM` (such as Windows Settings).
 pub(crate) fn fallback_uwp_icon_source(class_name: &str, title: &str) -> Option<&'static str> {
@@ -1134,35 +949,13 @@ pub(crate) fn fallback_uwp_icon_source(class_name: &str, title: &str) -> Option<
     None
 }
 
-fn fetch_window_icon(hwnd: HWND, title: &str) -> (HICON, Option<&'static str>) {
-    let mut res: usize = 0;
-    for kind in [ICON_SMALL2, ICON_SMALL, ICON_BIG] {
-        // A timed out owner should not receive two more synchronous queries.
-        // SAFETY: no pointer is sent. The result slot belongs to USER32's caller.
-        if unsafe {
-            SendMessageTimeoutW(hwnd, WM_GETICON, kind, 0, SMTO_ABORTIFHUNG, 30, &mut res)
-        } == 0 {
-            break;
-        }
-        if res != 0 {
-            return (res as HICON, None);
-        }
-    }
-    let cls_sm = unsafe { GetClassLongPtrW(hwnd, GCLP_HICONSM) };
-    if cls_sm != 0 {
-        return (cls_sm as HICON, None);
-    }
-    let cls_bg = unsafe { GetClassLongPtrW(hwnd, GCLP_HICON) };
-    if cls_bg != 0 {
-        return (cls_bg as HICON, None);
-    }
-    let mut cls_buf = [0u16; 64];
-    let clen = unsafe { GetClassNameW(hwnd, cls_buf.as_mut_ptr(), cls_buf.len() as i32) };
-    if clen > 0 {
-        let cls = String::from_utf16_lossy(&cls_buf[..(clen as usize)]);
-        return (null_mut(), fallback_uwp_icon_source(&cls, title));
-    }
-    (null_mut(), None)
+/// [`fallback_uwp_icon_source`] for a window that has no icon.
+fn fallback_icon(hwnd: HWND, title: &str) -> Option<&'static str> {
+    let mut class = [0u16; 64];
+    // SAFETY: a buffer with its length.
+    let length = unsafe { GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32) };
+    let class = String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)]);
+    fallback_uwp_icon_source(&class, title)
 }
 
 thread_local! {
@@ -1267,9 +1060,9 @@ fn sampled_volume(refresh:bool) -> Option<(u32,bool)> {
     if refresh && !BUSY.swap(true,Ordering::AcqRel) {
         let started=std::thread::Builder::new().name("s2c-volume-probe".into()).spawn(||{
             let _com=taskbar_pins::ComGuard::init();
-            if let Some((level,mute))=flyouts::query_master_volume(){
-                LAST.store(level.min(100) | (u32::from(mute)<<8),Ordering::Release);
-            }
+            // Without an output device, or its service, there is no sound: the crossed-out icon.
+            let (level,mute)=flyouts::query_master_volume().unwrap_or((0,true));
+            LAST.store(level.min(100) | (u32::from(mute)<<8),Ordering::Release);
             BUSY.store(false,Ordering::Release);
         });
         if started.is_err(){BUSY.store(false,Ordering::Release);}
@@ -1279,7 +1072,7 @@ fn sampled_volume(refresh:bool) -> Option<(u32,bool)> {
 }
 
 fn sync_task_windows() {
-    // WM_GETICON and window positioning can synchronously notify the shell.
+    // Questions to windows and window positioning can synchronously notify the shell.
     // Coalesce nested refreshes. The repeating timer reconciles subsequent changes.
     if SYNC_ACTIVE.replace(true) {
         return;
@@ -1311,7 +1104,9 @@ fn sync_task_windows_once() {
     let mut timer = UiTimer::start();
     let fg = unsafe { GetForegroundWindow() };
     let mut collected: Vec<TaskItem> = Vec::new();
-    let windows = task_windows();
+    taskband::reading();
+    let windows = windows_with_button();
+    let mut icons = window_icon::Round::default();
     timer.stage("task.enumerate");
     for h in windows {
         let mut tbuf = [0u16; 256];
@@ -1321,7 +1116,8 @@ fn sync_task_windows_once() {
             continue;
         }
         let title = String::from_utf16_lossy(&tbuf[..(tlen as usize)]);
-        let (icon, fallback_icon) = fetch_window_icon(h, &title);
+        let icon = icons.icon(h, &title);
+        let fallback_icon = icon.is_none().then(|| fallback_icon(h, &title)).flatten();
         timer.stage("task.icon");
         let minimized = unsafe { IsIconic(h) != 0 };
         let (exe_path, exe_key) = window_exe(h);
@@ -1337,6 +1133,7 @@ fn sync_task_windows_once() {
             exe_key,
         });
     }
+    icons.end();
 
     FRAME_TASKS.with(|cache| cache.borrow_mut().retain(|key,_| collected.iter().any(|item|item.hwnd as usize == key.hwnd)));
     let tick = TASKBAR.with(|c| c.try_borrow().ok().and_then(|b| b.as_ref().map(|st| st.tick)).unwrap_or(0));
@@ -1376,6 +1173,7 @@ fn sync_task_windows_once() {
     unsafe { GetLocalTime(&mut now) };
 
     let mut fg_changed_to = None;
+    let mut new_buttons = Vec::new();
     TASKBAR.with(|c| {
         let Ok(mut b) = c.try_borrow_mut() else {
             return;
@@ -1391,6 +1189,7 @@ fn sync_task_windows_once() {
                 next_tasks.push(collected.remove(pos));
             }
         }
+        new_buttons.extend(collected.iter().map(|item| item.hwnd));
         next_tasks.extend(collected);
         let mut changed = next_tasks != st.tasks;
         if let Some(value) = alignment && value != st.centered {
@@ -1401,10 +1200,14 @@ fn sync_task_windows_once() {
             log::info!("s2c-shell: taskbar centered={value} via registry");
         }
         st.tasks = next_tasks;
+        if st.tasks.iter().any(|task| task.hwnd == fg) || fg == super::desktop::desktop_hwnd() {
+            // The keyboard went on to a window: no menu or panel gives it back to the taskbar.
+            st.opened_from = None;
+        }
         // Prune dead third-party tray icon owners
-        let tray_before = st.tray_icons.len();
-        st.tray_icons.retain(|e| unsafe { IsWindow(e.hwnd) != 0 });
-        changed |= tray_before != st.tray_icons.len();
+        changed |= st
+            .tray_icons
+            .keep_living(|owner| unsafe { IsWindow(owner) != 0 });
         if !fg.is_null() && fg != st.hwnd && !fg_cloaked {
             if fg_owner != st.last_foreground {
                 fg_changed_to = Some(fg);
@@ -1447,7 +1250,56 @@ fn sync_task_windows_once() {
     if let Some(fg) = fg_changed_to {
         start_menu::auto_hide_on_external_activation(fg);
     }
+    taskband::made_buttons(&new_buttons);
+    taskband::in_front(fg);
+    taskband::tidy();
+    let tray = WIN_KEY_TRAY_HWND.load(Ordering::Acquire) as HWND;
+    if !tray.is_null() {
+        fullscreen::follow(tray);
+        bubble::next(tray);
+    }
     timer.stage("task.publish");
+}
+
+fn face_of(st: &TaskbarState) -> bubble::Face {
+    bubble::Face {
+        dpi: st.dpi,
+        dark: st.is_dark,
+        tokens: st.tokens,
+    }
+}
+
+/// None while the state is in use.
+fn face() -> Option<bubble::Face> {
+    TASKBAR.with(|c| c.try_borrow().ok()?.as_ref().map(face_of))
+}
+
+/// The name of what is under the pointer, where the taskbar does not show it.
+fn hint_under_pointer() -> Option<(tray::Hint, RECT, bubble::Face)> {
+    TASKBAR.with(|c| {
+        let state = c.try_borrow().ok()?;
+        let st = state.as_ref()?;
+        let (rect, hit) = st.hits.get(st.hover?)?;
+        let face = face_of(st);
+        let name = match *hit {
+            BarHit::ThirdPartyTray(index) => {
+                return Some((st.tray_icons.hint(index)?, *rect, face));
+            }
+            BarHit::PinBtn(index) => st.pins.get(index)?.title.clone(),
+            BarHit::TaskBtn(index) => {
+                let title = &st.tasks.get(index)?.title;
+                // The icon and the space around it and the text. A small button has no text.
+                let room = rect.width() - s(st.dpi, 36);
+                if rect.width() >= s(st.dpi, 60) && bubble::width(title, &face) <= room {
+                    return None;
+                }
+                title.clone()
+            }
+            BarHit::MoreBtn => l10n::tr("r3t.more_windows").to_owned(),
+            _ => return None,
+        };
+        Some((tray::Hint::Text(name), *rect, face))
+    })
 }
 
 // ───────────────────────────── Pinned items (loaded off the UI thread) ─────────────────────────────
@@ -1624,143 +1476,6 @@ fn start_pin_watcher(tray: HWND) {
     }
 }
 
-fn handle_tray_copydata(cds: &COPYDATASTRUCT) -> LRESULT {
-    if cds.dw_data != 1 || cds.lp_data.is_null() || cds.cb_data < 40 {
-        return 0;
-    }
-    let bytes = unsafe { std::slice::from_raw_parts(cds.lp_data.cast::<u8>(), cds.cb_data as usize) };
-    let sig = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-    if sig != SHELLTRAYDATA_SIGNATURE {
-        return 0;
-    }
-    let msg = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
-    // NOTIFYICONDATA32W starts at offset 8
-    let nid = &bytes[8..];
-    if nid.len() < 24 {
-        return 0;
-    }
-    let hwnd_raw = u32::from_le_bytes([nid[4], nid[5], nid[6], nid[7]]) as usize as HWND;
-    let uid = u32::from_le_bytes([nid[8], nid[9], nid[10], nid[11]]);
-    let flags = u32::from_le_bytes([nid[12], nid[13], nid[14], nid[15]]);
-    let cb_msg = u32::from_le_bytes([nid[16], nid[17], nid[18], nid[19]]);
-    let hicon_raw = u32::from_le_bytes([nid[20], nid[21], nid[22], nid[23]]) as usize as HICON;
-
-    // Keep the native Task Manager tray icon on a side-by-side Windows client.
-    let mut owner_pid = 0u32;
-    unsafe {
-        let _ = GetWindowThreadProcessId(hwnd_raw, &mut owner_pid);
-    }
-    if owner_pid == unsafe { GetCurrentProcessId() }
-        || match query_process_image_basename_lower(owner_pid).as_deref() {
-            Some("shellappruntime.exe") => true,
-            Some("taskmgr.exe") => !super::installation::coexisting(),
-            Some("argus.exe") => super::installation::coexisting(),
-            _ => false,
-        }
-    {
-        return 1;
-    }
-
-    let tip = if (flags & NIF_TIP) != 0 && nid.len() >= 24 + 128 {
-        let tip_len = if nid.len() >= 24 + 256 { 128 } else { 64 };
-        let u16s: Vec<u16> = nid[24..24 + tip_len * 2]
-            .chunks_exact(2)
-            .map(|c| u16::from_le_bytes([c[0], c[1]]))
-            .collect();
-        from_wide_nul(&u16s)
-    } else {
-        String::new()
-    };
-    let hidden = if (flags & NIF_STATE) != 0 && nid.len() >= 288 {
-        let dw_state = u32::from_le_bytes([nid[280], nid[281], nid[282], nid[283]]);
-        let dw_mask = u32::from_le_bytes([nid[284], nid[285], nid[286], nid[287]]);
-        (dw_mask & NIS_HIDDEN) != 0 && (dw_state & NIS_HIDDEN) != 0
-    } else {
-        false
-    };
-    let ver = if msg == NIM_SETVERSION && nid.len() >= 804 {
-        u32::from_le_bytes([nid[800], nid[801], nid[802], nid[803]])
-    } else {
-        0
-    };
-
-    TASKBAR.with(|c| {
-        let mut b = c.borrow_mut();
-        let Some(st) = b.as_mut() else {
-            return;
-        };
-        match msg {
-            NIM_ADD => {
-                let ico = if (flags & NIF_ICON) != 0 && !hicon_raw.is_null() {
-                    unsafe { CopyIcon(hicon_raw) }
-                } else {
-                    null_mut()
-                };
-                if let Some(ex) = st.tray_icons.iter_mut().find(|e| e.hwnd == hwnd_raw && e.uid == uid) {
-                    if !ico.is_null() {
-                        if !ex.icon.is_null() {
-                            unsafe { let _ = DestroyIcon(ex.icon); }
-                        }
-                        ex.icon = ico;
-                    }
-                    if (flags & NIF_MESSAGE) != 0 {
-                        ex.callback_msg = cb_msg;
-                    }
-                    if (flags & NIF_TIP) != 0 {
-                        ex.tip = tip;
-                    }
-                    ex.hidden = hidden;
-                } else {
-                    st.tray_icons.push(TrayIconEntry {
-                        hwnd: hwnd_raw,
-                        uid,
-                        callback_msg: cb_msg,
-                        version: 0,
-                        icon: ico,
-                        tip,
-                        hidden,
-                    });
-                }
-            }
-            NIM_MODIFY => {
-                if let Some(ex) = st.tray_icons.iter_mut().find(|e| e.hwnd == hwnd_raw && e.uid == uid) {
-                    if (flags & NIF_ICON) != 0 && !hicon_raw.is_null() {
-                        let ico = unsafe { CopyIcon(hicon_raw) };
-                        if !ico.is_null() {
-                            if !ex.icon.is_null() {
-                                unsafe { let _ = DestroyIcon(ex.icon); }
-                            }
-                            ex.icon = ico;
-                        }
-                    }
-                    if (flags & NIF_MESSAGE) != 0 {
-                        ex.callback_msg = cb_msg;
-                    }
-                    if (flags & NIF_TIP) != 0 {
-                        ex.tip = tip;
-                    }
-                    if (flags & NIF_STATE) != 0 {
-                        ex.hidden = hidden;
-                    }
-                }
-            }
-            NIM_DELETE => {
-                st.tray_icons.retain(|e| !(e.hwnd == hwnd_raw && e.uid == uid));
-            }
-            NIM_SETVERSION => {
-                if let Some(ex) = st.tray_icons.iter_mut().find(|e| e.hwnd == hwnd_raw && e.uid == uid) {
-                    ex.version = ver;
-                }
-            }
-            _ => {}
-        }
-        unsafe {
-            let _ = InvalidateRect(st.hwnd, null(), 0);
-        }
-    });
-    1
-}
-
 fn draw_windows_start_glyph(hdc: super::ffi::HDC, rc: RECT, color: u32, dpi: i32) {
     let sz = s(dpi, 16);
     let gap = s(dpi, 2).max(1);
@@ -1791,11 +1506,14 @@ fn paint_taskbar(hwnd: HWND) {
         if hdc.is_null() {
             return;
         }
-        // WM_GETICON and class icons are borrowed. Extract a separate,
-        // cache-owned icon from missing apps' exact launch targets.
-        st.task_icons.ensure_paths(hwnd, st.tasks.iter()
-            .filter(|item| item.icon.is_null())
-            .map(TaskItem::icon_source));
+        // For windows without an icon: the one of their program.
+        st.task_icons.ensure_paths(
+            hwnd,
+            st.tasks
+                .iter()
+                .filter(|item| item.icon.is_none())
+                .map(TaskItem::icon_source),
+        );
         let mut crc = RECT::default();
         unsafe { GetClientRect(hwnd, &mut crc) };
         let (w, h) = (crc.right, crc.bottom);
@@ -1814,6 +1532,11 @@ fn paint_taskbar(hwnd: HWND) {
         let ink = ThemeTokens::to_colorref(t.ink);
         let ink2 = ThemeTokens::to_colorref(t.ink2);
         let accent = ThemeTokens::to_colorref(t.accent);
+        let (fill, edge) = taskband::asking(&t);
+        let asking = (
+            ThemeTokens::to_colorref(fill),
+            ThemeTokens::to_colorref(edge),
+        );
 
         let f_btn = make_font(s(dpi, 12), FW_NORMAL);
         let f_btn_act = make_font(s(dpi, 12), FW_MEDIUM);
@@ -1983,12 +1706,13 @@ fn paint_taskbar(hwnd: HWND) {
             if st.hover == Some(tid) {
                 fill_round_rect(mem_dc, trc, s(dpi, 4), hover, None);
             }
-            if !entry.icon.is_null() {
+            let picture = entry.picture();
+            if !picture.is_null() {
                 let sz = s(dpi, 16);
                 let ix = trc.left + (trc.width() - sz) / 2;
                 let iy = trc.top + (trc.height() - sz) / 2;
                 unsafe {
-                    let _ = DrawIconEx(mem_dc, ix, iy, entry.icon, sz, sz, 0, null_mut(), DI_NORMAL);
+                    let _ = DrawIconEx(mem_dc, ix, iy, picture, sz, sz, 0, null_mut(), DI_NORMAL);
                 }
             }
             rx = trc.left - s(dpi, 2);
@@ -2041,16 +1765,26 @@ fn paint_taskbar(hwnd: HWND) {
         lx += s(dpi, 6);
 
         let mut pin_groups: Vec<(usize, RECT)> = Vec::new();
+        st.more.clear();
         if !slots.is_empty() {
             let gap = layout.gap;
             let pin_w = layout.pin_width;
             let btn_w = layout.task_width;
             let min_btn_w = s(dpi, 30);
-            for slot in &slots {
-                let need = if matches!(slot, Slot::Pin(_)) { pin_w } else { min_btn_w };
-                if lx + need > rx - s(dpi, 4) {
-                    break;
-                }
+            let widths: Vec<i32> = slots
+                .iter()
+                .map(|slot| {
+                    if matches!(slot, Slot::Pin(_)) {
+                        pin_w
+                    } else {
+                        btn_w
+                    }
+                })
+                .collect();
+            let shown = super::taskbar_layout::fitting(&widths, lx, rx - s(dpi, 4), gap, min_btn_w);
+            let (shown, hidden) = slots.split_at(shown);
+            st.more.extend_from_slice(hidden);
+            for slot in shown {
                 let (r, group_pin) = match *slot {
                     Slot::Pin(pi) => {
                         let Some(pin) = st.pins.get(pi) else { continue };
@@ -2101,17 +1835,36 @@ fn paint_taskbar(hwnd: HWND) {
                         let bid = st.hits.len();
                         st.hits.push((r, BarHit::TaskBtn(task)));
 
-                        let fill = if item.active {
-                            active_bg
+                        let look = taskband::look(item.hwnd);
+                        let (fill, edge) = if item.active {
+                            (active_bg, line)
+                        } else if look.asks {
+                            asking
                         } else if st.hover == Some(bid) {
-                            hover
+                            (hover, line)
                         } else {
-                            card
+                            (card, line)
                         };
-                        fill_round_rect(mem_dc, r, s(dpi, 5), fill, Some(line));
+                        fill_round_rect(mem_dc, r, s(dpi, 5), fill, Some(edge));
 
-                        // Bottom active indicator bar (2.5 DIP crisp Argus/Arke accent line)
-                        if item.active {
+                        // The progress of the program, or the mark of the window in front.
+                        let lower = RECT {
+                            left: r.left + s(dpi, 6),
+                            top: r.bottom - s(dpi, 4),
+                            right: r.right - s(dpi, 6),
+                            bottom: r.bottom - s(dpi, 1),
+                        };
+                        if let Some(bar) = taskband::bar(&look, lower, &t) {
+                            for (rect, color) in
+                                [(bar.track, bar.track_color), (bar.done, bar.color)]
+                            {
+                                super::ffi::fill_solid(
+                                    mem_dc,
+                                    rect,
+                                    ThemeTokens::to_colorref(color),
+                                );
+                            }
+                        } else if item.active {
                             let bar = RECT {
                                 left: r.left + s(dpi, 10),
                                 top: r.bottom - s(dpi, 3),
@@ -2122,12 +1875,12 @@ fn paint_taskbar(hwnd: HWND) {
                         }
 
                         let mut text_x = r.left + s(dpi, 8);
-                        let icon = if !item.icon.is_null() {
-                            item.icon
+                        let icon = if let Some(own) = &item.icon {
+                            own.icon()
                         } else {
                             pin.and_then(|pi| st.pins.get(pi)).map(|p| p.icon)
                                 .filter(|ico| !ico.is_null())
-                                .unwrap_or_else(|| st.task_icons.icon(item.icon_source()))
+                                .unwrap_or_else(|| st.task_icons.of_program(item.icon_source()))
                         };
                         if !icon.is_null() {
                             let ico_sz = s(dpi, 16);
@@ -2137,6 +1890,26 @@ fn paint_taskbar(hwnd: HWND) {
                             }
                             unsafe {
                                 let _ = DrawIconEx(mem_dc, text_x, iy, icon, ico_sz, ico_sz, 0, null_mut(), DI_NORMAL);
+                            }
+                            if !look.overlay.is_null() {
+                                let small = s(dpi, 11);
+                                let (x, y) = (
+                                    text_x + ico_sz - small + s(dpi, 3),
+                                    iy + ico_sz - small + s(dpi, 3),
+                                );
+                                unsafe {
+                                    let _ = DrawIconEx(
+                                        mem_dc,
+                                        x,
+                                        y,
+                                        look.overlay,
+                                        small,
+                                        small,
+                                        0,
+                                        null_mut(),
+                                        DI_NORMAL,
+                                    );
+                                }
                             }
                             text_x += ico_sz + s(dpi, 6);
                         }
@@ -2161,6 +1934,34 @@ fn paint_taskbar(hwnd: HWND) {
                 }
                 lx = r.right + gap;
             }
+            let end = lx + min_btn_w;
+            if !hidden.is_empty() && end <= rx - s(dpi, 4) {
+                let r = RECT {
+                    left: lx,
+                    top: s(dpi, 4),
+                    right: end,
+                    bottom: h - s(dpi, 4),
+                };
+                let bid = st.hits.len();
+                st.hits.push((r, BarHit::MoreBtn));
+                let windows = hidden.iter().filter_map(|slot| match *slot {
+                    Slot::Window { task, .. } => st.tasks.get(task),
+                    Slot::Pin(_) => None,
+                });
+                let (mut has_active, mut asks) = (false, false);
+                for item in windows {
+                    has_active |= item.active;
+                    asks |= taskband::look(item.hwnd).asks;
+                }
+                if asks {
+                    fill_round_rect(mem_dc, r, s(dpi, 5), asking.0, Some(asking.1));
+                } else if has_active {
+                    fill_round_rect(mem_dc, r, s(dpi, 5), active_bg, Some(line));
+                } else if st.hover == Some(bid) {
+                    fill_round_rect(mem_dc, r, s(dpi, 5), hover, None);
+                }
+                draw_text_line(mem_dc, "\u{E712}", r, ink, f_ico, DT_CENTER);
+            }
         }
         // Drag-to-reorder insertion marker
         if let Some(p) = st.press.filter(|p| p.dragging) {
@@ -2173,6 +1974,7 @@ fn paint_taskbar(hwnd: HWND) {
             fill_round_rect(mem_dc, mk, s(dpi, 1), accent, None);
         }
         st.pin_groups = pin_groups;
+        walk::draw(st, mem_dc);
 
         unsafe {
             let _ = BitBlt(hdc, 0, 0, w, h, mem_dc, 0, 0, SRCCOPY);
@@ -2194,28 +1996,50 @@ fn paint_taskbar(hwnd: HWND) {
 struct ShellDesktop;
 
 impl ShellDesktop {
+    /// The window of any program. The desktop shows itself behind those of other accounts too, and
+    /// of Windows itself, as far as Windows lets the shell move them.
     fn identify(hwnd: HWND) -> Option<Window> {
-        super::foreground::window(hwnd).filter(|w| super::desktop_actor::accepts(*w))
+        super::foreground::window(hwnd)
+    }
+
+    fn answers(window: Window) -> bool {
+        if SILENT.with_borrow(|threads| threads.contains(&window.tid)) {
+            return false;
+        }
+        // No borrow is held while other windows may call back.
+        let answers = super::foreground::answers(window.hwnd as HWND);
+        if !answers {
+            SILENT.with_borrow_mut(|threads| threads.push(window.tid));
+        }
+        answers
     }
 
     fn change(window: Window, command: i32) {
         let hwnd = window.hwnd as HWND;
         if Self::identify(hwnd) == Some(window) {
-            // SAFETY: USER32 receives a borrowed HWND, never a pointer to Rust state.
+            // A request in the queue would change the window when the transaction is over. The
+            // window of a program that hangs stays as it is, like one that refuses.
+            if !Self::answers(window) {
+                log::warn!(
+                    "s2c-shell: show-desktop leaves hwnd={:#x} pid={} tid={}, no answer, cmd={command}",
+                    window.hwnd,
+                    window.pid,
+                    window.tid
+                );
+                return;
+            }
             // No taskbar borrow spans this synchronous, reentrant operation.
-            // SAFETY: clear only this thread's diagnostic slot. ShowWindow's
-            // return value reports previous visibility, never successful delivery.
-            unsafe { windows::Win32::Foundation::SetLastError(windows::Win32::Foundation::WIN32_ERROR(0)); }
-            // SAFETY: hwnd's PID/TID pair was checked above.
-            let visible = unsafe { ShowWindow(hwnd, command) };
-            // SAFETY: collect diagnostics before querying the resulting state.
-            let last = unsafe { super::ffi::GetLastError() };
+            let last = super::foreground::change(hwnd, command);
             let actual = Self.is_minimized(window);
             log::info!("s2c-shell: show-desktop hwnd={:#x} pid={} tid={} cmd={command} iconic={actual:?}",
                 window.hwnd, window.pid, window.tid);
             if actual != Some(command == SW_MINIMIZE) {
-                log::warn!("s2c-shell: show-desktop unchanged pid={} tid={} hwnd={:#x} cmd={} prev_visible={} iconic={actual:?} last_error={last}",
-                    window.pid, window.tid, window.hwnd, command, visible);
+                log::warn!(
+                    "s2c-shell: show-desktop unchanged pid={} tid={} hwnd={:#x} cmd={command} iconic={actual:?} last_error={last}",
+                    window.pid,
+                    window.tid,
+                    window.hwnd
+                );
             }
         }
     }
@@ -2225,6 +2049,7 @@ impl Desktop for ShellDesktop {
     fn begin(&self) {
         super::restore_stack::cancel();
         RETURN_FOCUS.set(None);
+        SILENT.with_borrow_mut(Vec::clear);
     }
 
     fn windows(&self) -> Vec<Window> {
@@ -2267,8 +2092,9 @@ impl Desktop for ShellDesktop {
         if self.is_minimized(win) != Some(false) { return; }
         watch_focus(win);
         if !is_taskbar_window(win.hwnd as HWND) { return; }
+        let target = super::foreground::keyboard_of(win.hwnd as HWND);
         // SAFETY: the transaction rechecks the window owner immediately before focus.
-        if unsafe { SetForegroundWindow(win.hwnd as HWND) } == 0 {
+        if unsafe { SetForegroundWindow(target) } == 0 {
             log::debug!("s2c-shell: foreground not granted for {:?}", win);
         }
     }
@@ -2320,6 +2146,50 @@ fn change_desktop(request: Request) {
     sync_task_windows();
 }
 
+/// Win+Home.
+fn toggle_others() {
+    let Some(front) = ShellDesktop.foreground() else {
+        return;
+    };
+    // SAFETY: follows owners, with null for a stale handle.
+    let owner = unsafe {
+        let root = windows::Win32::UI::WindowsAndMessaging::GA_ROOTOWNER.0;
+        super::ffi::GetAncestor(front.hwnd as HWND, root)
+    };
+    let owner = ShellDesktop::identify(owner).unwrap_or(front);
+    let desktop = Others {
+        desktop: &ShellDesktop,
+        front,
+        owner,
+    };
+    let result = OTHERS.with(|cycle| cycle.apply(&desktop, Request::Toggle));
+    log::info!(
+        "s2c-shell: other windows {result:?} front={:#x}",
+        front.hwnd
+    );
+    sync_task_windows();
+}
+
+fn run_key(hwnd: HWND, key: more_keys::Key) {
+    use more_keys::Key;
+    let program = |name: &str, params: &str| {
+        let file = super::session::system_directory().map(|dir| format!(r"{dir}\{name}"));
+        match file {
+            Ok(file) => taskbar_pins::launch_async(file, params.to_owned()),
+            Err(error) => log::warn!("s2c-keys: {name}: {error}"),
+        }
+    };
+    match key {
+        Key::Program { place, another } => numbers::press(hwnd, place, another),
+        Key::Others => toggle_others(),
+        Key::Buttons => walk::start(hwnd, walk::Part::Buttons),
+        Key::Corner => walk::start(hwnd, walk::Part::Corner),
+        Key::Piece => program("SnippingTool.exe", "/clip"),
+        Key::Signs => program("charmap.exe", ""),
+        Key::Windows { back, stays } => switcher::press(back, stays),
+    }
+}
+
 fn show_winx_menu(hwnd: HWND, previous: Option<Window>) {
     cancel_chord(hwnd);
     let show_features = !super::native_tools::applies()
@@ -2349,6 +2219,7 @@ fn show_winx_menu(hwnd: HWND, previous: Option<Window>) {
             l10n::ShellLang::En => "Power Options",
         };
         AppendMenuW(menu, MF_STRING, 15, wide(pwr_lbl).as_ptr());
+        AppendMenuW(menu, MF_STRING, 16, wide(l10n::tr("tb.winx_system")).as_ptr());
         AppendMenuW(menu, MF_STRING, 5, wide(l10n::tr("place.device_manager")).as_ptr());
         AppendMenuW(menu, MF_STRING, 6, wide(l10n::tr("tb.winx_diskmgmt")).as_ptr());
         AppendMenuW(menu, MF_STRING, 7, wide(l10n::tr("tb.winx_net")).as_ptr());
@@ -2368,7 +2239,7 @@ fn show_winx_menu(hwnd: HWND, previous: Option<Window>) {
             log::warn!("s2c-chord: Win+X owner foreground denied");
             return;
         }
-        let sel = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, null());
+        let sel = shell_loop::track_menu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt, hwnd);
         DestroyMenu(menu);
         // WM_NULL after tracking prevents a repeated tray popup being
         // dismissed immediately (TrackPopupMenu documentation).
@@ -2435,6 +2306,7 @@ fn show_winx_menu(hwnd: HWND, previous: Option<Window>) {
         13 => session::dispatch(PowerAction::Shutdown),
         14 => super::control_route::Setting::Home.open(),
         15 => super::control_route::open_power(),
+        16 => super::control_route::Setting::About.open(),
         _ => {}
     }
 }
@@ -2456,7 +2328,7 @@ fn show_quick_explorer_menu(hwnd: HWND, pt: POINT) {
         AppendMenuW(menu, MF_STRING, 5, wide(super::folder_options_dialog::title()).as_ptr());
         super::fm_view::menu(menu);
         let _ = SetForegroundWindow(hwnd);
-        let sel = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, null());
+        let sel = shell_loop::track_menu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt, hwnd);
         DestroyMenu(menu);
         sel
     };
@@ -2468,7 +2340,7 @@ fn show_quick_explorer_menu(hwnd: HWND, pt: POINT) {
             super::open_arke_path(std::path::PathBuf::from(prof));
         }
         4 => super::open_arke_recycle_bin(),
-        6 | 7 => super::fm_view::select(hwnd, cmd == 7),
+        6 | 7 => super::fm_view::select_from_taskbar(cmd == 7),
         5 => {
             if let Ok(exe) = std::env::current_exe() {
                 taskbar_pins::launch_async(
@@ -2575,7 +2447,7 @@ fn show_task_item_menu(hwnd: HWND, target_hwnd: HWND, pt: POINT) {
             return;
         }
         if exe.is_some() && !app_label.is_empty() {
-            AppendMenuW(menu, MF_STRING, 20, wide(&app_label).as_ptr());
+            AppendMenuW(menu, MF_STRING, 20, wide(&menu_text(&app_label)).as_ptr());
             if exe.as_deref().is_some_and(taskbar_pins::can_run_as_admin) {
                 AppendMenuW(menu, MF_STRING, 21, wide(l10n::tr("r3t.run_as_admin")).as_ptr());
             }
@@ -2596,7 +2468,7 @@ fn show_task_item_menu(hwnd: HWND, target_hwnd: HWND, pt: POINT) {
         }
         AppendMenuW(menu, MF_STRING, 5, wide(l10n::tr("tb.end_task")).as_ptr());
         let _ = SetForegroundWindow(hwnd);
-        let sel = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, null());
+        let sel = shell_loop::track_menu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt, hwnd);
         DestroyMenu(menu);
         sel
     };
@@ -2635,9 +2507,7 @@ fn show_task_item_menu(hwnd: HWND, target_hwnd: HWND, pt: POINT) {
                 })
             });
             for h in all {
-                unsafe {
-                    let _ = PostMessageW(h, WM_CLOSE, 0, 0);
-                }
+                super::foreground::close(h);
             }
         }
         1 => unsafe {
@@ -2651,29 +2521,9 @@ fn show_task_item_menu(hwnd: HWND, target_hwnd: HWND, pt: POINT) {
             let _ = PostMessageW(target_hwnd, WM_SYSCOMMAND, SC_MAXIMIZE, 0);
             let _ = SetForegroundWindow(target_hwnd);
         },
-        4 => unsafe {
-            let _ = PostMessageW(target_hwnd, WM_CLOSE, 0, 0);
-        },
-        5 => {
-            // `TaskbarEndTask = 1`: cleanly terminate target process (never terminate our own shell PID!)
-            let mut pid = 0u32;
-            unsafe {
-                let _ = GetWindowThreadProcessId(target_hwnd, &mut pid);
-            }
-            if pid != 0 && pid != unsafe { GetCurrentProcessId() } {
-                let hp = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
-                if !hp.is_null() {
-                    unsafe {
-                        let _ = TerminateProcess(hp, super::fm_recovery::end_code(pid));
-                        let _ = CloseHandle(hp);
-                    }
-                }
-            } else {
-                unsafe {
-                    let _ = PostMessageW(target_hwnd, WM_CLOSE, 0, 0);
-                }
-            }
-        }
+        4 => super::foreground::close(target_hwnd),
+        // `TaskbarEndTask = 1`
+        5 => super::foreground::end_task(target_hwnd),
         _ => {}
     }
     sync_task_windows();
@@ -2696,7 +2546,7 @@ fn show_pin_menu(hwnd: HWND, pin_idx: usize, pt: POINT) {
         if menu.is_null() {
             return;
         }
-        AppendMenuW(menu, MF_STRING, 1, wide(&title).as_ptr());
+        AppendMenuW(menu, MF_STRING, 1, wide(&menu_text(&title)).as_ptr());
         if !packaged { AppendMenuW(menu, MF_STRING, 2, wide(l10n::tr("r3t.run_as_admin")).as_ptr()); }
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(menu, MF_STRING, 3, wide(l10n::tr("r3t.unpin")).as_ptr());
@@ -2704,7 +2554,7 @@ fn show_pin_menu(hwnd: HWND, pin_idx: usize, pt: POINT) {
         AppendMenuW(menu, MF_STRING, 4, wide(l10n::tr("r3t.open_location")).as_ptr());
         AppendMenuW(menu, MF_STRING, 5, wide(l10n::tr("r3t.properties")).as_ptr());
         let _ = SetForegroundWindow(hwnd);
-        let sel = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, null());
+        let sel = shell_loop::track_menu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt, hwnd);
         DestroyMenu(menu);
         sel
     };
@@ -2726,13 +2576,19 @@ fn show_pin_menu(hwnd: HWND, pin_idx: usize, pt: POINT) {
 /// Right-click on the network tray button.
 fn show_net_menu(hwnd: HWND, pt: POINT) {
     let is_dark = TASKBAR.with(|c| c.borrow().as_ref().map_or(!is_light_system_theme(), |st| st.is_dark));
+    let native_wlan = net_flyout::native_wlan_flyout_available();
     sync_uxtheme_menu_mode(hwnd, is_dark);
     let cmd = unsafe {
         let menu = CreatePopupMenu();
         if menu.is_null() {
             return;
         }
-        AppendMenuW(menu, MF_STRING, 4, wide(l10n::tr("r3t.net.open_flyout")).as_ptr());
+        if native_wlan {
+            AppendMenuW(menu, MF_STRING, 5, wide(l10n::tr("r3t.net.native_panel")).as_ptr());
+            AppendMenuW(menu, MF_STRING, 4, wide(l10n::tr("r3t.net.builtin_flyout")).as_ptr());
+        } else {
+            AppendMenuW(menu, MF_STRING, 4, wide(l10n::tr("r3t.net.open_flyout")).as_ptr());
+        }
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(menu, MF_STRING, 1, wide(l10n::tr("r3t.net.settings")).as_ptr());
         AppendMenuW(menu, MF_STRING, 2, wide(l10n::tr("r3t.net.adapters")).as_ptr());
@@ -2740,7 +2596,7 @@ fn show_net_menu(hwnd: HWND, pt: POINT) {
             AppendMenuW(menu, MF_STRING, 3, wide(l10n::tr("r3t.net.troubleshoot")).as_ptr());
         }
         let _ = SetForegroundWindow(hwnd);
-        let sel = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, null());
+        let sel = shell_loop::track_menu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt, hwnd);
         DestroyMenu(menu);
         sel
     };
@@ -2749,8 +2605,98 @@ fn show_net_menu(hwnd: HWND, pt: POINT) {
         2 => net_flyout::launch_network_target("ncpa", ""),
         3 if !super::update_entries::applies() => net_flyout::launch_network_target("troubleshoot", ""),
         4 => flyouts::toggle(FlyoutKind::Network),
+        5 => net_flyout::launch_network_target("native_wlan", ""),
         _ => {}
     }
+}
+
+/// The windows and pinned programs that have no room in the row.
+fn show_more_menu(hwnd: HWND) {
+    enum Entry {
+        Window(HWND),
+        Pin(PathBuf),
+    }
+    let listed = TASKBAR.with(|c| {
+        let state = c.try_borrow().ok()?;
+        let st = state.as_ref()?;
+        let (rect, _) = st
+            .hits
+            .iter()
+            .find(|(_, hit)| matches!(hit, BarHit::MoreBtn))?;
+        let entry = |slot: &Slot| match *slot {
+            Slot::Window { task, .. } => {
+                let item = st.tasks.get(task)?;
+                Some((Entry::Window(item.hwnd), item.title.clone(), item.active))
+            }
+            Slot::Pin(index) => {
+                let pin = st.pins.get(index)?;
+                Some((Entry::Pin(pin.lnk.clone()), pin.title.clone(), false))
+            }
+        };
+        let entries: Vec<_> = st.more.iter().filter_map(entry).collect();
+        Some((
+            entries,
+            POINT {
+                x: rect.left,
+                y: rect.top,
+            },
+            st.is_dark,
+        ))
+    });
+    let Some((entries, mut pt, is_dark)) = listed else {
+        return;
+    };
+    sync_uxtheme_menu_mode(hwnd, is_dark);
+    // SAFETY: a menu of our own. No borrow is held while it is open.
+    let choice = unsafe {
+        ClientToScreen(hwnd, &mut pt);
+        let menu = CreatePopupMenu();
+        if menu.is_null() {
+            return;
+        }
+        for (index, (_, title, active)) in entries.iter().enumerate() {
+            const MF_CHECKED: u32 = 8;
+            let flags = MF_STRING | if *active { MF_CHECKED } else { 0 };
+            AppendMenuW(menu, flags, index + 1, wide(&menu_text(title)).as_ptr());
+        }
+        let _ = SetForegroundWindow(hwnd);
+        let flags = TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON;
+        let choice = shell_loop::track_menu(menu, flags, pt, hwnd);
+        DestroyMenu(menu);
+        choice
+    };
+    let index = usize::try_from(choice)
+        .ok()
+        .and_then(|choice| choice.checked_sub(1));
+    match index.and_then(|index| entries.into_iter().nth(index)) {
+        Some((Entry::Window(target), ..)) => {
+            // The menu took the foreground, so a window that was in front is not any more.
+            if super::foreground::window(target).is_some() {
+                // SAFETY: only asks. The window may be gone.
+                if unsafe { IsIconic(target) } != 0 {
+                    super::foreground::show(target, SW_RESTORE);
+                }
+                unsafe {
+                    let _ = SetForegroundWindow(target);
+                }
+            }
+            sync_task_windows();
+        }
+        Some((Entry::Pin(lnk), ..)) => {
+            taskbar_pins::launch_async(lnk.to_string_lossy().into_owned(), String::new());
+        }
+        None => {}
+    }
+}
+
+/// A title as it is, without letters that become shortcuts, and not wider than a menu should be.
+fn menu_text(title: &str) -> String {
+    const LONGEST: usize = 70;
+    let mut text: String = title.chars().take(LONGEST).collect();
+    if title.chars().nth(LONGEST).is_some() {
+        text.push('…');
+    }
+    text.replace('\t', " ").replace('&', "&&")
 }
 
 /// Pin index the task at `task_idx` belongs to (matching process image), if any.
@@ -2811,8 +2757,15 @@ fn activate_button(hwnd: HWND, hit: BarHit, new_instance: bool) {
                 })
             });
             let Some((t, lnk)) = task else { return };
-            if !super::desktop_actor::destination(t.hwnd) { return; }
             if new_instance {
+                // Its program would start with the rights of the desktop.
+                if !super::desktop_actor::destination(t.hwnd) {
+                    log::info!(
+                        "s2c-shell: hwnd={:#x} belongs to another account, no second instance",
+                        t.hwnd as usize
+                    );
+                    return;
+                }
                 if let Some(l) = lnk {
                     taskbar_pins::launch_async(l.to_string_lossy().into_owned(), String::new());
                 } else if !t.exe_path.is_empty() {
@@ -2821,17 +2774,20 @@ fn activate_button(hwnd: HWND, hit: BarHit, new_instance: bool) {
                 return;
             }
             if t.active && !t.minimized {
-                unsafe { let _ = ShowWindow(t.hwnd, SW_MINIMIZE); }
+                super::foreground::show(t.hwnd, SW_MINIMIZE);
             } else {
                 if t.minimized {
-                    unsafe { let _ = ShowWindow(t.hwnd, SW_RESTORE); }
+                    super::foreground::show(t.hwnd, SW_RESTORE);
                 } else if unsafe { IsZoomed(t.hwnd) == 0 } {
-                    unsafe { let _ = ShowWindow(t.hwnd, SW_SHOW); }
+                    super::foreground::show(t.hwnd, SW_SHOW);
                 }
-                unsafe { let _ = SetForegroundWindow(t.hwnd); }
+                unsafe {
+                    let _ = SetForegroundWindow(super::foreground::keyboard_of(t.hwnd));
+                }
             }
             sync_task_windows();
         }
+        BarHit::MoreBtn => show_more_menu(hwnd),
         _ => {}
     }
     unsafe {
@@ -2886,7 +2842,7 @@ fn show_taskbar_empty_menu(hwnd: HWND, pt: POINT) {
         AppendMenuW(menu, MF_STRING, 5, wide(l10n::tr("place.control_panel")).as_ptr());
         super::fm_view::menu(menu);
         let _ = SetForegroundWindow(hwnd);
-        let sel = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, null());
+        let sel = shell_loop::track_menu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt, hwnd);
         DestroyMenu(menu);
         sel
     };
@@ -2900,7 +2856,7 @@ fn show_taskbar_empty_menu(hwnd: HWND, pt: POINT) {
         }
         4 => super::control_route::Setting::Taskbar.open(),
         5 => super::desktop::open_control_panel(),
-        6 | 7 => super::fm_view::select(hwnd, cmd == 7),
+        6 | 7 => super::fm_view::select_from_taskbar(cmd == 7),
         _ => {}
     }
 }
@@ -2954,6 +2910,9 @@ unsafe extern "system" fn taskbar_wnd_proc(
     if msg == windows::Win32::UI::WindowsAndMessaging::WM_MOUSEACTIVATE {
         return pointer_activation(hwnd, l);
     }
+    if msg == WM_NOTIFICATION_STATE {
+        return notification_state(super::startup_gate::in_use(), fullscreen::active());
+    }
     if super::session::surface_command(hwnd, msg, w) {
         return 0;
     }
@@ -2974,9 +2933,31 @@ unsafe extern "system" fn taskbar_wnd_proc(
     if shell_hook_msg != 0 && msg == shell_hook_msg {
         let code = w & 0x7FFF;
         const HSHELL_TASKMAN: usize = 7;
-        if code == HSHELL_TASKMAN && let Some(time) = super::start_keys::pending_exact() {
-            native_ctrl_escape(hwnd, time, "HSHELL_TASKMAN");
+        const HSHELL_APPCOMMAND: usize = 12;
+        if code == HSHELL_APPCOMMAND {
+            match app_command::command(l) {
+                Some(app_command::Command::Search) => {
+                    start_request(
+                        hwnd,
+                        super::start_keys::Source::System,
+                        super::start_keys::sent_at(),
+                    );
+                }
+                Some(command) => app_command::run(hwnd, command),
+                None => {}
+            }
+            return 0;
+        }
+        if code == HSHELL_TASKMAN {
+            start_request(hwnd, super::start_keys::Source::System, super::start_keys::sent_at());
             return 1;
+        }
+        if w & 0xFFFF == HSHELL_FLASH {
+            // SAFETY: a plain query.
+            taskband::flash(l as HWND, unsafe { GetForegroundWindow() });
+        }
+        if code == HSHELL_REDRAW {
+            window_icon::changed(l as HWND);
         }
         if code == HSHELL_WINDOWDESTROYED {
             FRAME_TASKS.with(|cache| cache.borrow_mut().retain(|key,_| key.hwnd != l as usize));
@@ -2994,6 +2975,9 @@ unsafe extern "system" fn taskbar_wnd_proc(
         }
         return 0;
     }
+    if tray::mouse(hwnd, msg, l) {
+        return 0;
+    }
 
     match msg {
         WM_ERASEBKGND => 1,
@@ -3001,17 +2985,39 @@ unsafe extern "system" fn taskbar_wnd_proc(
             paint_taskbar(hwnd);
             0
         }
+        app_command::WM_S2C_VOLUME => {
+            let (level, muted) = (w.min(100) as u32, l != 0);
+            TASKBAR.with(|c| {
+                if let Ok(mut b) = c.try_borrow_mut()
+                    && let Some(st) = b.as_mut()
+                {
+                    (st.vol_pct, st.vol_muted) = (level, muted);
+                }
+            });
+            // SAFETY: draws the sign of the volume again.
+            unsafe {
+                let _ = InvalidateRect(hwnd, null(), 0);
+            }
+            // The flyout shows it by itself.
+            if !flyouts::is_open(FlyoutKind::Volume) {
+                bubble::volume(hwnd, level, muted);
+            }
+            0
+        }
         WM_TIMER => {
             if w == picker::TIMER {
                 picker::timer(hwnd);
             } else if w == TIMER_SYNC {
-                super::start_keys::activation::register_on_foreground(hwnd);
+                shell_loop::tick();
                 sync_task_windows();
-            } else if w == TIMER_START {
-                unsafe { let _ = KillTimer(hwnd, TIMER_START); }
-                pending_start_tap(hwnd);
             } else if w == TIMER_CHORD {
                 poll_chord(hwnd);
+            } else if w == bubble::REST_TIMER {
+                bubble::rested(hwnd);
+            } else if w == bubble::NOTE_TIMER {
+                bubble::time_over(hwnd);
+            } else if w == bubble::LEVEL_TIMER {
+                bubble::close_volume(hwnd);
             } else if w == TIMER_FOCUS {
                 super::restore_stack::tick();
                 let pending=RETURN_FOCUS.take();
@@ -3028,35 +3034,42 @@ unsafe extern "system" fn taskbar_wnd_proc(
         WM_COPYDATA => {
             if l != 0 {
                 let cds = unsafe { &*(l as *const COPYDATASTRUCT) };
-                return handle_tray_copydata(cds);
+                return tray::receive(hwnd, cds);
             }
+            0
+        }
+        taskband::WM_LIST_CHANGED => {
+            sync_task_windows();
             0
         }
         WM_SYSCOMMAND => {
             if (w & 0xFFF0) == SC_TASKLIST {
-                if let Some(time) = super::start_keys::pending_exact() {
-                    native_ctrl_escape(hwnd, time, "SC_TASKLIST");
-                } else {
-                    debounced_toggle_start(hwnd);
-                }
+                start_request(hwnd, super::start_keys::Source::System, super::start_keys::sent_at());
                 return 0;
             }
             unsafe { DefWindowProcW(hwnd, msg, w, l) }
         }
+        // The layout switch belongs to the window in front and leaves a menu open.
+        WM_HOTKEY if w != HK_WIN_SPACE as usize && shell_loop::leave_menu(hwnd, msg, w, l) => 0,
         WM_HOTKEY => {
             if w != HK_WIN_SPACE as usize { picker::close(hwnd); }
-            if super::start_keys::logo::notify(w, l) {
-                // USER32 grants foreground eligibility only for an actual
-                // registration. Opening still requires a matching bare release.
+            let more = more_keys::pressed(w, l);
+            if !matches!(more, Some(more_keys::Key::Windows { .. })) {
+                switcher::close();
+            }
+            if let Some(key) = more {
+                cancel_chord(hwnd);
+                start_menu::hide();
+                flyouts::hide();
+                run_key(hwnd, key);
                 return 0;
             }
             if super::start_keys::accepts_search(w, l) {
                 cancel_chord(hwnd);
                 flyouts::hide();
-                // SAFETY: monotonic clock only, with no user input data.
-                LAST_START_TOGGLE_MS.store(unsafe { GetTickCount64() }, Ordering::Release);
                 log::info!("s2c-search: desktop hotkey id={w}");
                 start_menu::show_search();
+                super::start_keys::finished();
                 // SAFETY: redraw the Start button of the live taskbar.
                 unsafe { InvalidateRect(hwnd, null(), 0); }
                 return 0;
@@ -3084,14 +3097,10 @@ unsafe extern "system" fn taskbar_wnd_proc(
             match w as i32 {
                 HK_WIN_SPACE => {
                     if picker::enabled() {
-                        // A compatibility event must use the pre-USER32 snapshot.
-                        let before = if l == 0 { PREVIOUS_LAYOUT.take() }
-                            else { super::keyboard::before_switch() };
-                        picker::space(hwnd, before);
-                    } else if l == 0 {
-                        after_chord(hwnd, ChordGoal::KeepInput);
+                        // The hook looked before USER32 could act on the chord.
+                        picker::space(hwnd, super::start_keys::hook::take_layout());
                     } else {
-                        cycle_keyboard_layout();
+                        after_chord(hwnd, ChordGoal::KeepInput);
                     }
                 }
                 HK_WIN_E => {
@@ -3129,16 +3138,12 @@ unsafe extern "system" fn taskbar_wnd_proc(
                     flyouts::hide();
                     super::control_route::Setting::Home.open();
                 }
-                HK_WIN_PAUSE if super::native_tools::applies() => {
-                    super::control_route::Setting::About.open();
-                }
-                HK_WIN_PAUSE => {
-                    shell_launch(r"C:\Windows\System32\control.exe", "sysdm.cpl");
-                }
+                HK_WIN_PAUSE => super::control_route::open_system(),
                 _ => {}
             }
             0
         }
+        WM_APP_S2C_OPEN_START if shell_loop::leave_menu(hwnd, msg, w, l) => 1,
         WM_APP_S2C_OPEN_START => {
             // wParam low nibble: 0=auto, 1=dark, 2=light; bit 0x10 = open All Programs view.
             // lParam: stay_open_ms (0=normal).
@@ -3155,29 +3160,12 @@ unsafe extern "system" fn taskbar_wnd_proc(
             1
         }
         WM_APP_S2C_TOGGLE_START => {
-            super::start_keys::activation::report(l as u32);
-            if w == super::start_keys::EXACT_START {
-                native_ctrl_escape(hwnd, l as u32, "physical");
-                return 1;
-            }
-            if w == 2 {
-                start_menu::dismiss_rejected_open();
-                return 1;
-            }
-            // For bare Win-key release, give the system's pending key events a
-            // chance to retire. Ctrl+Esc, clicks and explicit CLI stay immediate.
-            if w != 1 {
-                debounced_toggle_start(hwnd);
-            } else if super::start_keys::pending(l as u32)
-                && super::start_keys::logo::confirmed(l as u32)
-            {
-                log::info!("s2c-start: physical release after explicit desktop hotkey");
-                pending_start_tap(hwnd);
-            } else if super::start_keys::pending(l as u32)
-                // SAFETY: this desktop thread owns the live taskbar and its timer ID.
-                && unsafe { SetTimer(hwnd, TIMER_START, 60, null()) } == 0
-            {
-                pending_start_tap(hwnd);
+            use super::start_keys::{BY_KEY, DISMISS, Source};
+            match w {
+                DISMISS => start_menu::dismiss_rejected_open(),
+                BY_KEY => start_request(hwnd, Source::Key, l as u32),
+                // The command line waits for the answer.
+                _ => start_request(hwnd, Source::System, super::start_keys::sent_at()),
             }
             1
         }
@@ -3226,7 +3214,6 @@ unsafe extern "system" fn taskbar_wnd_proc(
         }
         WM_SETTINGCHANGE => {
             picker::close(hwnd);
-            refresh_logo_registration(hwnd);
             super::environment::settings_changed();
             refresh_catalog(false);
             let alignment = centered();
@@ -3265,6 +3252,8 @@ unsafe extern "system" fn taskbar_wnd_proc(
             let x = (l as i16) as i32;
             let y = ((l >> 16) as i16) as i32;
             let drag_px = unsafe { GetSystemMetrics(SM_CXDRAG) }.max(4);
+            let mut over = None;
+            let mut sign = false;
             let changed = TASKBAR.with(|c| {
                 let Ok(mut b) = c.try_borrow_mut() else { return false };
                 let Some(st) = b.as_mut() else { return false };
@@ -3289,12 +3278,18 @@ unsafe extern "system" fn taskbar_wnd_proc(
                     st.press = Some(p);
                 }
                 let hit = st.hits.iter().position(|(r, _)| r.contains(x, y));
+                sign = hit.is_some_and(|n| matches!(st.hits[n].1, BarHit::ImeBtn));
                 if hit != st.hover {
                     st.hover = hit;
+                    over = Some(hit.is_some());
                     changed = true;
                 }
                 changed
             });
+            picker::hover(hwnd, sign);
+            if let Some(something) = over {
+                bubble::moved(hwnd, something);
+            }
             if changed {
                 unsafe { let _ = InvalidateRect(hwnd, null(), 0); }
             }
@@ -3319,6 +3314,7 @@ unsafe extern "system" fn taskbar_wnd_proc(
                 } else {
                     let same = match (press.hit, up_hit) {
                         (BarHit::TaskBtn(a), Some(BarHit::TaskBtn(b))) | (BarHit::PinBtn(a), Some(BarHit::PinBtn(b))) => a == b,
+                        (BarHit::MoreBtn, Some(BarHit::MoreBtn)) => true,
                         _ => false,
                     };
                     if same {
@@ -3389,6 +3385,8 @@ unsafe extern "system" fn taskbar_wnd_proc(
             0
         }
         WM_MOUSELEAVE => {
+            picker::hover(hwnd, false);
+            bubble::moved(hwnd, false);
             let changed = TASKBAR.with(|c| {
                 let mut b = c.borrow_mut();
                 let Some(st) = b.as_mut() else { return false };
@@ -3401,29 +3399,6 @@ unsafe extern "system" fn taskbar_wnd_proc(
             });
             if changed {
                 unsafe { let _ = InvalidateRect(hwnd, null(), 0); }
-            }
-            0
-        }
-        WM_LBUTTONDBLCLK => {
-            let x = (l as i16) as i32;
-            let y = ((l >> 16) as i16) as i32;
-            let mut pt = POINT { x, y };
-            unsafe { let _ = ClientToScreen(hwnd, &mut pt); }
-            let hit = TASKBAR.with(|c| {
-                c.borrow()
-                    .as_ref()
-                    .and_then(|st| st.hits.iter().find(|(r, _)| r.contains(x, y)).map(|(_, h)| *h))
-            });
-            if let Some(BarHit::ThirdPartyTray(idx)) = hit {
-                let target = TASKBAR.with(|c| {
-                    c.borrow()
-                        .as_ref()
-                        .and_then(|st| st.tray_icons.get(idx).map(|e| (e.hwnd, e.uid, e.callback_msg, e.version)))
-                });
-                if let Some((th, uid, cb, ver)) = target {
-                    unsafe { let _ = SetForegroundWindow(th); }
-                    dispatch_tray_mouse(th, uid, cb, ver, WM_LBUTTONDBLCLK, pt);
-                }
             }
             0
         }
@@ -3460,7 +3435,7 @@ unsafe extern "system" fn taskbar_wnd_proc(
                         flyouts::hide();
                         super::open_arke_home();
                     }
-                    BarHit::TaskBtn(_) | BarHit::PinBtn(_) => {
+                    BarHit::TaskBtn(_) | BarHit::PinBtn(_) | BarHit::MoreBtn => {
                         start_menu::hide();
                         flyouts::hide();
                         let pressed = TASKBAR.with(|c| {
@@ -3488,20 +3463,8 @@ unsafe extern "system" fn taskbar_wnd_proc(
                             }
                         }
                     }
-                    BarHit::ThirdPartyTray(idx) => {
-                        let mut pt = POINT { x, y };
-                        unsafe { let _ = ClientToScreen(hwnd, &mut pt); }
-                        let target = TASKBAR.with(|c| {
-                            c.borrow()
-                                .as_ref()
-                                .and_then(|st| st.tray_icons.get(idx).map(|e| (e.hwnd, e.uid, e.callback_msg, e.version)))
-                        });
-                        if let Some((th, uid, cb, ver)) = target {
-                            unsafe { let _ = SetForegroundWindow(th); }
-                            dispatch_tray_mouse(th, uid, cb, ver, WM_LBUTTONDOWN, pt);
-                            dispatch_tray_mouse(th, uid, cb, ver, WM_LBUTTONUP, pt);
-                        }
-                    }
+                    // `tray::mouse` had it before.
+                    BarHit::ThirdPartyTray(_) => {}
                     BarHit::ImeBtn => {
                         if picker::enabled() {
                             let (tray, prior) = input_windows();
@@ -3513,7 +3476,7 @@ unsafe extern "system" fn taskbar_wnd_proc(
                     }
                     BarHit::NetBtn => {
                         start_menu::hide();
-                        flyouts::toggle(FlyoutKind::Network);
+                        net_flyout::open_preferred_network_ui();
                     }
                     BarHit::BtBtn => {
                         start_menu::hide();
@@ -3567,21 +3530,19 @@ unsafe extern "system" fn taskbar_wnd_proc(
                     taskbar_pins::launch_async("ms-settings:regionlanguage".to_owned(), String::new());
                 }
                 Some(BarHit::NetBtn) => show_net_menu(hwnd, pt),
-                Some(BarHit::ThirdPartyTray(idx)) => {
-                    let target = TASKBAR.with(|c| {
-                        c.borrow()
-                            .as_ref()
-                            .and_then(|st| st.tray_icons.get(idx).map(|e| (e.hwnd, e.uid, e.callback_msg, e.version)))
-                    });
-                    if let Some((th, uid, cb, ver)) = target {
-                        unsafe { let _ = SetForegroundWindow(th); }
-                        dispatch_tray_mouse(th, uid, cb, ver, WM_RBUTTONDOWN, pt);
-                        dispatch_tray_mouse(th, uid, cb, ver, WM_RBUTTONUP, pt);
-                        dispatch_tray_mouse(th, uid, cb, ver, WM_CONTEXTMENU, pt);
-                    }
-                }
                 _ => show_taskbar_empty_menu(hwnd, pt),
             }
+            0
+        }
+        super::ffi::WM_KEYDOWN if walk::key(hwnd, w) => 0,
+        super::ffi::WM_SYSKEYDOWN if w == walk::F10 && walk::key(hwnd, w) => 0,
+        windows::Win32::UI::WindowsAndMessaging::WM_KILLFOCUS => {
+            walk::end(hwnd);
+            0
+        }
+        // `w` had the keyboard before.
+        windows::Win32::UI::WindowsAndMessaging::WM_SETFOCUS if flyouts::is_panel(w as HWND) => {
+            walk::again(hwnd);
             0
         }
         WM_EXPLORER_EXIT => {
@@ -3626,32 +3587,39 @@ unsafe extern "system" fn taskbar_wnd_proc(
 
 #[cfg(test)]
 mod tests {
+    use super::super::ffi::WM_RBUTTONDOWN;
     use super::*;
 
+    fn shell_chord(key: u8) -> Option<i32> {
+        SHELL_HOTKEYS.iter().find_map(|&(id, vk)| (vk == u32::from(key)).then_some(id))
+    }
+
     #[test]
-    fn desktop_search_only_uses_the_registered_pair() {
-        for key in [b'S', b'Q'] {
-            assert_eq!(map_win_shell_chord_vk(u32::from(key)), None);
-            assert!(THREAD_CHORDS.iter().all(|(_, _, candidate)| *candidate != key));
+    fn search_notification_and_minimize_keys_never_use_the_key_stream() {
+        for key in *b"SQNM" {
+            assert_eq!(shell_chord(key), None);
+        }
+        assert!(![minimize_keys::MINIMIZE, minimize_keys::RESTORE].contains(&action_center::COMMAND));
+        for id in [minimize_keys::MINIMIZE, minimize_keys::RESTORE, action_center::COMMAND] {
+            assert!(id < 0xc000);
+            assert!(SHELL_HOTKEYS.iter().all(|(other, _)| *other as usize != id));
         }
     }
 
     #[test]
-    fn notification_key_never_uses_the_compatibility_path() {
-        assert_eq!(map_win_shell_chord_vk(u32::from(b'N')), None);
-        assert!(THREAD_CHORDS.iter().all(|(_, _, key)| *key != b'N'));
-        assert!(![minimize_keys::MINIMIZE, minimize_keys::RESTORE].contains(&action_center::COMMAND));
-        assert!(action_center::COMMAND < 0xc000);
-    }
-
-    #[test]
-    fn minimize_pair_never_participates_in_key_fallback() {
-        assert_eq!(map_win_shell_chord_vk(u32::from(b'M')), None);
-        assert!(THREAD_CHORDS.iter().all(|(_, _, key)| *key != b'M'));
-        for id in [minimize_keys::MINIMIZE, minimize_keys::RESTORE] {
-            assert!(id < 0xc000);
-            assert!(SHELL_HOTKEYS.iter().all(|(other, _)| *other as usize != id));
-            assert!(THREAD_CHORDS.iter().all(|(other, _, _)| *other as usize != id));
+    fn programs_may_notify_unless_nobody_looks_or_a_film_runs() {
+        use windows::Win32::UI::Shell as shell;
+        assert_eq!(
+            notification_state(true, false),
+            shell::QUNS_ACCEPTS_NOTIFICATIONS.0 as LRESULT
+        );
+        assert_eq!(
+            notification_state(true, true),
+            shell::QUNS_BUSY.0 as LRESULT
+        );
+        for full_screen in [false, true] {
+            let away = notification_state(false, full_screen);
+            assert_eq!(away, shell::QUNS_NOT_PRESENT.0 as LRESULT);
         }
     }
 
@@ -3663,58 +3631,6 @@ mod tests {
         assert!(!pointer_start_event(event(1, WM_RBUTTONDOWN)));
         assert!(!pointer_start_event(event(1, WM_MOUSEMOVE)));
         assert!(!pointer_start_event(event(1, WM_LBUTTONUP)));
-    }
-
-    #[test]
-    fn thread_menu_routes_only_its_own_registered_chord() {
-        let tray = std::ptr::without_provenance_mut(1);
-        let code = ((b'X' as u32) << 16 | MOD_WIN) as isize;
-        for (active, owner, id, key, expected) in [
-            (true, null_mut(), THREAD_WIN_X, code, true),
-            (true, null_mut(), THREAD_WIN_X, code | MOD_NOREPEAT as isize, true),
-            (true, null_mut(), THREAD_WIN_X, code | 2, false),
-            (true, null_mut(), THREAD_WIN_X, code ^ 0x10000, false),
-            (true, null_mut(), HK_WIN_R, code, false),
-            (true, tray, THREAD_WIN_X, code, false),
-            (false, null_mut(), THREAD_WIN_X, code, false),
-        ] {
-            THREAD_KEYS.set(usize::from(active) << HK_WIN_X);
-            let mut msg = super::super::ffi::MSG {
-                hwnd: owner, message: WM_HOTKEY, w_param: id as usize, l_param: key,
-                time: 0, pt: POINT { x: 0, y: 0 }, l_private: 0,
-            };
-            route_thread_hotkey(&mut msg, tray);
-            assert_eq!(msg.hwnd, if expected { tray } else { owner });
-            assert_eq!(msg.w_param, if expected { HK_WIN_X } else { id } as usize);
-        }
-        THREAD_KEYS.set(0);
-    }
-
-    #[test]
-    fn thread_settings_requires_its_own_id_letter_and_registration() {
-        let tray = std::ptr::without_provenance_mut(2);
-        let settings = 1usize << HK_WIN_I;
-        let menu = 1usize << HK_WIN_X;
-        for (mask, thread_id, vk, modifiers, target) in [
-            (settings, THREAD_WIN_I, b'I', MOD_WIN, Some(HK_WIN_I)),
-            (settings | menu, THREAD_WIN_I, b'I', MOD_WIN | MOD_NOREPEAT, Some(HK_WIN_I)),
-            (settings | menu, THREAD_WIN_X, b'X', MOD_WIN, Some(HK_WIN_X)),
-            (menu, THREAD_WIN_I, b'I', MOD_WIN, None),
-            (settings, THREAD_WIN_X, b'I', MOD_WIN, None),
-            (settings, THREAD_WIN_I, b'X', MOD_WIN, None),
-            (settings, THREAD_WIN_I, b'I', MOD_WIN | 2, None),
-        ] {
-            THREAD_KEYS.set(mask);
-            let mut msg = super::super::ffi::MSG {
-                hwnd: null_mut(), message: WM_HOTKEY, w_param: thread_id as usize,
-                l_param: ((u32::from(vk) << 16) | modifiers) as isize,
-                time: 0, pt: POINT { x: 0, y: 0 }, l_private: 0,
-            };
-            route_thread_hotkey(&mut msg, tray);
-            assert_eq!(msg.hwnd, if target.is_some() { tray } else { null_mut() });
-            assert_eq!(msg.w_param, target.unwrap_or(thread_id) as usize);
-        }
-        THREAD_KEYS.set(0);
     }
 
     #[test]
@@ -3821,42 +3737,27 @@ mod tests {
 
     #[test]
     fn winx_and_input_chords_keep_both_key_transitions() {
-        for id in [HK_WIN_X,HK_WIN_SPACE] {
+        for id in [HK_WIN_X, HK_WIN_SPACE] {
             assert!(observe_reserved(id));
-            let held = AtomicUsize::new(0);
-            assert_eq!(hotkey_down(id,0,&held),HotkeyPath::Compatibility);
-            assert_eq!(hotkey_down(id,0,&held),HotkeyPath::Repeat);
-            assert!(hotkey_up(id,&held));
-            assert_eq!(held.load(Ordering::Acquire),0);
         }
-        for id in [HK_WIN_D,HK_WIN_R,HK_WIN_I,HK_WIN_E] {assert!(!observe_reserved(id));}
+        for id in [HK_WIN_D, HK_WIN_R, HK_WIN_I, HK_WIN_E, HK_WIN_PAUSE] {
+            assert!(!observe_reserved(id));
+        }
     }
 
     #[test]
-    fn exactly_one_delivery_per_press_and_registered_keys_pass_through() {
-        let held = AtomicUsize::new(0);
-        let registered = 1 << HK_WIN_R;
-        assert_eq!(hotkey_down(HK_WIN_R, registered, &held), HotkeyPath::System);
-        assert!(!hotkey_up(HK_WIN_R, &held));
-        assert_eq!(hotkey_down(HK_WIN_D, registered, &held), HotkeyPath::Compatibility);
-        assert_eq!(hotkey_down(HK_WIN_D, registered, &held), HotkeyPath::Repeat);
-        assert_eq!(hotkey_down(HK_WIN_SPACE, registered, &held), HotkeyPath::Compatibility);
-        assert!(hotkey_up(HK_WIN_D, &held));
-        assert_eq!(hotkey_down(HK_WIN_SPACE, registered, &held), HotkeyPath::Repeat);
-        assert_eq!(hotkey_down(HK_WIN_D, registered, &held), HotkeyPath::Compatibility);
-    }
-
-    #[test]
-    fn win_shell_chord_mapper_intercepts_run_explorer_desktop_settings_and_preserves_lock_and_snap() {
-        assert_eq!(map_win_shell_chord_vk(0x52), Some(HK_WIN_R));
-        assert_eq!(map_win_shell_chord_vk(0x45), Some(HK_WIN_E));
-        assert_eq!(map_win_shell_chord_vk(0x44), Some(HK_WIN_D));
-        assert_eq!(map_win_shell_chord_vk(0x58), Some(HK_WIN_X));
-        assert_eq!(map_win_shell_chord_vk(0x49), Some(HK_WIN_I));
-        assert_eq!(map_win_shell_chord_vk(VK_PAUSE), Some(HK_WIN_PAUSE));
-        assert_eq!(map_win_shell_chord_vk(0x20), Some(HK_WIN_SPACE));
-        // Win+L (0x4C) and Win+Left (0x25) must pass through untouched
-        assert_eq!(map_win_shell_chord_vk(0x4C), None);
-        assert_eq!(map_win_shell_chord_vk(0x25), None);
+    fn shell_chords_cover_run_explorer_desktop_settings_and_leave_the_rest_to_windows() {
+        assert_eq!(shell_chord(b'R'), Some(HK_WIN_R));
+        assert_eq!(shell_chord(b'E'), Some(HK_WIN_E));
+        assert_eq!(shell_chord(b'D'), Some(HK_WIN_D));
+        assert_eq!(shell_chord(b'X'), Some(HK_WIN_X));
+        assert_eq!(shell_chord(b'I'), Some(HK_WIN_I));
+        assert!(SHELL_HOTKEYS.contains(&(HK_WIN_PAUSE, VK_PAUSE)));
+        // Lock, snap and the layout switch belong to win32k. Asking for the last one is what
+        // left error 1409 in the log of every start.
+        for vk in [u32::from(b'L'), 0x25, 0x26, 0x27, 0x28, 0x20] {
+            assert!(SHELL_HOTKEYS.iter().all(|(_, other)| *other != vk));
+        }
+        assert!(EARLY_HOTKEYS.iter().all(|id| SHELL_HOTKEYS.iter().any(|(other, _)| other == id)));
     }
 }

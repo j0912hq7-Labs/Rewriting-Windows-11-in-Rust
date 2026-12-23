@@ -1,9 +1,11 @@
 use super::*;
+mod close_quit;
 mod file_lock;
 mod frame;
-mod hide_tray;
+pub(in crate::frontend) mod hide_tray;
 pub(in crate::frontend) mod inspector;
 mod outcomes;
+pub(in crate::frontend) mod portable_cleanup;
 mod presence;
 mod process_actions;
 mod run_task;
@@ -20,8 +22,12 @@ pub(super) use scrim::{Scrim, ScrimState};
 
 pub(super) use gpui_kit::component::WindowExt;
 use gpui_kit::component::dialog::Dialog;
-use widgets::{ButtonExt, Field, Tone};
+use widgets::{ButtonExt, Tone};
 pub(super) use widgets::{Handler, ToastKind};
+
+/// The preference that asks before ending a process (on by default); off,
+/// ending one takes effect at once (issue #414).
+pub(in crate::frontend) const CONFIRM_END: &str = "confirmEndProcess";
 
 impl Desktop {
     pub(in crate::frontend) fn open_selected_action(
@@ -86,6 +92,22 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.ask_with_alt(title, body, confirm, danger, then, None, window, cx);
+    }
+
+    /// Asks before `then`, with an optional leading secondary action `alt`.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::frontend) fn ask_with_alt(
+        &mut self,
+        title: String,
+        body: String,
+        confirm: String,
+        danger: bool,
+        then: impl Fn(&mut Desktop, &mut Window, &mut Context<Desktop>) + 'static,
+        alt: Option<(String, widgets::Handler)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let args = json!({});
         self.present(
             Modal {
@@ -99,6 +121,7 @@ impl Desktop {
                     label: confirm,
                     danger,
                     then: Rc::new(then),
+                    alt,
                 }),
                 shell: None,
             },
@@ -140,7 +163,7 @@ impl Desktop {
                 self.process_batch("priority", &args, window, cx);
                 return;
             }
-            "efficiency" | "ioPriority" | "memoryPriority" => {
+            "efficiency" | "ioPriority" | "memoryPriority" | "cpuSets" => {
                 self.process_batch(kind, &args, window, cx);
                 return;
             }
@@ -348,6 +371,7 @@ impl Desktop {
             "inspector" => (label("details.inspector.title"), String::new(), None),
             "columns" => (label("processes.columns.choose"), String::new(), None),
             "visibility" => (label("processes.visibility.edit"), String::new(), None),
+            "featured" => (label("processes.featured.title"), String::new(), None),
             "note" => (label("common.marks.note"), name.clone(), None),
             "update" => (String::new(), String::new(), None),
             "license" => (
@@ -375,8 +399,18 @@ impl Desktop {
             "historyRange" => (label("history.picker.title"), String::new(), None),
             "hideTray" => (
                 label("components.tray.hide.title"),
-                label("components.tray.hide.intro"),
+                label("components.tray.hide.body"),
                 Some((label("components.tray.hide.confirm"), false)),
+            ),
+            "closeQuit" => (
+                label("components.tray.closeQuit.title"),
+                label(close_quit::body_key(&args)),
+                Some((label("components.tray.closeQuit.keep"), false)),
+            ),
+            "portableCleanup" => (
+                label("settings.portableCleanup.dialogTitle"),
+                String::new(),
+                None,
             ),
             "onboarding" => (
                 label("settings.about.onboarding.title"),
@@ -422,6 +456,7 @@ impl Desktop {
                 ModalKind::Visibility => {
                     self.visibility_forms(&visibility::Rules::load(&self.prefs), window, cx);
                 }
+                ModalKind::Featured => self.featured_forms(window, cx),
                 ModalKind::Columns => {
                     self.form("columnsSearch", "", window, cx);
                     let input = self.overlay.forms.get("columnsSearch").unwrap().clone();
@@ -463,6 +498,9 @@ impl Desktop {
             .filter_map(Value::as_str)
             .map(str::to_owned)
             .collect::<Vec<_>>();
+        // Ending a process without asking, where the setting allows it (issue
+        // #414): the dialog opens and confirms at once, as Shift+Delete does.
+        let at_once = matches!(kind, "end" | "endTree") && !self.prefs.get(CONFIRM_END, true);
         let id = self.present(
             Modal {
                 id: 0,
@@ -479,12 +517,17 @@ impl Desktop {
                             this.confirm_dialog(window, cx)
                         },
                     ),
+                    alt: None,
                 }),
                 shell: None,
             },
             window,
             cx,
         );
+        if at_once {
+            self.confirm_dialog(window, cx);
+            return;
+        }
         if kind == "onboarding" {
             self.request(
                 crate::app_command::AppCommand::PrivilegedServiceStatus,
@@ -542,6 +585,7 @@ impl Desktop {
             .map(|a| a.label.clone())
             .unwrap_or_else(|| label("common.close"));
         let danger = ask.as_ref().is_some_and(|a| a.danger);
+        let alt = ask.as_ref().and_then(|a| a.alt.clone());
         dialog
             .child(
                 self.dialog_body(id).child(
@@ -554,7 +598,6 @@ impl Desktop {
                         .gap(px(10.))
                         .child(self.dialog_title(modal.title.clone()))
                         .child(
-                            // `.dialog-text`, in the body's line height.
                             div()
                                 .text_size(theme::font(13.))
                                 .text_color(p.muted)
@@ -573,6 +616,24 @@ impl Desktop {
             .footer(
                 self.measure(id, 1).child(
                     self.dialog_footer()
+                        .flex_wrap()
+                        .when_some(alt, |d, (alt_label, alt_then)| {
+                            d.child(
+                                self.btn(
+                                    format!("modal-{id}-alt"),
+                                    alt_label,
+                                    Some("ExternalIcon"),
+                                    Tone::Plain,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        this.close_overlay(window, cx);
+                                        alt_then(this, window, cx);
+                                    },
+                                )),
+                            )
+                            .child(div().flex_1())
+                        })
                         .child(
                             self.btn(
                                 format!("modal-{id}-confirm"),
@@ -685,6 +746,10 @@ impl Desktop {
                 self.save_visibility(window, cx);
                 return;
             }
+            ModalKind::Featured => {
+                self.add_featured_entry(window, cx);
+                return;
+            }
             ModalKind::Confirm => {
                 if let Some(ask) = modal.ask {
                     self.close_overlay(window, cx);
@@ -708,6 +773,11 @@ impl Desktop {
             ModalKind::SignOut => {
                 self.close_overlay(window, cx);
                 self.sign_out_user(args.clone(), window, cx);
+                return;
+            }
+            ModalKind::CloseQuit => {
+                self.close_overlay(window, cx);
+                self.keep_running(window, cx);
                 return;
             }
             ModalKind::HideTray => {
@@ -840,8 +910,8 @@ impl Desktop {
                         .flex_col()
                         .child(self.dialog_title(modal.title.clone()))
                         .child(
-                            // `.note-target`: one line, 4 px into the title's
-                            // 10 px margin and 16 px above the field.
+                            // Target subtitle: one line, 6 px below the title
+                            // and 16 px above the field.
                             div()
                                 .mt(px(6.))
                                 .mb(px(16.))
@@ -854,7 +924,6 @@ impl Desktop {
                             d.child(self.text_field(
                                 input,
                                 widgets::input(input),
-                                Field::Boxed,
                                 label("common.marks.placeholder").into(),
                                 true,
                                 window,
@@ -918,7 +987,7 @@ impl Desktop {
                                 .max_h(px(560.))
                                 .overflow_y_scroll()
                                 .p(px(12.))
-                                // The gutter is kept (`scrollbar-gutter: stable`).
+                                // Always reserve `scrollbar::SIZE` on the right.
                                 .pr(px(12. + scrollbar::SIZE))
                                 .border_1()
                                 .border_color(p.stroke)

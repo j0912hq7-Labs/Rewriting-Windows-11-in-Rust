@@ -3,7 +3,6 @@
 //! Microsoft.Windows.ShellExperienceHost. No notification content is read.
 use super::super::{ffi, installation, is_quitting, is_shell_owner, taskbar_pins};
 use std::cell::Cell;
-use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(super) const COMMAND: usize = 0x53d5;
@@ -78,12 +77,12 @@ pub(super) fn release(hwnd: ffi::HWND) {
     LIVE.set(binding);
 }
 
+/// The key works whatever is in front: nothing, or a window of Windows itself or of another
+/// account. Windows alone sends it to this thread, because a program with fewer rights can't.
 pub(super) fn accepts(hwnd: ffi::HWND, id: usize, code: isize) -> bool {
     LIVE.get().matches(hwnd as usize, id, code)
         && !is_quitting()
         && super::owns_primary_tray(hwnd)
-        // SAFETY: a null or foreign foreground never authorizes the high path.
-        && super::super::desktop_actor::destination(unsafe { ffi::GetForegroundWindow() })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,24 +159,10 @@ pub(super) fn open() {
                 Some(Route::Ordinary) => {}
                 None => return,
             }
-            let open = ffi::wide("open");
-            let uri = ffi::wide(URI);
-            // SAFETY: fixed null-terminated strings, no application, path,
-            // arguments, data or user-controlled input supplied by this shell.
-            let status = unsafe {
-                ffi::ShellExecuteW(
-                    null_mut(),
-                    open.as_ptr(),
-                    uri.as_ptr(),
-                    null(),
-                    null(),
-                    ffi::SW_SHOWNORMAL,
-                )
-            } as isize;
-            if status > 32 {
-                log::info!("s2c-notifications: protocol accepted");
-            } else {
-                log::warn!("s2c-notifications: protocol failed status={status}");
+            // Quietly: an image without the protocol gets a log line, not Windows' error box.
+            match ffi::shell_launch_quiet(URI, "") {
+                Ok(()) => log::info!("s2c-notifications: protocol accepted"),
+                Err(error) => log::warn!("s2c-notifications: protocol failed {error}"),
             }
         });
     if let Err(error) = worker {
