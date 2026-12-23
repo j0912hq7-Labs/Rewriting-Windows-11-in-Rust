@@ -1,0 +1,26 @@
+/* player.js: plays the recordings. The camera, the ring around the pointer and the key caps come from the input log written while recording. */
+(() => {
+'use strict';
+const {$, still} = PAGE, D = window.DEMO, TXT = JSON.parse($('#clips').textContent), WORDS = TXT.keys;
+const CAM = {start: [[0, .5, .5, 1], [.45, .5, .5, 1], [1.2, .29, .68, 1.7], [3.4, .29, .68, 1.7], [4.3, .5, .47, 1.1]], switch: [[0, .5, .5, 1], [.4, .5, .5, 1], [1, .5, .46, 1.34], [5.2, .5, .46, 1.34], [6.3, .66, .48, 1.5], [7.4, .5, .47, 1.08]], arke: [[0, .5, .47, 1.12], [1.2, .48, .45, 1.3], [3.4, .42, .6, 1.35], [5.4, .44, .55, 1.3], [6.6, .66, .4, 1.4], [8.6, .72, .4, 1.5], [10.4, .6, .45, 1.1]], argus: [[0, .5, .5, 1], [1.4, .5, .5, 1], [2.4, .42, .4, 1.35], [5.6, .42, .4, 1.35], [7, .42, .36, 1.65]], recover: [[0, .5, .6, 1.1], [.8, .42, .74, 1.6], [2.5, .42, .74, 1.6], [2.85, .5, .5, 1], [9, .5, .5, 1]], firewall: [[0, .5, .5, 1.05], [.9, .5, .74, 1.55], [4.6, .5, .70, 1.5], [5.6, .5, .42, 1.45]], boot: [[0, .5, .5, 1.25], [7.6, .5, .5, 1.12], [9.4, .5, .5, 1]]};
+const C = TXT.list, v = $('#clip'), cam = $('.cam'), view = $('#view'), ptr = $('.ptr'), hit = $('.hit'), keys = $('.keys'), bar = $('.bar i'), tabs = $('.tabs'), what = $('.what'); let cur = 0, on = false, shown = '', want = !still.matches, loaded = -1, asked = false;
+const S = (x) => (x = Math.min(1, Math.max(0, x)), x * x * x * (x * (x * 6 - 15) + 10)), say = (s) => s.split('+').map((x) => { for (const [a, b] of WORDS) x = x.replace(a, b); return x; });
+const run = () => { if (on && want && (asked || !still.matches)) { if (loaded !== cur) { loaded = cur; v.src = `media/${C[cur][0]}.mp4`; } v.play().catch(() => 0); } else v.pause(); };
+C.forEach(([id, name], i) => { const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.textContent = name; b.id = 't-' + id; b.setAttribute('aria-controls', 'view'); b.onclick = () => { asked = true; want = true; pick(i); run(); }; b.onkeydown = (e) => { const d = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key]; if (d) { e.preventDefault(); asked = want = true; pick((cur + d + C.length) % C.length); run(); tabs.children[cur].focus(); } }; tabs.append(b); });
+function pick(i) { cur = i; [...tabs.children].forEach((b, j) => { b.setAttribute('aria-selected', j === i); b.tabIndex = j === i ? 0 : -1; }); const tb = tabs.children[i]; if (tabs.scrollWidth > tabs.clientWidth) tabs.scrollTo({left: tb.offsetLeft - tabs.offsetLeft - 40, behavior: still.matches ? 'auto' : 'smooth'}); view.setAttribute('aria-labelledby', 't-' + C[i][0]); v.pause(); v.removeAttribute('src'); v.load(); loaded = -1; v.poster = `media/${C[i][0]}.webp`; what.textContent = C[i][2]; draw(); }
+function at(k, t) { let i = 0; while (i < k.length - 1 && k[i + 1][0] <= t) i++; const a = k[i], b = k[i + 1]; if (!b) return a.slice(1); const e = S((t - a[0]) / (b[0] - a[0])); return [1, 2, 3].map((n) => a[n] + (b[n] - a[n]) * e); }
+function draw() {
+  const id = C[cur][0], t = loaded === cur ? v.currentTime || 0 : 0, d = D[id], [cx, cy, z0] = still.matches ? [.5, .5, 1] : at(CAM[id], t), W = view.clientWidth, H = view.clientHeight, z = z0 > 1.2 && W < 560 ? z0 * 1.28 : z0, m = (c) => { const w = 1 / z0, f = w < 1 ? Math.min(1, Math.max(0, (c - w / 2) / (1 - w))) : .5; return -f * (z - 1); }; cam.style.transform = `translate(${m(cx) * W}px,${m(cy) * H}px) scale(${z})`;
+  let p = null; for (const q of d.path) { if (q[0] <= t) p = q; else { if (p && q[0] - p[0] < .2) { const e = (t - p[0]) / (q[0] - p[0]); p = [t, p[1] + (q[1] - p[1]) * e, p[2] + (q[2] - p[2]) * e]; } break; } }
+  const c = d.clicks.find((k) => t >= k[0] - .02 && t < k[0] + .55), near = d.path.length > 2 && p && d.path.some((q) => Math.abs(q[0] - t) < .6);
+  ptr.style.opacity = near || c ? 1 : 0; if (p) ptr.style.transform = `translate(${p[1] * W}px,${p[2] * H}px) scale(${1 / z})`; if (c) { const e = (t - c[0]) / .55; hit.style.opacity = 1 - e; hit.style.transform = `scale(${1 + e * 1.3})`; } else hit.style.opacity = 0;
+  const k = d.keys.filter((q) => t >= q[0] && t < q[0] + .95).pop(), s = k ? k[1] : ''; if (s !== shown) { shown = s; if (s) keys.innerHTML = say(s).map((x) => `<kbd>${x}</kbd>`).join(''); keys.classList.toggle('on', !!s); }
+  bar.style.transform = `scaleX(${v.duration ? t / v.duration : 0})`;
+}
+const loop = () => { if (on && !v.paused) { draw(); requestAnimationFrame(loop); } };
+const idle = () => view.classList.toggle('idle', v.paused && !(v.ended && want)); v.addEventListener('pause', idle); v.addEventListener('playing', idle); v.addEventListener('play', loop); v.addEventListener('seeked', draw); v.addEventListener('ended', () => setTimeout(() => { if (v.ended && on && want) { v.currentTime = 0; run(); } }, 900));
+$('.big').onclick = () => { asked = true; want = v.paused; run(); };
+new IntersectionObserver(([e]) => { on = e.isIntersecting; run(); }, {threshold: .3}).observe(view); addEventListener('resize', draw); document.addEventListener('visibilitychange', () => { if (document.hidden) v.pause(); else run(); });
+document.addEventListener('metal-pause', (e) => { want = !e.detail; run(); }); still.addEventListener('change', () => { run(); draw(); });
+pick(0); idle();
+})();
