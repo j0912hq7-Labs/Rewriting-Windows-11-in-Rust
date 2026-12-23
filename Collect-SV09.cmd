@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-echo S2C SV08  /  Offline diagnostics
-echo Run inside the affected test VM only. Do not sign in or go online in the VM.
+echo S2C SV09  /  Offline diagnostics
+echo Run on the S2C system that has the problem. Works without a network.
 echo Collects build info, recent event IDs and local component error counts.
 echo No upload. Review the log before sharing it. GitHub attachments are public.
 "%SystemRoot%\System32\choice.exe" /C YN /N /M "Create a local report on this desktop? [Y/N] "
@@ -15,7 +15,7 @@ if not errorlevel 1 exit /b 1
   "$name = 'S2C-Logs-' + $now.ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6);" ^
   "$base = [IO.Path]::Combine($dest,$name);" ^
   "$rows = [Collections.Generic.List[string]]::new();" ^
-  "$rows.Add('S2C / SV08 diagnostics v1   UTC ' + $now.ToString('u'));" ^
+  "$rows.Add('S2C / SV09 diagnostics v1   UTC ' + $now.ToString('u'));" ^
   "try {" ^
   "  $os = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion';" ^
   "  $rows.Add(('Build={0}.{1}  OS64={2}  PS={3}' -f [int]$os.CurrentBuildNumber,[int]$os.UBR,[Environment]::Is64BitOperatingSystem,$PSVersionTable.PSVersion))" ^
@@ -83,7 +83,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo Only share a reviewed file from a trusted device. No files were uploaded.
+echo Only share a file you have read yourself. No files were uploaded.
 echo https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new/choose
 pause
 exit /b 0

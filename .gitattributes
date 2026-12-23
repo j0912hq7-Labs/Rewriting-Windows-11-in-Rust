@@ -1,0 +1,5 @@
+# Keep the published hashes valid: no line-ending conversion.
+*.cmd -text
+SHA256SUMS* -text
+/verify.py -text
+source/** -text

@@ -1,42 +1,42 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-title SV08 - WSL + WLAN + Windows flyout logs
-set "SV08_FILE=%~f0"
-set "SV08_WORKER="
-set "SV08_MODE=normal"
-if /i "%~1"=="--admin" set "SV08_MODE=admin"
-if /i "%~1"=="--quiet" set "SV08_MODE=quiet"
-if /i "%~1"=="--test" set "SV08_MODE=test"
-set "SV08_PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
-if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" set "SV08_PS=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
-if not exist "%SV08_PS%" (
+title SV09 - WSL + WLAN + Windows flyout logs
+set "SV09_FILE=%~f0"
+set "SV09_WORKER="
+set "SV09_MODE=normal"
+if /i "%~1"=="--admin" set "SV09_MODE=admin"
+if /i "%~1"=="--quiet" set "SV09_MODE=quiet"
+if /i "%~1"=="--test" set "SV09_MODE=test"
+set "SV09_PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" set "SV09_PS=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%SV09_PS%" (
   echo Windows PowerShell 5.1 is missing. No log was created.
   pause
   exit /b 2
 )
 pushd "%SystemRoot%\System32"
-"%SV08_PS%" -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop';try{$s=[IO.File]::ReadAllText($env:SV08_FILE,[Text.Encoding]::UTF8);$i=$s.IndexOf(([string][char]10+'#SV08-POWERSHELL'),[StringComparison]::Ordinal);if($i -lt 0){throw 'Damaged collector'}; . ([scriptblock]::Create($s.Substring($i+1)))}catch{[Console]::Error.WriteLine($_.Exception.Message+'  '+$_.ScriptStackTrace);exit 1}"
-set "SV08_RESULT=%errorlevel%"
+"%SV09_PS%" -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop';try{$s=[IO.File]::ReadAllText($env:SV09_FILE,[Text.Encoding]::UTF8);$i=$s.IndexOf(([string][char]10+'#SV09-POWERSHELL'),[StringComparison]::Ordinal);if($i -lt 0){throw 'Damaged collector'}; . ([scriptblock]::Create($s.Substring($i+1)))}catch{[Console]::Error.WriteLine($_.Exception.Message+'  '+$_.ScriptStackTrace);exit 1}"
+set "SV09_RESULT=%errorlevel%"
 popd
-if "%SV08_RESULT%"=="42" exit /b 0
-if "%SV08_MODE%"=="quiet" exit /b %SV08_RESULT%
-if "%SV08_MODE%"=="test" exit /b %SV08_RESULT%
+if "%SV09_RESULT%"=="42" exit /b 0
+if "%SV09_MODE%"=="quiet" exit /b %SV09_RESULT%
+if "%SV09_MODE%"=="test" exit /b %SV09_RESULT%
 echo.
 pause
-exit /b %SV08_RESULT%
-#SV08-POWERSHELL
-# SV08 29716 / 2026-12-21. Windows PowerShell 5.1. All collection stays local.
+exit /b %SV09_RESULT%
+#SV09-POWERSHELL
+# SV09 29716 / 2026-12-23. Windows PowerShell 5.1. All collection stays local.
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
-$mode=$env:SV08_MODE
-$self=[IO.Path]::GetFullPath($env:SV08_FILE)
+$mode=$env:SV09_MODE
+$self=[IO.Path]::GetFullPath($env:SV09_FILE)
 $quiet=$mode -in @('quiet','test')
 $test=$mode -eq 'test'
 $admin=([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $utf=[Text.UTF8Encoding]::new($false)
 $nl=[Environment]::NewLine
 $began=[DateTimeOffset]::Now
-if(!$admin -and $mode -eq 'normal' -and !$env:SV08_WORKER){
+if(!$admin -and $mode -eq 'normal' -and !$env:SV09_WORKER){
     Write-Host '请允许管理员权限，以读取 CBS 和系统事件。'
     try {
         Start-Process -FilePath $self -ArgumentList '--admin' -Verb RunAs -ErrorAction Stop
@@ -58,7 +58,7 @@ function Close-StatusFile {
     if(!$journal -or ![IO.File]::Exists($journal)){return}
     try{
         $fi=[IO.FileInfo]::new($journal)
-        if($fi.Name -ceq ('SV08_UI_'+$id+'.txt') -and $fi.DirectoryName -eq [IO.Path]::GetTempPath().TrimEnd('\') -and !($fi.Attributes -band 1024)){
+        if($fi.Name -ceq ('SV09_UI_'+$id+'.txt') -and $fi.DirectoryName -eq [IO.Path]::GetTempPath().TrimEnd('\') -and !($fi.Attributes -band 1024)){
             Remove-Item -LiteralPath $journal -ErrorAction Stop
         }
     }catch{}
@@ -81,22 +81,22 @@ function Run-Console {
     $eventObj=[Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$eventName)
     $process=$null
     try{
-        Write-Host 'SV08 诊断   启动后持续记录，按 Q 或回车停止并打包。' -ForegroundColor Cyan
+        Write-Host 'SV09 诊断   启动后持续记录，按 Q 或回车停止并打包。' -ForegroundColor Cyan
         Write-Host '先等到“正在记录”再操作。请勿关机或重启，日志仅保存在本地。'
         Write-Host '日志可能包含用户路径、设备和网络名称，请勿公开上传。'
         if(!$admin){Write-Host '权限不足，系统维护日志可能不完整。' -ForegroundColor Yellow}
         $me=[Diagnostics.Process]::GetCurrentProcess()
-        $bootCmd='$ErrorActionPreference=''Stop'';$f=$env:SV08_FILE;$bytes=[IO.File]::ReadAllBytes($f);$sha=[Security.Cryptography.SHA256]::Create();if([BitConverter]::ToString($sha.ComputeHash($bytes)).Replace(''-'','''') -ne $env:SV08_HASH){exit 8};$s=[Text.Encoding]::UTF8.GetString($bytes);$i=$s.IndexOf(([string][char]10+''#SV08-POWERSHELL''),[StringComparison]::Ordinal);if($i -lt 0){exit 9};. ([scriptblock]::Create($s.Substring($i+1)))'
+        $bootCmd='$ErrorActionPreference=''Stop'';$f=$env:SV09_FILE;$bytes=[IO.File]::ReadAllBytes($f);$sha=[Security.Cryptography.SHA256]::Create();if([BitConverter]::ToString($sha.ComputeHash($bytes)).Replace(''-'','''') -ne $env:SV09_HASH){exit 8};$s=[Text.Encoding]::UTF8.GetString($bytes);$i=$s.IndexOf(([string][char]10+''#SV09-POWERSHELL''),[StringComparison]::Ordinal);if($i -lt 0){exit 9};. ([scriptblock]::Create($s.Substring($i+1)))'
         $si=[Diagnostics.ProcessStartInfo]::new()
         $si.FileName=Join-Path $PSHOME 'powershell.exe'
         $si.WorkingDirectory=$sys
         $si.UseShellExecute=$false
         $si.CreateNoWindow=$true
         $si.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden
-        $si.EnvironmentVariables['SV08_PARENT']=[string]$PID
-        $si.EnvironmentVariables['SV08_START']=[string]$me.StartTime.ToUniversalTime().Ticks
-        $si.EnvironmentVariables['SV08_WORKER']=$id
-        $si.EnvironmentVariables['SV08_HASH']=Sha-File $self
+        $si.EnvironmentVariables['SV09_PARENT']=[string]$PID
+        $si.EnvironmentVariables['SV09_START']=[string]$me.StartTime.ToUniversalTime().Ticks
+        $si.EnvironmentVariables['SV09_WORKER']=$id
+        $si.EnvironmentVariables['SV09_HASH']=Sha-File $self
         $si.Arguments='-NoLogo -NoProfile -NonInteractive -Command "'+$bootCmd+'"'
         $process=[Diagnostics.Process]::Start($si)
         $printed=0;$signalSent=$false;$ready=$null;$waitTimer=[Diagnostics.Stopwatch]::StartNew()
@@ -139,22 +139,22 @@ function Run-Console {
         Close-StatusFile
     }
 }
-$worker=$env:SV08_WORKER -match '^[a-f0-9]{32}$'
-if($worker){$id=$env:SV08_WORKER}
-$eventName='Local\SV08_Stop_'+$id
-$journal=[IO.Path]::Combine([IO.Path]::GetTempPath(),'SV08_UI_'+$id+'.txt')
+$worker=$env:SV09_WORKER -match '^[a-f0-9]{32}$'
+if($worker){$id=$env:SV09_WORKER}
+$eventName='Local\SV09_Stop_'+$id
+$journal=[IO.Path]::Combine([IO.Path]::GetTempPath(),'SV09_UI_'+$id+'.txt')
 $stopSignal=$null
 $owner=$null
 if(!$worker -and $mode -ne 'quiet'){exit (Run-Console)}
 if($worker){
     try {
-        $owner=[Diagnostics.Process]::GetProcessById([int]$env:SV08_PARENT)
-        if($owner.StartTime.ToUniversalTime().Ticks -ne [long]$env:SV08_START){throw 'Invalid parent'}
+        $owner=[Diagnostics.Process]::GetProcessById([int]$env:SV09_PARENT)
+        if($owner.StartTime.ToUniversalTime().Ticks -ne [long]$env:SV09_START){throw 'Invalid parent'}
         $stopSignal=[Threading.EventWaitHandle]::OpenExisting($eventName)
     }catch{exit 4}
 }
 
-$tag='SV08_Log_'+$stamp+'_'+$id.Substring(0,6)
+$tag='SV09_Log_'+$stamp+'_'+$id.Substring(0,6)
 if($test){$tag='TEST_'+$tag}
 $trace=[Collections.Generic.List[string]]::new()
 $problems=[Collections.Generic.List[string]]::new()
@@ -165,7 +165,7 @@ $back=$null
 $stage=$null
 $partial=$null
 $final=$null
-$work=[IO.Path]::Combine([IO.Path]::GetTempPath(),'SV08_'+$id)
+$work=[IO.Path]::Combine([IO.Path]::GetTempPath(),'SV09_'+$id)
 $made=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 function Note([string]$msg) {
     $trace.Add(('[{0:HH:mm:ss.fff}] {1}' -f [datetime]::Now,$msg))
@@ -185,7 +185,7 @@ function Local-Temp([string]$leaf){
     return $tmp
 }
 function Clean-Temp {
-    if(!$stage -or $stage.FullName -cne $work -or $stage.Name -cne ('SV08_'+$id)){return}
+    if(!$stage -or $stage.FullName -cne $work -or $stage.Name -cne ('SV09_'+$id)){return}
     try {
         $stage.Refresh()
         if(!$stage.Exists -or ($stage.Attributes -band 1024)){return}
@@ -521,7 +521,7 @@ function Wifi-Sample {
 using System;
 using System.Text;
 using System.Runtime.InteropServices;
-public static class Sv08Wlan {
+public static class Sv09Wlan {
  [DllImport("wlanapi.dll")] static extern uint WlanOpenHandle(uint v,IntPtr p,out uint n,out IntPtr h);
  [DllImport("wlanapi.dll")] static extern uint WlanCloseHandle(IntPtr h, IntPtr p);
  [DllImport("wlanapi.dll")] static extern uint WlanEnumInterfaces(IntPtr h,IntPtr p,out IntPtr list);
@@ -572,7 +572,7 @@ public static class Sv08Wlan {
     do{
         $line=[DateTimeOffset]::Now.ToString('o')+'  '
         if($api){
-            try{$line+=[Sv08Wlan]::Sample()}catch{$api=$false;Warn ('WLAN query  '+$_.Exception.Message)}
+            try{$line+=[Sv09Wlan]::Sample()}catch{$api=$false;Warn ('WLAN query  '+$_.Exception.Message)}
         }
         if(!$api){
             try{
@@ -751,7 +751,7 @@ function Find-Failures {
 
 function Complete-Output {
     $summary=[Collections.Generic.List[string]]::new()
-    $summary.Add('SV08 29716    WSL / WLAN / 蓝牙 / 声音')
+    $summary.Add('SV09 29716    WSL / WLAN / 蓝牙 / 声音')
     $summary.Add('开始时间  '+$began.ToString('o'))
     $summary.Add('结束时间  '+[DateTimeOffset]::Now.ToString('o'))
     $summary.Add('管理员  '+$admin)
@@ -802,7 +802,7 @@ function Complete-Output {
 }
 try{
     Begin-Output
-    Write-Host 'SV08 诊断日志    WSL 0x800F0950 / Wi-Fi / 蓝牙 / 声音' -ForegroundColor White
+    Write-Host 'SV09 诊断日志    WSL 0x800F0950 / Wi-Fi / 蓝牙 / 声音' -ForegroundColor White
     Write-Host '只在本地保存。日志可能包含用户路径、设备和网络名称，请勿公开发布。'
     Display ('输出位置  '+$final)
     Note ('System time  '+$began.ToString('o'))

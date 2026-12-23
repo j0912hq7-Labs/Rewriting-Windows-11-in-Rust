@@ -1,10 +1,10 @@
 name: "English · Report or suggestion"
-description: "Share a reproducible issue, a compatibility result or a proposed improvement."
+description: "Report a problem, share how it installs on a physical PC, or suggest an improvement."
 title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "**The full ZIP from SV08-GetLogs.cmd may contain personal data. Never attach `SV08_Log_*.zip`, EVTX files or raw logs.**\n\nTest in an isolated, offline VM. After reproducing the bug, double-click [Collect-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd) in the guest and press Y. Check the desktop .log, then file from a trusted device. Dropping a file uploads it publicly immediately. Remove names, keys, paths and serial numbers first. [Full instructions](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#report)\n\nFor WSL, Wi-Fi, Bluetooth or audio issues, see [Local diagnostics](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#getlogs)."
+      value: "**`SV09_Log_*.zip` can contain private data. Never attach it, EVTX files or raw logs.**\n\nAfter reproducing the problem, double-click [Collect-SV09.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd) and press Y. Read the .log on the desktop first, then drop it here. Anything you drop is public at once. Remove names, keys, personal paths and serial numbers first. [Full steps](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#report)\n\nResults from physical PCs are especially welcome: it installed, it did not, or something was off. For WSL, Wi-Fi, Bluetooth or sound, see [Local logs](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#getlogs)."
   - type: dropdown
     id: component
     attributes:
@@ -12,9 +12,10 @@ body:
       options:
         - Arke
         - Argus
-        - WinRust / IME
+        - Input method
         - ISO / ESD / Setup
-        - Hyper-V
+        - Wi-Fi / Bluetooth / Phone
+        - WSL / Hyper-V
         - Build
         - Documentation / Website
         - "Other or unsure"
@@ -22,8 +23,8 @@ body:
     id: environment
     attributes:
       label: "Test environment"
-      description: "Include the build, installation source and VM configuration or hardware model."
-      placeholder: "29716.1001 · SV08 · x64 · zh-CN"
+      description: "Physical PC or virtual machine, the model, the graphics card and the Wi-Fi card."
+      placeholder: "29716.1001 · SV09 · x64 · zh-CN"
   - type: textarea
     id: steps
     attributes:
@@ -45,4 +46,4 @@ body:
     id: attachment
     attributes:
       label: "Logs or screenshots (optional, public)"
-      description: "The full ZIP from SV08-GetLogs.cmd may contain personal data. Never attach `SV08_Log_*.zip`, EVTX files or raw logs. Drop the reviewed `S2C-Logs-*.zip` here. If you edited the log, attach only the edited .log. If you never reached the desktop, tell us where Setup stopped. Omit raw event logs and dumps."
+      description: "The full ZIP from SV09-GetLogs.cmd may contain personal data. Never attach `SV09_Log_*.zip`, EVTX files or raw logs. Drop the `S2C-Logs-*.log` you have read, or the .zip with the same name. If you edited the log, attach only the edited .log. If you never reached the desktop, tell us where Setup stopped. Omit raw event logs and dumps."
