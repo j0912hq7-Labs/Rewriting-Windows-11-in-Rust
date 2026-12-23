@@ -1,0 +1,80 @@
+name: Import the verified SV09 source
+
+# The source has 4,638 files, too many for the web upload. This takes the ZIP from the release (a draft works too),
+# checks it, and puts it in the place of source/. If source/ already matches, nothing is committed.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-sv09.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: import-source
+  cancel-in-progress: false
+
+env:
+  ASSET: S2C-29716.1001-SV09-Sources.zip
+  ASSET_SHA256: 82560d2fabc7deac88a00e4526cb0638ad08702714e05cd8a31759625df277d2
+  ASSET_BYTES: '39301976'
+  FILES: '4638'
+
+jobs:
+  import:
+    if: github.repository == 'j0912hq7-Labs/Rewriting-Windows-11-in-Rust' && github.ref == 'refs/heads/main' && github.actor == 'j0912hq7-Labs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the source ZIP from the release
+        run: |
+          set -euo pipefail
+          asset="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[].assets[] | select(.name == \"$ASSET\" and .state == \"uploaded\") | .id" | sed -n 1p)"
+          if test -z "$asset"; then
+            echo "::error::$ASSET is not in any release or draft yet. Upload it, then run this workflow again."
+            exit 1
+          fi
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > sources.zip
+          test "$(stat -c %s sources.zip)" -eq "$ASSET_BYTES"
+          echo "$ASSET_SHA256  sources.zip" | sha256sum --check
+      - name: Check every file without running anything from the archive
+        run: |
+          set -euo pipefail
+          mkdir new
+          unzip -q sources.zip -d new
+          test -z "$(find new ! -type f ! -type d -print -quit)"
+          test "$(find new -type f | wc -l)" -eq "$FILES"
+          test "$(wc -l < new/SHA256SUMS)" -eq "$((FILES - 1))"
+          (cd new && sha256sum --quiet --strict -c SHA256SUMS)
+      - name: Replace source/ and push
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git clone --quiet --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY.git" project
+          cd project
+          printf 'source/** -text -filter -ident -working-tree-encoding\n' > .git/info/attributes
+          git rm -r -q --ignore-unmatch -- source
+          rm -rf ./source
+          mv ../new source
+          git add -f -A -- source
+          test "$(git ls-files -- source | wc -l)" -eq "$FILES"
+          if git diff --cached --quiet; then
+            echo "source/ already matches the ZIP. Nothing to commit."
+            exit 0
+          fi
+          test -z "$(git diff --cached --name-only -- . ':(exclude)source')"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "Replace source/ with the verified SV09 source ($FILES files)"
+          git push origin HEAD:main
+      - name: Check the pushed tree
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 --no-checkout --branch main "https://github.com/$GITHUB_REPOSITORY.git" check
+          cd check
+          printf 'source/** -text -filter -ident -working-tree-encoding\n' > .git/info/attributes
+          git checkout --quiet main -- source
+          test "$(git ls-files -- source | wc -l)" -eq "$FILES"
+          (cd source && sha256sum --quiet --strict -c SHA256SUMS)
+          echo "All $FILES files in source/ match the release."
