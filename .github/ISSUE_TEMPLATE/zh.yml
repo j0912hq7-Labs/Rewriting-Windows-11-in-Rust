@@ -1,10 +1,10 @@
 name: "中文 · 问题反馈与建议"
-description: "报告 SV08 的问题、提交兼容性结果或提出改进建议。"
+description: "报告问题、真机安装结果，或提出改进建议。"
 title: "[S2C] "
 body:
   - type: markdown
     attributes:
-      value: "**SV08-GetLogs.cmd 的原始 ZIP 可能含私人信息。不要上传 `SV08_Log_*.zip`、EVTX 或原始日志。**\n\n请用离线隔离虚拟机测试。复现后在来宾系统双击 [Collect-SV08.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv08-iso/Collect-SV08.cmd)，按 Y。先检查桌面的 .log，再从可信设备提交。附件拖入即公开上传，请先去掉姓名、密钥、个人路径和序列号。 [查看完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#report)\n\n需要复现 WSL、Wi-Fi、蓝牙或声音问题时，请查看 [高级本地诊断](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/index.html#getlogs)。"
+      value: "**`SV09_Log_*.zip` 里可能有私人信息。不要上传它，也不要上传 EVTX 或原始日志。**\n\n重现问题后，双击 [Collect-SV09.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd)，按 Y。先读一遍桌面上的 .log，再拖进来。拖入就是公开的，请先去掉姓名、密钥、个人路径和序列号。 [完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/#report)\n\n真机结果尤其欢迎：装上了、装不上、哪里不对，都可以写。WSL、Wi-Fi、蓝牙或声音的问题，可以先看 [本地日志](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/#getlogs)。"
   - type: dropdown
     id: component
     attributes:
@@ -12,9 +12,10 @@ body:
       options:
         - Arke
         - Argus
-        - WinRust / IME
+        - Input method
         - ISO / ESD / Setup
-        - Hyper-V
+        - Wi-Fi / Bluetooth / Phone
+        - WSL / Hyper-V
         - Build
         - Documentation / Website
         - "其他或尚不确定"
@@ -22,8 +23,8 @@ body:
     id: environment
     attributes:
       label: "测试环境"
-      description: "请注明版本号、镜像来源、虚拟机配置或硬件型号。"
-      placeholder: "29716.1001 · SV08 · x64 · zh-CN"
+      description: "请写明是真机还是虚拟机、型号，以及显卡和 Wi-Fi 网卡。"
+      placeholder: "29716.1001 · SV09 · x64 · zh-CN"
   - type: textarea
     id: steps
     attributes:
@@ -45,4 +46,4 @@ body:
     id: attachment
     attributes:
       label: "日志或截图（可选，公开）"
-      description: "SV08-GetLogs.cmd 的原始 ZIP 可能含私人信息。不要上传 `SV08_Log_*.zip`、EVTX 或原始日志。 拖入已检查的 `S2C-Logs-*.zip`。改过 .log 时只附修改后的文件。若进不了桌面，请写明安装卡在哪一步。不要附原始事件日志或转储。"
+      description: "SV09-GetLogs.cmd 的原始 ZIP 可能含私人信息。不要上传 `SV09_Log_*.zip`、EVTX 或原始日志。拖入读过的 `S2C-Logs-*.log`，或同名的 .zip。改过 .log 时只附改过的 .log。若进不了桌面，请写明安装卡在哪一步。不要附原始事件日志或转储。"
