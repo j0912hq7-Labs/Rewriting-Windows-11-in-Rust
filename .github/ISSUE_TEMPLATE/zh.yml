@@ -1,10 +1,10 @@
 name: "中文 · 问题反馈与建议"
 description: "报告问题、真机安装结果，或提出改进建议。"
-title: "[S2C] "
+title: "[RustWindows11] "
 body:
   - type: markdown
     attributes:
-      value: "**`SV09_Log_*.zip` 里可能有私人信息。不要上传它，也不要上传 EVTX 或原始日志。**\n\n重现问题后，双击 [Collect-SV09.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd)，按 Y。先读一遍桌面上的 .log，再拖进来。拖入就是公开的，请先去掉姓名、密钥、个人路径和序列号。 [完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/#report)\n\n真机结果尤其欢迎：装上了、装不上、哪里不对，都可以写。WSL、Wi-Fi、蓝牙或声音的问题，可以先看 [本地日志](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/#getlogs)。"
+      value: "**`SV09_Log_*.zip` 里可能有私人信息。不要上传它，也不要上传 EVTX 或原始日志。**\n\n重现问题后，双击 [Collect-SV09.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd)，按 Y。先读一遍桌面上的 .log，再拖进来。拖入就是公开的，请先去掉姓名、密钥、个人路径和序列号。 [完整步骤](https://j0912hq7-labs.github.io/RustWindows11/#report)\n\n真机结果尤其欢迎：装上了、装不上、哪里不对，都可以写。WSL、Wi-Fi、蓝牙或声音的问题，可以先看 [本地日志](https://j0912hq7-labs.github.io/RustWindows11/#getlogs)。"
   - type: dropdown
     id: component
     attributes:

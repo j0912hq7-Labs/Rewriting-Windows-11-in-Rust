@@ -23,7 +23,7 @@ env:
 
 jobs:
   import:
-    if: github.repository == 'j0912hq7-Labs/Rewriting-Windows-11-in-Rust' && github.ref == 'refs/heads/main' && github.actor == 'j0912hq7-Labs'
+    if: github.repository == 'j0912hq7-Labs/RustWindows11' && github.ref == 'refs/heads/main' && github.actor == 'j0912hq7-Labs'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

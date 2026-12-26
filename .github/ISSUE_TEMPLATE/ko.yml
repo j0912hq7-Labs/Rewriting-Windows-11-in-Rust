@@ -1,10 +1,10 @@
 name: "한국어 · 오류 제보 및 제안"
 description: "문제 제보, 실제 PC 설치 결과 또는 개선 의견을 남겨 주세요."
-title: "[S2C] "
+title: "[RustWindows11] "
 body:
   - type: markdown
     attributes:
-      value: "**`SV09_Log_*.zip`에는 개인 정보가 들어 있을 수 있습니다. 이 파일과 EVTX, 원본 로그는 첨부하지 마세요.**\n\n문제를 재현한 뒤 [Collect-SV09.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd)를 두 번 클릭하고 Y를 누르세요. 바탕 화면의 .log를 먼저 읽어 본 뒤 끌어 놓으세요. 끌어 놓는 순간 공개됩니다. 이름, 키, 개인 경로, 일련번호를 먼저 지워 주세요. [전체 안내](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#report)\n\n실제 PC에서의 결과를 특히 환영합니다. 설치됐는지, 안 됐는지, 어디가 이상한지 모두 좋습니다. WSL, Wi-Fi, 블루투스, 소리 문제는 [로컬 로그](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#getlogs)를 먼저 보세요."
+      value: "**`SV09_Log_*.zip`에는 개인 정보가 들어 있을 수 있습니다. 이 파일과 EVTX, 원본 로그는 첨부하지 마세요.**\n\n문제를 재현한 뒤 [Collect-SV09.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd)를 두 번 클릭하고 Y를 누르세요. 바탕 화면의 .log를 먼저 읽어 본 뒤 끌어 놓으세요. 끌어 놓는 순간 공개됩니다. 이름, 키, 개인 경로, 일련번호를 먼저 지워 주세요. [전체 안내](https://j0912hq7-labs.github.io/RustWindows11/ko.html#report)\n\n실제 PC에서의 결과를 특히 환영합니다. 설치됐는지, 안 됐는지, 어디가 이상한지 모두 좋습니다. WSL, Wi-Fi, 블루투스, 소리 문제는 [로컬 로그](https://j0912hq7-labs.github.io/RustWindows11/ko.html#getlogs)를 먼저 보세요."
   - type: dropdown
     id: component
     attributes:

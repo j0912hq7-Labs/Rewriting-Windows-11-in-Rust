@@ -1,10 +1,10 @@
 name: "English · Report or suggestion"
 description: "Report a problem, share how it installs on a physical PC, or suggest an improvement."
-title: "[S2C] "
+title: "[RustWindows11] "
 body:
   - type: markdown
     attributes:
-      value: "**`SV09_Log_*.zip` can contain private data. Never attach it, EVTX files or raw logs.**\n\nAfter reproducing the problem, double-click [Collect-SV09.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd) and press Y. Read the .log on the desktop first, then drop it here. Anything you drop is public at once. Remove names, keys, personal paths and serial numbers first. [Full steps](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#report)\n\nResults from physical PCs are especially welcome: it installed, it did not, or something was off. For WSL, Wi-Fi, Bluetooth or sound, see [Local logs](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#getlogs)."
+      value: "**`SV09_Log_*.zip` can contain private data. Never attach it, EVTX files or raw logs.**\n\nAfter reproducing the problem, double-click [Collect-SV09.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd) and press Y. Read the .log on the desktop first, then drop it here. Anything you drop is public at once. Remove names, keys, personal paths and serial numbers first. [Full steps](https://j0912hq7-labs.github.io/RustWindows11/en.html#report)\n\nResults from physical PCs are especially welcome: it installed, it did not, or something was off. For WSL, Wi-Fi, Bluetooth or sound, see [Local logs](https://j0912hq7-labs.github.io/RustWindows11/en.html#getlogs)."
   - type: dropdown
     id: component
     attributes:
