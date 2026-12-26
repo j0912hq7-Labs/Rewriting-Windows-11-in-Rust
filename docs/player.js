@@ -1,7 +1,7 @@
 /* player.js: plays the recordings. The camera, the ring around the pointer and the key caps come from the input log written while recording. */
 (() => {
 'use strict';
-const {$, still} = PAGE, D = window.DEMO, TXT = JSON.parse($('#clips').textContent), WORDS = TXT.keys, V = '?v=20261226v2';
+const {$, still} = PAGE, D = window.DEMO, TXT = JSON.parse($('#clips').textContent), WORDS = TXT.keys, V = '?v=20261226v3';
 const CAM = {start: [[0, .5, .5, 1], [.45, .5, .5, 1], [1.2, .29, .68, 1.7], [3.4, .29, .68, 1.7], [4.3, .5, .47, 1.1]], switch: [[0, .5, .5, 1], [.4, .5, .5, 1], [1, .5, .46, 1.34], [5.2, .5, .46, 1.34], [6.3, .66, .48, 1.5], [7.4, .5, .47, 1.08]], arke: [[0, .5, .47, 1.12], [1.2, .48, .45, 1.3], [3.4, .42, .6, 1.35], [5.4, .44, .55, 1.3], [6.6, .66, .4, 1.4], [8.6, .72, .4, 1.5], [10.4, .6, .45, 1.1]], argus: [[0, .5, .5, 1], [1.4, .5, .5, 1], [2.4, .42, .4, 1.35], [5.6, .42, .4, 1.35], [7, .42, .36, 1.65]], recover: [[0, .5, .6, 1.1], [.8, .42, .74, 1.6], [2.5, .42, .74, 1.6], [2.85, .5, .5, 1], [9, .5, .5, 1]], firewall: [[0, .5, .5, 1.05], [.9, .5, .74, 1.55], [4.6, .5, .70, 1.5], [5.6, .5, .42, 1.45]], boot: [[0, .5, .5, 1.25], [7.6, .5, .5, 1.12], [9.4, .5, .5, 1]]};
 const C = TXT.list, v = $('#clip'), cam = $('.cam'), view = $('#view'), ptr = $('.ptr'), hit = $('.hit'), keys = $('.keys'), bar = $('.bar i'), tabs = $('.tabs'), what = $('.what'); let cur = 0, on = false, shown = '', want = !still.matches, loaded = -1, asked = false;
 const S = (x) => (x = Math.min(1, Math.max(0, x)), x * x * x * (x * (x * 6 - 15) + 10)), say = (s) => s.split('+').map((x) => { for (const [a, b] of WORDS) x = x.replace(a, b); return x; });
