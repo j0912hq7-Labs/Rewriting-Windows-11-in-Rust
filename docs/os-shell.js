@@ -9,6 +9,7 @@
     terminal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/></svg>',
     settings: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2m0 14v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M3 12h2m14 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></svg>',
     arch: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5M3 18l9 5 9-5"/></svg>',
+    footage: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/></svg>',
     paint: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.7 0 2.5-1 2.5-2.2 0-.6-.2-1.1-.6-1.5-.4-.4-.2-1.1.4-1.1H16a5 5 0 0 0 5-5c0-4.4-4-8.2-9-8.2Z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg>',
     recycle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg>',
     shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6l-8-3Z"/></svg>',
@@ -51,12 +52,16 @@
     let selectedDesktopId = null;
     let nextZ = 20;
     let recoveryTimer = null;
+    let recoveryRaf = 0;
     let argusTimer = null;
     let clockTimer = null;
     let toastTimer = null;
     let wallpaperRaf = 0;
+    let venomUnsub = null;
+    let stageObserver = null;
+    let isStageVisible = true;
 
-    // Pinned desktop icons (base 7 + user pinned items from Arke)
+    // Pinned desktop icons (base 8 + user pinned items from Arke)
     const baseDesktopIcons = [
       { id: 'thispc', appId: 'arke', openPath: 'thispc', icon: 'thispc', labelKey: 'thispc' },
       { id: 'arke', appId: 'arke', openPath: 'windows', icon: 'arke', labelKey: 'arke' },
@@ -64,6 +69,7 @@
       { id: 'terminal', appId: 'terminal', icon: 'terminal', labelKey: 'terminal' },
       { id: 'settings', appId: 'settings', icon: 'settings', labelKey: 'settings' },
       { id: 'arch', appId: 'arch', icon: 'arch', labelKey: 'arch' },
+      { id: 'footage', appId: 'footage', icon: 'footage', labelKey: 'footage' },
       { id: 'recycle', appId: 'arke', openPath: 'recycle', icon: 'recycle', labelKey: 'recycle' }
     ];
     const pinnedDesktopItems = [];
@@ -72,13 +78,14 @@
     const windows = [];
     let activeWinId = null;
 
-    // Default staggered bounds for desktop windows
+    // Default staggered bounds cleanly separated from the left icon column (Column 1 <= 136px)
     const DEFAULT_GEOM = {
-      arke: { x: 46, y: 28, w: 690, h: 430 },
-      argus: { x: 112, y: 54, w: 660, h: 420 },
-      terminal: { x: 158, y: 78, w: 640, h: 390 },
-      settings: { x: 90, y: 40, w: 680, h: 440 },
-      arch: { x: 135, y: 46, w: 670, h: 440 }
+      arke: { x: 146, y: 20, w: 780, h: 430 },
+      argus: { x: 196, y: 42, w: 740, h: 420 },
+      terminal: { x: 224, y: 64, w: 700, h: 400 },
+      settings: { x: 172, y: 32, w: 760, h: 440 },
+      arch: { x: 208, y: 44, w: 740, h: 440 },
+      footage: { x: 164, y: 28, w: 780, h: 445 }
     };
 
     hostContainer.innerHTML = '';
@@ -150,8 +157,11 @@
         const r = t().recovery;
         recoveryBanner.innerHTML = `
           <div class="rw-recovery-pulse"></div>
-          <div>
-            <b>${esc(r.title)}</b>
+          <div class="rw-recovery-copy">
+            <div class="rw-recovery-top">
+              <b>${esc(r.title)}</b>
+              <span class="rw-recovery-ms rw-mono" data-role="recovery-ms">0 ms / 1000 ms</span>
+            </div>
             <span>${esc(r.desc)}</span>
           </div>
         `;
@@ -165,8 +175,31 @@
         if (body) appsMod.renderApp('argus', body, appApi);
       }
 
+      const shatterCanvas = root.querySelector('.rw-shatter-canvas');
+      const startTs = performance.now();
+      const shards = !reducedMotion ? createShatterShards(shatterCanvas) : [];
+
+      cancelAnimationFrame(recoveryRaf);
+      const stepRecoveryFx = (now) => {
+        const elapsed = Math.min(1000, Math.max(0, Math.round(now - startTs)));
+        const msEl = recoveryBanner?.querySelector('[data-role="recovery-ms"]');
+        if (msEl) msEl.textContent = `${elapsed} ms / 1000 ms`;
+        if (!reducedMotion && shatterCanvas && shards.length) {
+          drawShatterFrame(shatterCanvas, shards, elapsed / 1000);
+        }
+        if (shellStatus === 'recovering' && elapsed < 1000) {
+          recoveryRaf = requestAnimationFrame(stepRecoveryFx);
+        }
+      };
+      recoveryRaf = requestAnimationFrame(stepRecoveryFx);
+
       clearTimeout(recoveryTimer);
       recoveryTimer = setTimeout(() => {
+        cancelAnimationFrame(recoveryRaf);
+        if (shatterCanvas) {
+          const sctx = shatterCanvas.getContext('2d');
+          if (sctx) sctx.clearRect(0, 0, shatterCanvas.width, shatterCanvas.height);
+        }
         shellStatus = 'running';
         if (stage) stage.classList.remove('is-recovering');
         if (taskbar) taskbar.classList.remove('is-shell-hidden');
@@ -194,7 +227,11 @@
       setFirewall,
       pinDesktopItem,
       triggerRecovery,
-      getShellStatus: () => shellStatus
+      getShellStatus: () => shellStatus,
+      onMaterialChange: () => {
+        wpDrawDirty = true;
+        drawWallpaper();
+      }
     };
 
     /* -----------------------------------------------------------
@@ -231,10 +268,10 @@
         const stage = root.querySelector('.rw-desktop-stage');
         const stageW = stage?.clientWidth || 1000;
         const stageH = stage?.clientHeight || 580;
-        const base = DEFAULT_GEOM[appId] || { x: 80, y: 40, w: 660, h: 420 };
-        const w = Math.min(base.w, Math.max(360, stageW - 32));
+        const base = DEFAULT_GEOM[appId] || { x: 164, y: 36, w: 720, h: 420 };
+        const w = Math.min(base.w, Math.max(360, stageW - base.x - 16));
         const h = Math.min(base.h, Math.max(260, stageH - 28));
-        const x = Math.max(12, Math.min(base.x, Math.max(12, stageW - w - 12)));
+        const x = Math.min(base.x, Math.max(140, stageW - w - 12));
         const y = Math.max(10, Math.min(base.y, Math.max(10, stageH - h - 10)));
         win = {
           id: 'win-' + appId,
@@ -354,12 +391,9 @@
           <div class="rw-bezel-left">
             <span class="rw-bezel-led"></span>
             <strong class="rw-bezel-title"></strong>
-            <span class="rw-bezel-badge"></span>
+            <span class="rw-sim-badge" data-role="bezel-sim"></span>
           </div>
           <div class="rw-bezel-actions">
-            <div class="rw-bezel-pills" data-role="bezel-pills"></div>
-            <button type="button" class="rw-bezel-btn" data-bezel="win"></button>
-            <button type="button" class="rw-bezel-btn" data-bezel="alttab"></button>
             <button type="button" class="rw-bezel-btn is-ember" data-bezel="crash"></button>
             <button type="button" class="rw-bezel-btn is-primary" data-bezel="fullscreen"></button>
           </div>
@@ -370,6 +404,7 @@
             <canvas class="rw-wallpaper-canvas" aria-hidden="true"></canvas>
             <div class="rw-desktop-icons" role="list"></div>
             <div class="rw-windows-layer"></div>
+            <canvas class="rw-shatter-canvas" aria-hidden="true"></canvas>
             <div class="rw-recovery-banner" hidden role="status" aria-live="assertive"></div>
             <div class="rw-toast" role="status" aria-live="polite"></div>
             <div class="rw-start-popover" hidden></div>
@@ -396,25 +431,11 @@
       root.classList.toggle('os-fullscreen', cssFullscreen);
 
       root.querySelector('.rw-bezel-title').textContent = tt.brand;
-      root.querySelector('.rw-bezel-badge').textContent = tt.buildBadge;
-      root.querySelector('[data-bezel="win"]').textContent = tt.winKey;
-      root.querySelector('[data-bezel="alttab"]').textContent = tt.altTab;
+      root.querySelector('[data-role="bezel-sim"]').textContent = tt.simBadge;
       root.querySelector('[data-bezel="crash"]').textContent = tt.crashTest;
       root.querySelector('[data-bezel="fullscreen"]').textContent = isFs ? tt.exitFullscreen : tt.fullscreen;
       root.querySelector('.rw-bezel-status').textContent = shellStatus === 'recovering' ? tt.statusRecovering : tt.statusRunning;
       root.querySelector('.rw-bezel-hint').textContent = tt.shortcutHint;
-
-      const pillsHost = root.querySelector('[data-role="bezel-pills"]');
-      const quickApps = [
-        { id: 'arke', label: 'Arke' },
-        { id: 'argus', label: 'Argus' },
-        { id: 'terminal', label: 'PS7' },
-        { id: 'settings', label: 'Lab' },
-        { id: 'paint', label: locale === 'zh-CN' ? '画图' : locale === 'ko' ? '그림판' : 'Paint' }
-      ];
-      pillsHost.innerHTML = quickApps.map((a) => `
-        <button type="button" class="rw-bezel-pill" data-launch="${a.id}">${esc(a.label)}</button>
-      `).join('');
     }
 
     function renderDesktopIcons() {
@@ -590,6 +611,10 @@
           win.y = Math.max(0, Math.min(maxY, origY + (ev.clientY - startY)));
           el.style.left = `${win.x}px`;
           el.style.top = `${win.y}px`;
+          if (stage) {
+            const sr = stage.getBoundingClientRect();
+            pushWake((ev.clientX - sr.left) / Math.max(1, sr.width), (ev.clientY - sr.top) / Math.max(1, sr.height), 0.72);
+          }
         };
         const onUp = () => {
           window.removeEventListener('pointermove', onMove);
@@ -660,7 +685,7 @@
     function renderTaskbar() {
       const tt = t();
       const tb = root.querySelector('.rw-taskbar');
-      const pinnedIds = ['arke', 'argus', 'terminal', 'settings', 'arch'];
+      const pinnedIds = ['arke', 'argus', 'terminal', 'settings', 'arch', 'footage'];
       const fwOn = state.security.firewallOn;
       const now = new Date();
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -682,10 +707,13 @@
             const isActive = win && activeWinId === win.id && !win.minimized;
             const isOpen = Boolean(win);
             const label = appId === 'arch' && state.arch.tab === 'paint' ? tt.startMenu.items.paint.name : tt.apps[appId].title;
+            const shortLabel = appId === 'footage'
+              ? (locale === 'zh-CN' ? '实录' : locale === 'ko' ? '녹화' : 'Footage')
+              : label.split(' ')[0];
             return `
               <button type="button" class="rw-tb-app ${isOpen ? 'is-open' : ''} ${isActive ? 'is-active' : ''}" data-tb-app="${appId}" title="${esc(label)}">
                 ${ICONS[appId === 'arch' && state.arch.tab === 'paint' ? 'paint' : appId]}
-                <span class="rw-tb-app-txt">${esc(label.split(' ')[0])}</span>
+                <span class="rw-tb-app-txt">${esc(shortLabel)}</span>
                 <i class="rw-tb-pill"></i>
               </button>
             `;
@@ -827,6 +855,7 @@
         { id: 'terminal', icon: 'terminal', ...items.terminal },
         { id: 'settings', icon: 'settings', ...items.settings },
         { id: 'arch', icon: 'arch', ...items.arch },
+        { id: 'footage', icon: 'footage', ...items.footage },
         { id: 'paint', icon: 'paint', ...items.paint }
       ];
     }
@@ -1132,29 +1161,10 @@
        Stage Events, Bezel Actions & Scoped Keyboard Shortcuts
        ----------------------------------------------------------- */
     root.querySelector('.rw-bezel-bar').onclick = (e) => {
-      const launchBtn = e.target.closest('[data-launch]');
-      if (launchBtn) {
-        openApp(launchBtn.dataset.launch, launchBtn.dataset.launch === 'arch' ? { subtab: 'arch' } : {});
-        return;
-      }
       const bezelBtn = e.target.closest('[data-bezel]');
       if (!bezelBtn) return;
       const act = bezelBtn.dataset.bezel;
-      if (act === 'win') {
-        startOpen = !startOpen;
-        quickOpen = false;
-        switcherOpen = false;
-        renderPopovers();
-        renderTaskbar();
-        renderMobileDock();
-      } else if (act === 'alttab') {
-        switcherOpen = !switcherOpen;
-        startOpen = false;
-        quickOpen = false;
-        renderPopovers();
-        renderTaskbar();
-        renderMobileDock();
-      } else if (act === 'crash') {
+      if (act === 'crash') {
         triggerRecovery();
       } else if (act === 'fullscreen') {
         toggleFullscreen();
@@ -1162,6 +1172,26 @@
     };
 
     const stageEl = root.querySelector('.rw-desktop-stage');
+    stageEl.onpointermove = (e) => {
+      const sr = stageEl.getBoundingClientRect();
+      if (!sr.width || !sr.height) return;
+      const nx = (e.clientX - sr.left) / sr.width;
+      const ny = (e.clientY - sr.top) / sr.height;
+      updatePointerWake(nx, ny);
+
+      // Cursor-tracking 1px metallic rim highlight on active window
+      const activeEl = root.querySelector('.rw-win.is-active');
+      if (activeEl) {
+        const wr = activeEl.getBoundingClientRect();
+        if (wr.width && wr.height) {
+          const rx = ((e.clientX - wr.left) / wr.width) * 100;
+          const ry = ((e.clientY - wr.top) / wr.height) * 100;
+          activeEl.style.setProperty('--mx', `${rx.toFixed(1)}%`);
+          activeEl.style.setProperty('--my', `${ry.toFixed(1)}%`);
+        }
+      }
+    };
+
     stageEl.onpointerdown = (e) => {
       if (!e.target.closest('.rw-start-popover') && !e.target.closest('.rw-tb-start') && !e.target.closest('.rw-tb-search')) {
         if (startOpen) { startOpen = false; renderStartMenu(); renderTaskbar(); renderMobileDock(); }
@@ -1267,69 +1297,253 @@
     document.addEventListener('fullscreenchange', onFsChange);
 
     /* -----------------------------------------------------------
-       Subtle Obsidian Symbiote Wallpaper Canvas + Argus/Clock Loops
+       Reactive Non-Newtonian Liquid-Metal Wallpaper + Shatter FX
        ----------------------------------------------------------- */
     const wpCanvas = root.querySelector('.rw-wallpaper-canvas');
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const WP_W = 480;
+    const WP_H = 270;
     let wpTime = 0;
+    let lastWpFrameTs = 0;
+    let wpDrawDirty = true;
+    let lastPtrX = 0.62;
+    let lastPtrY = 0.44;
+    let ptrVel = 0;
+    const wakes = [];
+
+    function pushWake(nx, ny, strength) {
+      if (reducedMotion) return;
+      wakes.push({ x: nx, y: ny, r: 0.02, alpha: Math.min(1, strength), speed: 0.28 + strength * 0.22 });
+      if (wakes.length > 8) wakes.shift();
+      wpDrawDirty = true;
+    }
+
+    function updatePointerWake(nx, ny) {
+      const dx = nx - lastPtrX;
+      const dy = ny - lastPtrY;
+      const dist = Math.hypot(dx, dy);
+      lastPtrX = nx;
+      lastPtrY = ny;
+      ptrVel = Math.min(1.5, ptrVel * 0.6 + dist * 14);
+      if (dist > 0.028) {
+        pushWake(nx, ny, Math.min(0.65, dist * 9));
+      }
+    }
+
+    function paletteForPreset(preset) {
+      if (preset === 'liquid-titanium') {
+        return { bg0: '#04060a', bg1: '#0c121d', metal: [220, 232, 250], rim: [175, 199, 239], ember: [255, 118, 64] };
+      }
+      if (preset === 'palladium-ember') {
+        return { bg0: '#060507', bg1: '#141118', metal: [212, 206, 200], rim: [188, 174, 165], ember: [255, 92, 32] };
+      }
+      if (preset === 'iridium-obsidian') {
+        return { bg0: '#030408', bg1: '#0a0f1c', metal: [164, 192, 235], rim: [128, 158, 212], ember: [245, 98, 42] };
+      }
+      return { bg0: '#040507', bg1: '#0b0f18', metal: [196, 214, 240], rim: [148, 174, 214], ember: [255, 90, 31] };
+    }
 
     function drawWallpaper() {
       if (!wpCanvas || !wpCanvas.isConnected) return;
-      const w = Math.max(320, wpCanvas.clientWidth || 800);
-      const h = Math.max(200, wpCanvas.clientHeight || 500);
-      if (wpCanvas.width !== w || wpCanvas.height !== h) {
-        wpCanvas.width = w;
-        wpCanvas.height = h;
+      if (wpCanvas.width !== WP_W || wpCanvas.height !== WP_H) {
+        wpCanvas.width = WP_W;
+        wpCanvas.height = WP_H;
       }
       const ctx = wpCanvas.getContext('2d');
       if (!ctx) return;
 
-      ctx.clearRect(0, 0, w, h);
-      const isVenom = wallpaperMode === 'venom';
+      const mat = state.material;
+      const phys = mat.physics;
+      const pal = paletteForPreset(wallpaperMode === 'classic' ? 'iridium-obsidian' : mat.preset);
+      const isClassic = wallpaperMode === 'classic';
+      const visc = phys.viscosity ?? 0.56;
+      const shear = phys.shearThreshold ?? 0.36;
+      const tension = phys.tension ?? 0.64;
+      const ember = isClassic ? 0.08 : (phys.emberGlow ?? 0.52);
 
-      // Deep abyssal liquid gradients
-      const g1 = ctx.createRadialGradient(
-        w * (0.68 + Math.sin(wpTime * 0.4) * 0.06),
-        h * (0.42 + Math.cos(wpTime * 0.35) * 0.06),
-        w * 0.04,
-        w * 0.65,
-        h * 0.45,
-        w * 0.65
-      );
-      if (isVenom) {
-        g1.addColorStop(0, 'rgba(175, 199, 239, 0.16)');
-        g1.addColorStop(0.45, 'rgba(26, 36, 54, 0.35)');
-        g1.addColorStop(1, 'rgba(5, 6, 8, 0.0)');
-      } else {
-        g1.addColorStop(0, 'rgba(110, 165, 235, 0.18)');
-        g1.addColorStop(0.5, 'rgba(20, 34, 52, 0.28)');
-        g1.addColorStop(1, 'rgba(7, 9, 13, 0.0)');
-      }
+      // Deep obsidian base
+      const bg = ctx.createLinearGradient(0, 0, WP_W, WP_H);
+      bg.addColorStop(0, pal.bg0);
+      bg.addColorStop(0.52, pal.bg1);
+      bg.addColorStop(1, '#030406');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, WP_W, WP_H);
+
+      const flowSpeed = 1.25 - visc * 0.72;
+      const t = wpTime * flowSpeed;
+      const [mr, mg, mb] = pal.metal;
+      const [rr, rg, rb] = pal.rim;
+      const [er, eg, eb] = pal.ember;
+
+      // Primary meniscus-draped liquid metal glow
+      const cx = WP_W * (0.64 + (lastPtrX - 0.5) * 0.08 + Math.sin(t * 0.55) * 0.05);
+      const cy = WP_H * (0.42 + (lastPtrY - 0.5) * 0.08 + Math.cos(t * 0.45) * 0.05);
+      const rad = WP_W * (0.38 + (1.0 - tension) * 0.14);
+      const g1 = ctx.createRadialGradient(cx, cy, WP_W * 0.03, cx, cy, rad);
+      g1.addColorStop(0, `rgba(${mr}, ${mg}, ${mb}, ${(0.16 + ptrVel * 0.06).toFixed(3)})`);
+      g1.addColorStop(0.45, `rgba(${rr}, ${rg}, ${rb}, 0.10)`);
+      g1.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = g1;
-      ctx.fillRect(0, 0, w, h);
+      ctx.fillRect(0, 0, WP_W, WP_H);
 
-      // Subtle Rust-ember hairline fold
-      const g2 = ctx.createRadialGradient(
-        w * (0.28 + Math.cos(wpTime * 0.3) * 0.04),
-        h * (0.76 + Math.sin(wpTime * 0.25) * 0.04),
-        10,
-        w * 0.3,
-        h * 0.75,
-        w * 0.45
-      );
-      g2.addColorStop(0, isVenom ? 'rgba(255, 90, 31, 0.12)' : 'rgba(175, 199, 239, 0.1)');
-      g2.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = g2;
-      ctx.fillRect(0, 0, w, h);
+      // Razor metallic shear ribbons
+      const ribbonCount = 5;
+      const ridgeAmp = 14 + (1.0 - shear) * 18 + ptrVel * 12;
+      for (let i = 0; i < ribbonCount; i++) {
+        const frac = i / (ribbonCount - 1);
+        const yBase = WP_H * (0.24 + frac * 0.56);
+        const phase = t * (0.65 + i * 0.14) + i * 1.15;
+        ctx.beginPath();
+        ctx.moveTo(-20, yBase);
+        for (let sx = 0; sx <= WP_W + 24; sx += 32) {
+          const nx = sx / WP_W;
+          const wave = Math.sin(nx * (4.2 + tension * 2.5) + phase) * ridgeAmp * (0.6 + 0.4 * Math.cos(nx * 3.0 - t * 0.4));
+          const ptrPull = Math.exp(-Math.pow(nx - lastPtrX, 2) * 12) * (lastPtrY * WP_H - yBase) * (0.18 + (1 - visc) * 0.14);
+          ctx.lineTo(sx, yBase + wave + ptrPull);
+        }
+        ctx.strokeStyle = i % 2 === 0
+          ? `rgba(${mr}, ${mg}, ${mb}, ${(0.11 + tension * 0.08).toFixed(3)})`
+          : `rgba(${rr}, ${rg}, ${rb}, 0.075)`;
+        ctx.lineWidth = 1.1 + tension * 1.2;
+        ctx.stroke();
+      }
+
+      // Subtle Rust-ember crevice highlight
+      if (ember > 0.03) {
+        const ex = WP_W * (0.28 + Math.cos(t * 0.35) * 0.05);
+        const ey = WP_H * (0.74 + Math.sin(t * 0.3) * 0.04);
+        const g2 = ctx.createRadialGradient(ex, ey, 4, ex, ey, WP_W * 0.38);
+        g2.addColorStop(0, `rgba(${er}, ${eg}, ${eb}, ${(ember * 0.22).toFixed(3)})`);
+        g2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g2;
+        ctx.fillRect(0, 0, WP_W, WP_H);
+      }
+
+      // Non-Newtonian wake ripples from pointer velocity & window drags
+      for (let i = wakes.length - 1; i >= 0; i--) {
+        const w = wakes[i];
+        if (w.alpha <= 0.015) {
+          wakes.splice(i, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.ellipse(w.x * WP_W, w.y * WP_H, w.r * WP_W, w.r * WP_W * 0.72, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${mr}, ${mg}, ${mb}, ${(w.alpha * 0.26).toFixed(3)})`;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+      }
+      wpDrawDirty = false;
     }
 
-    function stepWallpaper() {
-      if (!root.isConnected) return;
-      if (!document.hidden && !reducedMotion) {
-        wpTime += 0.016;
-        drawWallpaper();
+    function createShatterShards(canvas) {
+      if (!canvas) return [];
+      const w = Math.max(320, Math.min(960, canvas.clientWidth || 800));
+      const h = Math.max(200, Math.min(540, canvas.clientHeight || 480));
+      canvas.width = w;
+      canvas.height = h;
+      const list = [];
+      const count = 42;
+      for (let i = 0; i < count; i++) {
+        const sx = ((i + 0.5) / count) * w + (Math.random() - 0.5) * 28;
+        const sy = h - 18 - Math.random() * 52;
+        const angle = -Math.PI * (0.18 + Math.random() * 0.64);
+        const speed = 110 + Math.random() * 210;
+        list.push({
+          ox: sx,
+          oy: sy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 5 + Math.random() * 11,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 8,
+          isEmber: i % 5 === 0
+        });
       }
+      return list;
+    }
+
+    function drawShatterFrame(canvas, shards, p) {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Phase 1 (0..0.42): shatter burst; Phase 2 (0.42..1): non-Newtonian re-coalesce back to shell edge
+      const burst = p < 0.42 ? p / 0.42 : 1 - (p - 0.42) / 0.58;
+      const ease = Math.sin(Math.min(1, Math.max(0, burst)) * Math.PI * 0.5);
+      const alpha = p < 0.85 ? 1 : (1 - p) / 0.15;
+
+      // Coalescing metallic meniscus band at shell taskbar edge
+      const bandGrad = ctx.createLinearGradient(0, h - 56, 0, h);
+      bandGrad.addColorStop(0, 'rgba(175, 199, 239, 0)');
+      bandGrad.addColorStop(0.65, `rgba(175, 199, 239, ${(0.18 * alpha).toFixed(3)})`);
+      bandGrad.addColorStop(1, `rgba(255, 90, 31, ${(0.28 * alpha).toFixed(3)})`);
+      ctx.fillStyle = bandGrad;
+      ctx.fillRect(0, h - 56, w, 56);
+
+      for (const s of shards) {
+        const x = s.ox + s.vx * ease * 0.65;
+        const y = s.oy + s.vy * ease * 0.65 + (p > 0.42 ? Math.pow((p - 0.42) / 0.58, 2) * 26 : 0);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(s.rot + s.vrot * p);
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.beginPath();
+        ctx.moveTo(-s.size * 0.6, 0);
+        ctx.lineTo(0, -s.size * 0.42);
+        ctx.lineTo(s.size * 0.65, 0);
+        ctx.lineTo(0, s.size * 0.35);
+        ctx.closePath();
+        ctx.fillStyle = s.isEmber ? '#ff5a1f' : '#c6d6f0';
+        ctx.fill();
+        ctx.strokeStyle = s.isEmber ? '#ffb088' : '#ffffff';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function stepWallpaper(now) {
+      if (!root.isConnected) return;
       wallpaperRaf = requestAnimationFrame(stepWallpaper);
+      if (document.hidden || !isStageVisible || reducedMotion) return;
+      if (now - lastWpFrameTs < 33.3) return; // Cap at 30 fps
+      const dt = lastWpFrameTs ? Math.min(0.08, (now - lastWpFrameTs) / 1000) : 0.033;
+      lastWpFrameTs = now;
+      wpTime += dt;
+      ptrVel *= 0.88;
+      for (let i = 0; i < wakes.length; i++) {
+        wakes[i].r += wakes[i].speed * dt;
+        wakes[i].alpha *= 0.91;
+      }
+      drawWallpaper();
+    }
+
+    // Sync optionally with VenomEngine if available (external Material Lab or hero calls)
+    if (typeof window.VenomEngine?.subscribe === 'function') {
+      venomUnsub = window.VenomEngine.subscribe((eng) => {
+        if (!eng) return;
+        if (eng.preset) state.material.preset = eng.preset;
+        if (eng.physics) {
+          state.material.physics = {
+            viscosity: eng.physics.viscosity ?? state.material.physics.viscosity,
+            shearThreshold: eng.physics.shearThreshold ?? state.material.physics.shearThreshold,
+            tension: eng.physics.tension ?? state.material.physics.tension,
+            emberGlow: eng.physics.emberGlow ?? state.material.physics.emberGlow
+          };
+        }
+        wpDrawDirty = true;
+        drawWallpaper();
+      });
+    }
+
+    if ('IntersectionObserver' in window) {
+      const targetObs = root.closest('#desktop-os') || root;
+      stageObserver = new IntersectionObserver((entries) => {
+        isStageVisible = entries.some((en) => en.isIntersecting);
+      }, { threshold: 0.05 });
+      stageObserver.observe(targetObs);
     }
 
     drawWallpaper();
@@ -1368,6 +1582,15 @@
       clearInterval(argusTimer);
       clearInterval(clockTimer);
       cancelAnimationFrame(wallpaperRaf);
+      cancelAnimationFrame(recoveryRaf);
+      if (typeof venomUnsub === 'function') {
+        try { venomUnsub(); } catch {}
+        venomUnsub = null;
+      }
+      if (stageObserver) {
+        try { stageObserver.disconnect(); } catch {}
+        stageObserver = null;
+      }
       root.removeEventListener('keydown', onRootKeydown);
       document.removeEventListener('keydown', onDocEscapeForCssFs);
       document.removeEventListener('fullscreenchange', onFsChange);

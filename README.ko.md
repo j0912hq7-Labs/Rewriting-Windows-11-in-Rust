@@ -1,8 +1,8 @@
-<a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#desktop-os"><img width="100%" src="docs/readme/alloy.png" alt="RustWindows11 · 베놈 심비오트 & 희귀 금속 쇼케이스"></a>
+<a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#desktop-os"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/alloy.png"><img width="100%" src="docs/readme/alloy.webp" alt="RustWindows11 — Windows 11 IoT Enterprise · 29716.1001 · Arke + Argus"></picture></a>
 
 <p align="center">RustWindows11은 Windows Server 미리 보기 버전을 클라이언트 시스템으로 바꾸고, 데스크톱과 작업 관리자를 Rust로 다시 썼습니다. 커널, 드라이버, Win32, 시스템 설정은 기존 Windows 구성 요소를 그대로 사용합니다.</p>
 
-<p align="center">공식 웹사이트는 실시간 <b>베놈 심비오트 / 액체 금속 / 비뉴턴 유체</b> WebGL2 엔진과 브라우저에서 바로 조작 가능한 <b><a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#desktop-os">RustWindows11 웹 데스크톱</a></b>을 제공합니다.</p>
+<p align="center">공식 웹사이트는 실시간 <b>살아있는 흑요석 액체 금속 · 비뉴턴 유체 · 희소 금속</b> WebGL2 엔진과 브라우저에서 바로 조작 가능한 <b><a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#desktop-os">RustWindows11 웹 데스크톱</a></b>을 제공합니다.</p>
 
 <p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#desktop-os"><b>웹 데스크톱 체험</b></a> &nbsp;·&nbsp; <a href="#install"><b>ISO 다운로드</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html">웹사이트</a> &nbsp;·&nbsp; <a href="#build">소스 보기</a> &nbsp;·&nbsp; <a href="CHANGES.ko.md">변경 내용</a></p>
 

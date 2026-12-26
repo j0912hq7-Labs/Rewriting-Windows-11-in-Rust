@@ -19,10 +19,10 @@
         { id: 'xml_file', name: 'autounattend.xml', typeKey: 'xml', size: '18.4 KB', meta: 'Offline setup · Disk selection only', icon: 'code' }
       ],
       windows: [
-        { id: 'explorer_bin', name: 'explorer.exe', typeKey: 'exe', size: '53.96 MB', meta: 'C:\\Windows\\explorer.exe · Arke GPUI Shell 0.14.1+12', icon: 'app' },
-        { id: 'taskmgr_bin', name: 'Taskmgr.exe', typeKey: 'exe', size: '47.57 MB', meta: 'C:\\Windows\\System32\\Taskmgr.exe · Argus 0.9.2', icon: 'pulse' },
-        { id: 'rex_bin', name: 'rex-ext-host.exe', typeKey: 'exe', size: '584 KB', meta: 'C:\\Windows\\rex-ext-host.exe · Shell Extension Host', icon: 'chip' },
-        { id: 'shell_rt', name: 'ShellAppRuntime.exe', typeKey: 'exe', size: '1.12 MB', meta: 'Winlogon Job Object · 1s Desktop Recovery', icon: 'shield' },
+        { id: 'explorer_bin', name: 'explorer.exe', typeKey: 'rust_pe', size: '53.96 MB', meta: 'C:\\Windows\\explorer.exe · Arke GPUI Shell 0.14.1+12', icon: 'app' },
+        { id: 'taskmgr_bin', name: 'Taskmgr.exe', typeKey: 'rust_pe', size: '47.57 MB', meta: 'C:\\Windows\\System32\\Taskmgr.exe · Argus 0.9.2', icon: 'pulse' },
+        { id: 'rex_bin', name: 'rex-ext-host.exe', typeKey: 'rust_pe', size: '584 KB', meta: 'C:\\Windows\\System32\\rex-ext-host.exe · 584,192 bytes · Shell Extension Host', icon: 'chip' },
+        { id: 'shell_rt', name: 'ShellAppRuntime.exe', typeKey: 'exe', size: '1.75 MiB', meta: 'C:\\Windows\\System32\\ShellAppRuntime.exe · 1,832,688 bytes · Winlogon Job Object', icon: 'shield' },
         { id: 'win_autounattend', name: 'autounattend.xml', typeKey: 'xml', size: '18.4 KB', meta: 'C:\\Windows\\Panther\\autounattend.xml', icon: 'code' }
       ],
       source: [
@@ -50,7 +50,12 @@
         activeTabId: 'tab-1',
         nextTabSeq: 3,
         nextFolderSeq: 1,
+        inspectorOpen: false,
         fs
+      },
+      footage: {
+        activeClip: 'start',
+        clips: ['start', 'switch', 'arke', 'argus', 'recover', 'firewall', 'boot', 'setup']
       },
       argus: {
         activeTab: 'processes',
@@ -146,6 +151,7 @@
           <div class="rw-arke-crumb">${esc(t.places[activeTab.path] || activeTab.path)}</div>
           <button type="button" class="rw-btn-sm" data-action="new-folder">+ ${esc(t.toolbar.newFolder)}</button>
           <button type="button" class="rw-btn-sm is-accent" data-action="send-desktop" ${!selectedItem ? 'disabled' : ''}>↗ ${esc(t.toolbar.sendToDesktop)}</button>
+          <button type="button" class="rw-btn-sm rw-arke-insp-toggle ${st.inspectorOpen ? 'is-accent' : ''}" data-action="toggle-inspector" aria-pressed="${Boolean(st.inspectorOpen)}">ⓘ ${esc(t.toolbar.inspector)}</button>
         </div>
 
         <div class="rw-arke-body">
@@ -160,29 +166,38 @@
 
           <div class="rw-arke-list-wrap">
             <table class="rw-table">
+              <colgroup>
+                <col class="rw-col-name">
+                <col class="rw-col-type">
+                <col class="rw-col-size">
+                <col class="rw-col-meta">
+              </colgroup>
               <thead>
                 <tr>
                   <th>${esc(t.columns.name)}</th>
                   <th>${esc(t.columns.type)}</th>
                   <th>${esc(t.columns.size)}</th>
-                  <th class="rw-col-hide-sm">${esc(t.columns.modified)}</th>
+                  <th>${esc(t.columns.modified)}</th>
                 </tr>
               </thead>
               <tbody>
                 ${items.map((item) => `
                   <tr class="${item.id === activeTab.selectedId ? 'is-selected' : ''}" data-action="select-item" data-item-id="${esc(item.id)}">
-                    <td><span class="rw-file-badge" data-kind="${esc(item.icon)}"></span>${esc(item.name)}</td>
-                    <td>${esc(t.types[item.typeKey] || item.typeKey)}</td>
-                    <td class="rw-mono">${esc(item.size)}</td>
-                    <td class="rw-col-hide-sm rw-muted">${esc(item.meta)}</td>
+                    <td data-col="name" title="${esc(item.name)}"><span class="rw-file-badge" data-kind="${esc(item.icon)}"></span><span class="rw-arke-cell-txt">${esc(item.name)}</span></td>
+                    <td data-col="type"><span class="rw-type-badge" data-type="${esc(item.typeKey)}">${esc(t.types[item.typeKey] || item.typeKey)}</span></td>
+                    <td data-col="size" class="rw-mono" title="${esc(item.size)}">${esc(item.size)}</td>
+                    <td data-col="meta" class="rw-muted" title="${esc(item.meta)}">${esc(item.meta)}</td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           </div>
 
-          <aside class="rw-arke-inspector">
-            <div class="rw-arke-side-hd">${esc(t.inspectorTitle)}</div>
+          <aside class="rw-arke-inspector ${st.inspectorOpen ? 'is-open' : ''}">
+            <div class="rw-arke-insp-hd">
+              <div class="rw-arke-side-hd">${esc(t.inspectorTitle)}</div>
+              <button type="button" class="rw-btn-xs rw-arke-insp-close" data-action="toggle-inspector" aria-label="Close">×</button>
+            </div>
             ${selectedItem ? `
               <div class="rw-inspector-card">
                 <div class="rw-inspector-name">${esc(selectedItem.name)}</div>
@@ -196,6 +211,23 @@
         </div>
       </div>
     `;
+
+    const arkeEl = container.querySelector('.rw-arke');
+    const inspEl = container.querySelector('.rw-arke-inspector');
+    const syncInspectorInert = () => {
+      if (!arkeEl || !inspEl) return;
+      const w = arkeEl.clientWidth;
+      inspEl.inert = Boolean(w > 0 && w < 860 && !st.inspectorOpen);
+    };
+    syncInspectorInert();
+    if (container._arkeRo) {
+      try { container._arkeRo.disconnect(); } catch {}
+      container._arkeRo = null;
+    }
+    if ('ResizeObserver' in window && arkeEl) {
+      container._arkeRo = new ResizeObserver(syncInspectorInert);
+      container._arkeRo.observe(arkeEl);
+    }
 
     container.onclick = (e) => {
       const btn = e.target.closest('[data-action]');
@@ -250,6 +282,9 @@
         st.fs[activeTab.path].unshift(entry);
         activeTab.selectedId = folderId;
         api.toast(`${t.folderCreated}: ${folderName}`);
+        renderArke(container, api);
+      } else if (action === 'toggle-inspector') {
+        st.inspectorOpen = !st.inspectorOpen;
         renderArke(container, api);
       } else if (action === 'send-desktop') {
         if (!selectedItem) return;
@@ -356,6 +391,7 @@
           <button type="button" class="rw-argus-tab ${st.activeTab === 'processes' ? 'is-active' : ''}" data-action="tab" data-tab="processes">${esc(t.tabs.processes)}</button>
           <button type="button" class="rw-argus-tab ${st.activeTab === 'performance' ? 'is-active' : ''}" data-action="tab" data-tab="performance">${esc(t.tabs.performance)}</button>
           <button type="button" class="rw-argus-tab ${st.activeTab === 'startup' ? 'is-active' : ''}" data-action="tab" data-tab="startup">${esc(t.tabs.startup)}</button>
+          <span class="rw-sim-badge rw-argus-sim">${esc(t.simBadge)}</span>
         </div>
 
         ${st.activeTab === 'processes' ? `
@@ -605,11 +641,11 @@
       st.lines.push({
         kind: 'ok',
         text: [
-          `[Build-SV09] Target: ${prog.toUpperCase()} (x86_64-pc-windows-msvc --release)`,
+          `[Build-SV09 · ${t.simBadge}] Target: ${prog.toUpperCase()} (x86_64-pc-windows-msvc --release)`,
           `   Compiling s2c_${prog} v0.14.1 (E:\\s2c\\source\\${prog})`,
           `   Linking ${details.bin} (${details.size})`,
           `[OK] SHA-256: ${details.sha}`,
-          '[INFO] Output staged in build\\out\\ (host system untouched).'
+          '[INFO] Simulated build output in build\\out\\ (host system untouched).'
         ].join('\n')
       });
       return;
@@ -640,6 +676,7 @@
         <div class="rw-term-quick">
           <span class="rw-muted">${esc(t.quickCmdsLabel)}</span>
           ${quickCmds.map((c) => `<button type="button" class="rw-chip" data-quick-cmd="${esc(c)}">${esc(c)}</button>`).join('')}
+          <span class="rw-sim-badge rw-term-sim">${esc(t.simBadge)}</span>
         </div>
         <div class="rw-term-log" role="log" aria-live="polite">
           ${st.lines.map((ln) => `<pre class="rw-term-line is-${esc(ln.kind)}">${esc(ln.text)}</pre>`).join('')}
@@ -817,6 +854,7 @@
             emberGlow: synced.emberGlow
           };
         }
+        api.onMaterialChange?.();
         renderSettings(container, api);
       }
     };
@@ -829,6 +867,7 @@
         const valEl = container.querySelector(`[data-val-for="${key}"]`);
         if (valEl) valEl.textContent = `${e.target.value}%`;
         window.VenomEngine?.setPhysics?.({ ...mat.physics });
+        api.onMaterialChange?.();
       };
     });
   }
@@ -1030,6 +1069,73 @@
     canvas.onpointercancel = endStroke;
   }
 
+  /* -------------------------------------------------------------
+     6. Real Footage Player (Verified VM Captures & Telemetry)
+     ------------------------------------------------------------- */
+  function renderFootage(container, api) {
+    const t = api.t().apps.footage;
+    const st = api.state.footage;
+    const clip = st.clips.includes(st.activeClip) ? st.activeClip : st.clips[0];
+    const clipInfo = t.clips[clip] || { title: clip, desc: '' };
+    const V = '?v=20261226v3';
+
+    container.innerHTML = `
+      <div class="rw-footage">
+        <div class="rw-footage-hd">
+          <div class="rw-footage-hd-left">
+            <span class="rw-footage-badge">${esc(t.badge)}</span>
+            <strong>${esc(clipInfo.title)}</strong>
+          </div>
+          <span class="rw-mono rw-muted">${esc(clip)}.mp4</span>
+        </div>
+
+        <div class="rw-footage-body">
+          <aside class="rw-footage-list" role="tablist" aria-label="${esc(t.listHeading)}">
+            ${st.clips.map((id, idx) => {
+              const info = t.clips[id] || { title: id };
+              return `
+                <button type="button" class="rw-footage-item ${id === clip ? 'is-active' : ''}" role="tab" aria-selected="${id === clip}" data-action="pick-clip" data-clip="${esc(id)}">
+                  <span class="rw-footage-num rw-mono">0${idx + 1}</span>
+                  <span class="rw-footage-item-title">${esc(info.title)}</span>
+                </button>
+              `;
+            }).join('')}
+          </aside>
+
+          <div class="rw-footage-stage">
+            <div class="rw-footage-video-wrap">
+              <video class="rw-footage-video" controls autoplay muted loop playsinline preload="metadata" poster="media/${esc(clip)}.webp${V}" src="media/${esc(clip)}.mp4${V}"></video>
+            </div>
+            <p class="rw-footage-desc">${esc(clipInfo.desc)}</p>
+            <div class="rw-footage-telemetry">
+              <div class="rw-footage-tel-hd">${esc(t.telemetryHeading)}</div>
+              <div class="rw-footage-metrics">
+                ${t.metrics.map((m) => `
+                  <div class="rw-footage-metric">
+                    <span>${esc(m.label)}</span>
+                    <b class="rw-mono">${esc(m.val)}</b>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const videoEl = container.querySelector('.rw-footage-video');
+    if (videoEl) {
+      videoEl.play().catch(() => {});
+    }
+
+    container.onclick = (e) => {
+      const btn = e.target.closest('[data-action="pick-clip"]');
+      if (!btn) return;
+      st.activeClip = btn.dataset.clip;
+      renderFootage(container, api);
+    };
+  }
+
   window.RustWinApps = {
     createInitialState,
     renderApp(appId, container, api) {
@@ -1038,6 +1144,7 @@
       if (appId === 'terminal') return renderTerminal(container, api);
       if (appId === 'settings') return renderSettings(container, api);
       if (appId === 'arch' || appId === 'paint') return renderArch(container, api);
+      if (appId === 'footage') return renderFootage(container, api);
     },
     tickArgus
   };
