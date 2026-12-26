@@ -1,16 +1,16 @@
-# Technical notes
+# RustWindows11 technical notes
 
-Where S2C comes from, what Rust handles, how the image is made, how the ten big problems turned out, and what is still open. To install it, see the [README](README.en.md#install).
+Where RustWindows11 comes from, what Rust handles, how the image is made, how the ten big problems turned out, and what is still open. To install it, see the [README](README.en.md#install).
 
 [中文](NOTES.md) · **English** · [한국어](NOTES.ko.md)
 
-[Why I started with the desktop](#s2c-1) · [From Server to the desktop](#s2c-2) · [What Rust handles](#s2c-3) · [How the image is made](#s2c-4) · [Ten big problems](#ten) · [Known limits](#s2c-6) · [Maintaining S2C together](#s2c-7)
+[Why I started with the desktop](#s2c-1) · [From Server to the desktop](#s2c-2) · [What Rust handles](#s2c-3) · [How the image is made](#s2c-4) · [Ten big problems](#ten) · [Known limits](#s2c-6) · [Maintaining RustWindows11 together](#s2c-7)
 
 <a id="s2c-1"></a>
 
 ## Why I started with the desktop
 
-I’m Chinese and live in South Korea. It’s an honor to share S2C with you. I’ve long believed it’s only a matter of time before more of Windows is rewritten in Rust. I wanted to contribute, so I started with a few things I do every day. I press the Windows key, look for a file, or open Task Manager to find out why my computer is slowing down. Those were the first tasks I wanted Rust to handle.
+I’m Chinese and live in South Korea. It’s an honor to share RustWindows11 with you. I’ve long believed it’s only a matter of time before more of Windows is rewritten in Rust. I wanted to contribute, so I started with a few things I do every day. I press the Windows key, look for a file, or open Task Manager to find out why my computer is slowing down. Those were the first tasks I wanted Rust to handle.
 
 The developers of Arke, Argus, and WinRust have already laid much of the groundwork. I brought their projects together in one bootable Windows environment. I worked through how sign-in, app launchers, input methods, and system tools interact. I documented the build, tests, and remaining problems. I’d be glad to maintain these changes alongside the upstream developers. Questions, bug reports with steps to reproduce, and patches are welcome in Chinese, English, or Korean.
 
@@ -18,7 +18,7 @@ The developers of Arke, Argus, and WinRust have already laid much of the groundw
 
 ## From Server to the desktop
 
-**S2C** stands for Server to Client. The starting point is the Simplified Chinese x64 edition of [Windows Server 2028 / vNext Preview 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034). It is converted to a desktop system and then given a desktop written in Rust.
+The project follows the **S2C** (Server to Client) approach. The starting point is the Simplified Chinese x64 edition of [Windows Server 2028 / vNext Preview 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034). It is converted to a desktop system and then given a desktop written in Rust.
 
 The system reports itself as **Windows 11 IoT Enterprise · 29716.1001**. The kernel, drivers, Win32, Settings and Control Panel are still Windows. The documents come in Chinese, English and Korean. The system interface is Simplified Chinese.
 
@@ -61,7 +61,7 @@ Nine passed testing. Number 1 is half done. The details are in [What changed](CH
 7. **Bluetooth, Wi-Fi, network and volume panels** Passed. Bluetooth was tested with a virtual adapter. No real Wi-Fi card has been tested.
 8. **The Win key alone opens Start** Passed, even after a cold start without touching the mouse.
 9. **Red errors in the event log** Passed. luafv 7000 is gone. One SAM 12302 entry remains at first start, with no visible effect.
-10. **Acceptance from scratch with the final ISO** Passed. All five machines were virtual, none physical.
+10. **Acceptance from scratch with the final ISO** All five new virtual machines passed.
 
 <a id="s2c-6"></a>
 
@@ -70,7 +70,7 @@ Nine passed testing. Number 1 is half done. The details are in [What changed](CH
 The most important ones are here. The rest are in [What changed](CHANGES.en.md#limits).
 
 1. After setup it signs in to Administrator with a blank password. The firewall and UAC are off, and there is no built-in antivirus. Do the [four steps before you go online](README.en.md#safe).
-2. It has not been installed on a physical PC. Dual boot and installing system updates have not been tried.
+2. My own PC is the only physical machine I’ve used it on so far. It still needs extensive testing across more PC models and hardware. Dual boot and installing system updates have not been tried.
 3. Do not “repair” it with `DISM /RestoreHealth` or a repair install, and do not judge its health by `sfc /scannow`.
 4. A PC that has revoked Microsoft’s 2011 boot certificate will refuse to start this disc.
 
@@ -84,13 +84,13 @@ There is no browser in the system. Once online, run `winget install Mozilla.Fire
 
 <a id="s2c-7"></a>
 
-## Maintaining S2C together
+## Maintaining RustWindows11 together
 
 <a id="getlogs"></a>
 
 ### The log tool
 
-**[Download SV09-GetLogs.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SV09-GetLogs.cmd)** · [Read the script](SV09-GetLogs.cmd) · [Full steps](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#getlogs)
+**[Download SV09-GetLogs.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/SV09-GetLogs.cmd)** · [Read the script](SV09-GetLogs.cmd) · [Full steps](https://j0912hq7-labs.github.io/RustWindows11/en.html#getlogs)
 
 Turning on WSL fails, or Wi-Fi, Bluetooth or sound does nothing? Start recording, then make it fail once more.
 
@@ -119,7 +119,7 @@ e7cc37b4a9e3090b70d7c01adc7515809218ac06bbb89d2d13fb5c6a7cc5f752
 
 ### The summary for public reports
 
-[Collect-SV09.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd) · [Write a report](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=en.yml) · [Full steps](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/en.html#report)
+[Collect-SV09.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd) · [Write a report](https://github.com/j0912hq7-Labs/RustWindows11/issues/new?template=en.yml) · [Full steps](https://j0912hq7-labs.github.io/RustWindows11/en.html#report)
 
 1. After reproducing the problem, double-click `Collect-SV09.cmd` and press Y. `S2C-Logs-*.log` and a ZIP with the same name appear on the desktop.
 2. Read the `.log` first. Then write down the time and the steps and drag the ZIP into the attachment box. Anything you drop there is public. If you edited it, attach only the edited `.log`.
@@ -135,7 +135,7 @@ If you never reach the desktop, write down the step where it stopped, the full e
 
 ### Check your installation
 
-Right-click [SV09-SelfCheck.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SV09-SelfCheck.cmd) and run it as administrator. It only reads and uses no network. Its output is in Chinese. Settings you changed are listed as “不对” (differs), which is not a fault. After the four steps you will see two such lines.
+Right-click [SV09-SelfCheck.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/SV09-SelfCheck.cmd) and run it as administrator. It only reads and uses no network. Its output is in Chinese. Settings you changed are listed as “不对” (differs), which is not a fault. After the four steps you will see two such lines.
 
 In a report, please give **the version (SV09), the hardware or virtual machine, the steps, and what you expected and saw**. Results from physical PCs are especially welcome. If you changed code, say whether it was in Arke, Argus or elsewhere, and how you tested it. Fixes that upstream could use are best split into small patches.
 

@@ -1,6 +1,4 @@
-# S2C · 29716.1001 / SV09
-
-**Rust重写Win11 Rewriting-Windows-11-in-Rust · Rust로 Windows 11 다시 쓰기**
+# RustWindows11 · 29716.1001 / SV09
 
 Independent integration by [j0912hq7-Labs](https://github.com/j0912hq7-Labs). This is a modified Windows desktop. Microsoft and the upstream authors did not take part in it and do not endorse it.
 
@@ -27,7 +25,7 @@ All other third-party components are listed in the notices of [Arke](source/Arke
 
 ## Source for the ISO · ISO 的对应源码 · ISO의 소스
 
-The complete corresponding source for Arke, Argus and their shared libraries, as modified for this ISO, is in [source](source) and in `S2C-29716.1001-SV09-Sources.zip` on the [release page](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/tag/v29716.1001-sv09-iso). If you pass the ISO on, pass the source on with it, as the AGPL requires.
+The complete corresponding source for Arke, Argus and their shared libraries, as modified for this ISO, is in [source](source) and in `S2C-29716.1001-SV09-Sources.zip` on the [release page](https://github.com/j0912hq7-Labs/RustWindows11/releases/tag/v29716.1001-sv09-iso). If you pass the ISO on, pass the source on with it, as the AGPL requires.
 
 把 ISO 交给别人时，请按 AGPL 的要求一起给出源码。\
 ISO를 다른 사람에게 줄 때는 AGPL에 따라 소스도 함께 제공하세요.

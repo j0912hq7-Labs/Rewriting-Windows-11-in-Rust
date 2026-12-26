@@ -1,4 +1,4 @@
-# What changed · 29716.1001 SV09
+# RustWindows11 release notes · 29716.1001 SV09
 
 [中文](CHANGES.md) · **English** · [한국어](CHANGES.ko.md)
 
@@ -62,7 +62,7 @@ In addition, 1,291 upstream commits were merged into Arke and 302 into Argus. Th
 
 ### Setup and start
 
-1. It has not been installed on a physical PC. We also could not test real phones, real Wi-Fi cards, dedicated graphics cards, real cameras, work or school accounts, dual boot, or tools such as Rufus and Ventoy.
+1. My own PC is the only physical machine I’ve used it on so far. It still needs extensive testing across more PC models and hardware. Physical phones, Wi-Fi cards, dedicated graphics cards, real cameras, work or school accounts, dual boot, and USB tools such as Rufus and Ventoy were not tested.
 2. A PC that has revoked Microsoft’s 2011 boot certificate will refuse to start this disc until you turn off Secure Boot in the firmware. We had no such PC to test.
 3. Setup has no Intel VMD driver. If your SSD is missing from the disk list, choose “加载驱动程序” (Load driver) or turn off VMD in the BIOS.
 4. Do not use SV08 answer files with SV09. If your own answer file sets `ProtectYourPC` to 3, remove that line. It turns off location for the whole PC, and the Wi-Fi list may then show no networks.

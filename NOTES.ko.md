@@ -1,6 +1,6 @@
-# 기술 노트
+# RustWindows11 기술 노트
 
-S2C의 출발점, Rust가 맡은 부분, 이미지를 만드는 방법, 열 가지 큰 문제의 결과와 남은 문제를 정리했습니다. 설치 방법은 [README](README.ko.md#install)에 있습니다.
+RustWindows11의 출발점, Rust가 맡은 부분, 이미지를 만드는 방법, 열 가지 큰 문제의 결과와 남은 문제를 정리했습니다. 설치 방법은 [README](README.ko.md#install)에 있습니다.
 
 [中文](NOTES.md) · [English](NOTES.en.md) · **한국어**
 
@@ -10,7 +10,7 @@ S2C의 출발점, Rust가 맡은 부분, 이미지를 만드는 방법, 열 가�
 
 ## 데스크톱부터 시작한 이유
 
-저는 한국에 사는 중국인입니다. 이곳에서 여러분께 S2C를 소개하게 되어 영광입니다. 언젠가는 Windows의 더 많은 부분이 Rust로 다시 쓰일 거라고 늘 생각해 왔습니다. 저도 그 과정에 힘을 보태고 싶어 매일 반복하는 일부터 시작했습니다. Windows 키를 누르고, 파일을 찾고, 컴퓨터가 왜 느려졌는지 알아보려고 작업 관리자를 엽니다. 제가 Rust에 가장 먼저 맡겨 보고 싶었던 일들입니다.
+저는 한국에 사는 중국인입니다. 이곳에서 여러분께 RustWindows11을 소개하게 되어 영광입니다. 언젠가는 Windows의 더 많은 부분이 Rust로 다시 쓰일 거라고 늘 생각해 왔습니다. 저도 그 과정에 힘을 보태고 싶어 매일 반복하는 일부터 시작했습니다. Windows 키를 누르고, 파일을 찾고, 컴퓨터가 왜 느려졌는지 알아보려고 작업 관리자를 엽니다. 제가 Rust에 가장 먼저 맡겨 보고 싶었던 일들입니다.
 
 Arke, Argus, WinRust 개발자들이 이미 탄탄한 토대를 마련해 주셨습니다. 저는 이 세 프로젝트를 하나의 부팅 가능한 Windows 환경에 통합하고, 로그인부터 프로그램 실행, 입력기, 시스템 도구까지 서로 잘 맞물려 작동하도록 조정했습니다. 빌드 방법과 테스트 범위, 아직 문제가 생길 수 있는 부분도 함께 공개합니다. 앞으로도 원 프로젝트 개발자들과 함께 이 변경 사항을 유지·보수하고 싶습니다. 중국어, 영어, 한국어로 질문을 남겨 주시거나 문제를 재현하고 패치를 보내 주시면 감사하겠습니다.
 
@@ -18,7 +18,7 @@ Arke, Argus, WinRust 개발자들이 이미 탄탄한 토대를 마련해 주셨
 
 ## 서버에서 데스크톱으로
 
-이 프로젝트에서 **S2C**는 Server to Client를 뜻합니다. 중국어 간체 x64 [Windows Server 2028 / vNext Preview 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034)을 데스크톱 시스템으로 바꾸고, Rust로 만든 데스크톱을 얹었습니다.
+이 프로젝트는 **S2C**(Server to Client) 방식을 따릅니다. 중국어 간체 x64 [Windows Server 2028 / vNext Preview 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034)을 데스크톱 시스템으로 바꾸고, Rust로 만든 데스크톱을 얹었습니다.
 
 시스템은 **Windows 11 IoT Enterprise · 29716.1001**로 표시됩니다. 커널, 드라이버, Win32, 설정, 제어판은 그대로 Windows의 것입니다. 문서는 중국어, 영어, 한국어로 제공하고 시스템 화면은 중국어 간체입니다.
 
@@ -61,7 +61,7 @@ SV09는 SV08 이미지를 오프라인에서 고친 뒤 처음부터 다시 묶�
 7. **블루투스, Wi-Fi, 네트워크, 볼륨 패널** 통과. 블루투스는 가상 어댑터로 시험했고, 실제 Wi-Fi 카드는 시험하지 못했습니다.
 8. **Win 키만 눌러 시작 메뉴 열기** 통과. 콜드 부팅 후 마우스를 건드리지 않아도 됩니다.
 9. **이벤트 로그의 빨간 오류** 통과. luafv 7000이 사라졌습니다. 첫 부팅에 SAM 12302가 한 건 남지만 영향은 보이지 않았습니다.
-10. **최종 ISO로 처음부터 검증** 통과. 다섯 대 모두 가상 머신이며 실제 PC는 없었습니다.
+10. **최종 ISO로 처음부터 검증** 새 가상 머신 다섯 대에서 모두 통과했습니다.
 
 <a id="s2c-6"></a>
 
@@ -70,7 +70,7 @@ SV09는 SV08 이미지를 오프라인에서 고친 뒤 처음부터 다시 묶�
 가장 중요한 것만 적었습니다. 나머지는 [변경 내용](CHANGES.ko.md#limits)에 있습니다.
 
 1. 설치 후 빈 암호의 Administrator로 자동 로그인합니다. 방화벽과 UAC가 꺼져 있고 기본 백신이 없습니다. [인터넷에 연결하기 전 네 단계](README.ko.md#safe)를 먼저 하세요.
-2. 실제 PC에 설치해 보지 않았습니다. 듀얼 부팅과 시스템 업데이트 설치도 시험하지 않았습니다.
+2. 실제 PC에서는 아직 제 컴퓨터에서만 사용해 봤습니다. 더 다양한 PC와 하드웨어에서 많은 테스트가 필요합니다. 듀얼 부팅과 시스템 업데이트 설치는 시험하지 않았습니다.
 3. `DISM /RestoreHealth`나 복구 설치로 “고치지” 말고, `sfc /scannow` 결과로 손상 여부를 판단하지 마세요.
 4. Microsoft의 2011년 부팅 인증서를 해지한 PC에서는 이 디스크로 부팅이 거부됩니다.
 
@@ -90,7 +90,7 @@ SV09는 SV08 이미지를 오프라인에서 고친 뒤 처음부터 다시 묶�
 
 ### 로그 도구
 
-**[SV09-GetLogs.cmd 다운로드](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SV09-GetLogs.cmd)** · [스크립트 보기](SV09-GetLogs.cmd) · [전체 안내](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#getlogs)
+**[SV09-GetLogs.cmd 다운로드](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/SV09-GetLogs.cmd)** · [스크립트 보기](SV09-GetLogs.cmd) · [전체 안내](https://j0912hq7-labs.github.io/RustWindows11/ko.html#getlogs)
 
 WSL을 켤 때 오류가 나거나 Wi-Fi, 블루투스, 소리가 반응하지 않나요? 먼저 기록을 시작한 뒤 한 번 더 재현하세요.
 
@@ -119,7 +119,7 @@ e7cc37b4a9e3090b70d7c01adc7515809218ac06bbb89d2d13fb5c6a7cc5f752
 
 ### 공개 제보용 요약
 
-[Collect-SV09.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd) · [제보 작성](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=ko.yml) · [전체 안내](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#report)
+[Collect-SV09.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd) · [제보 작성](https://github.com/j0912hq7-Labs/RustWindows11/issues/new?template=ko.yml) · [전체 안내](https://j0912hq7-labs.github.io/RustWindows11/ko.html#report)
 
 1. 문제를 재현한 뒤 `Collect-SV09.cmd`를 두 번 클릭하고 Y를 누르세요. 바탕 화면에 `S2C-Logs-*.log`와 같은 이름의 ZIP이 생깁니다.
 2. 먼저 `.log`를 읽어 본 뒤 시각과 순서를 적고 ZIP을 첨부란에 끌어 놓으세요. 끌어 놓는 순간 공개됩니다. 내용을 고쳤다면 고친 `.log`만 첨부하세요.
@@ -135,7 +135,7 @@ e7cc37b4a9e3090b70d7c01adc7515809218ac06bbb89d2d13fb5c6a7cc5f752
 
 ### 설치 상태 확인
 
-[SV09-SelfCheck.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SV09-SelfCheck.cmd)를 마우스 오른쪽 단추로 눌러 관리자 권한으로 실행하세요. 읽기만 하며 인터넷을 쓰지 않습니다. 결과는 중국어로 나옵니다. 직접 바꾼 설정은 “不对”(다름)로 나오지만 고장이 아닙니다. 네 단계를 마친 뒤에는 이런 줄이 두 개 나옵니다.
+[SV09-SelfCheck.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/SV09-SelfCheck.cmd)를 마우스 오른쪽 단추로 눌러 관리자 권한으로 실행하세요. 읽기만 하며 인터넷을 쓰지 않습니다. 결과는 중국어로 나옵니다. 직접 바꾼 설정은 “不对”(다름)로 나오지만 고장이 아닙니다. 네 단계를 마친 뒤에는 이런 줄이 두 개 나옵니다.
 
 제보에는 **버전(SV09), 하드웨어나 가상 머신, 순서, 예상한 결과와 실제 결과**를 적어 주세요. 실제 PC에서의 결과를 특히 환영합니다. 코드를 고쳤다면 Arke, Argus 또는 다른 곳 중 어디인지와 시험 방법을 적어 주세요. 업스트림에도 쓸모 있는 수정은 작은 패치로 나누어 함께 논의하면 좋겠습니다.
 

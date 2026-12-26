@@ -1,12 +1,14 @@
-<h3 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/title-ko-dark.svg"><img width="846" src="docs/readme/title-ko-light.svg" alt="켜지기만 하던 데서, 쓸 수 있는 데까지."></picture></h3>
+<a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html"><img width="100%" src="docs/readme/alloy.png" alt="RustWindows11"></a>
 
-<p align="center">Rust로 다시 쓴 Windows 11 데스크톱입니다. 시작 메뉴, 작업 표시줄, 파일 관리자, 작업 관리자가 모두 Rust 프로그램으로 바뀌었습니다. 커널, 드라이버, 설정은 그대로 Microsoft의 것입니다.</p>
+<p align="center">RustWindows11은 Windows Server 미리 보기 버전을 클라이언트 시스템으로 바꾸고, 데스크톱과 작업 관리자를 Rust로 다시 썼습니다. 커널, 드라이버, Win32, 시스템 설정은 기존 Windows 구성 요소를 그대로 사용합니다.</p>
 
-<p align="center"><a href="#install"><b>ISO 다운로드</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html">웹사이트</a> &nbsp;·&nbsp; <a href="source">소스 보기</a> &nbsp;·&nbsp; <a href="CHANGES.ko.md">변경 내용</a></p>
+<p align="center"><a href="#install"><b>ISO 다운로드</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html">웹사이트</a> &nbsp;·&nbsp; <a href="#build">소스 보기</a> &nbsp;·&nbsp; <a href="CHANGES.ko.md">변경 내용</a></p>
 
 <p align="center"><a href="README.md">中文</a> · <a href="README.en.md">English</a> · <b>한국어</b></p>
 
-<p align="center"><a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/hero-still.webp"><img width="100%" src="docs/readme/hero.webp" alt="S2C의 실제 데스크톱: Rust로 만든 시작 메뉴, 작업 표시줄, 파일 창"></picture></a></p>
+<a id="testing"></a>
+
+**테스트 현황**　실제 PC에서는 아직 제 컴퓨터에서만 사용해 봤습니다. 더 다양한 PC와 하드웨어에서 많은 테스트가 필요합니다. [사용 결과를 알려 주세요](#report).
 
 <br>
 
@@ -24,13 +26,15 @@
 
 <h3 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/shots-ko-dark.svg"><img width="846" src="docs/readme/shots-ko-light.svg" alt="실제 화면"></picture></h3>
 
+<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/hero-still.webp"><img width="100%" src="docs/readme/hero.webp" alt="Rust로 만든 시작 메뉴, 작업 표시줄, 파일 창이 보이는 RustWindows11 데스크톱"></picture></a></p>
+
 <p align="center"><img width="49%" src="docs/readme/demo-start.webp" alt="Win 키로 열고, 바로 입력해 검색"> <img width="49%" src="docs/readme/demo-switch.webp" alt="실시간 미리 보기로 창 전환"><br><sub>Win 키로 열고, 바로 입력해 검색 &nbsp;·&nbsp; 실시간 미리 보기로 창 전환</sub></p>
 
 <p align="center"><img width="49%" src="docs/readme/demo-files.webp" alt="파일 창"> <img width="49%" src="docs/readme/demo-tasks.webp" alt="작업 관리자"><br><sub>파일 창 &nbsp;·&nbsp; 작업 관리자</sub></p>
 
 <p align="center"><img width="49%" src="docs/readme/demo-recover.webp" alt="강제로 끝내도 약 1초 뒤 돌아오는 데스크톱"> <img width="49%" src="docs/readme/demo-firewall.webp" alt="명령 하나로 켜는 방화벽"><br><sub>강제로 끝내도 약 1초 뒤 돌아오는 데스크톱 &nbsp;·&nbsp; 명령 하나로 켜는 방화벽</sub></p>
 
-<p align="center"><a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#gallery"><b>전체 데모 보기</b></a></p>
+<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#gallery"><b>전체 데모 보기</b></a></p>
 
 <br>
 
@@ -70,7 +74,7 @@
 
 테스트 환경에서 USB 설치는 ‘다음’을 누른 때부터 바탕 화면까지 6분 41초가 걸렸습니다.
 
-<p align="center"><a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/S2C-29716.1001-SV09-x64-zh-CN.iso.001"><b>ISO 001</b></a> &nbsp;·&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/S2C-29716.1001-SV09-x64-zh-CN.iso.002"><b>ISO 002</b></a> &nbsp;·&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/S2C-29716.1001-SV09-x64-zh-CN.iso.003"><b>ISO 003</b></a> &nbsp;·&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Join-SV09.cmd"><b>Join-SV09.cmd</b></a></p>
+<p align="center"><a href="https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/S2C-29716.1001-SV09-x64-zh-CN.iso.001"><b>ISO 001</b></a> &nbsp;·&nbsp; <a href="https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/S2C-29716.1001-SV09-x64-zh-CN.iso.002"><b>ISO 002</b></a> &nbsp;·&nbsp; <a href="https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/S2C-29716.1001-SV09-x64-zh-CN.iso.003"><b>ISO 003</b></a> &nbsp;·&nbsp; <a href="https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/Join-SV09.cmd"><b>Join-SV09.cmd</b></a></p>
 
 합친 ISO: 4,939,122,688바이트
 
@@ -78,14 +82,14 @@
 05a42d59ff67f789d8deb937c1260c5625d4cae80969e6d5eb64a5f5ab7437e3
 ```
 
-[체크섬 목록](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SHA256SUMS-ISO.txt)
+[체크섬 목록](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/SHA256SUMS-ISO.txt)
 
 **설치 전에 알아 둘 것**
 
 1. 이 미리 보기 빌드는 2027년 11월 1일에 만료되며, 없앨 수 없습니다.
 2. 정품 인증은 여러분의 라이선스에 달려 있습니다. 이미지에 인증 도구는 없습니다.
 3. 디스크와 파티션은 직접 고릅니다. 묻지 않고 포맷하지 않습니다. 듀얼 부팅은 시험하지 않았습니다. SSD가 목록에 없으면 “加载驱动程序”(드라이버 로드)를 눌러 Intel VMD 드라이버를 넣거나 BIOS에서 VMD를 끄세요.
-4. 아직 실제 PC에 설치해 보지 않았습니다. 실제 PC에서의 결과를 알려 주세요.
+4. 실제 PC에서 확인한 범위는 [테스트 현황](#testing)을 참고하세요.
 5. Microsoft의 2011년 부팅 인증서를 해지한 PC에서는 이 설치 미디어로 부팅되지 않습니다. 먼저 펌웨어에서 보안 부팅을 꺼야 하며, 그만큼 보호가 약해집니다.
 6. `DISM /RestoreHealth`나 복구 설치로 “고치지” 마세요. Microsoft 원본 셸로 되돌아갈 수 있습니다. `sfc /scannow`는 늘 복구하지 못한 파일이 있다고 나오므로 손상 여부를 판단할 수 없습니다. 시스템 업데이트 설치는 시험하지 않았습니다.
 7. [열 가지 큰 문제](NOTES.ko.md#ten) 중 아홉 가지가 검증을 통과했습니다. 남은 하나인 만료일은 없앨 수 없습니다. 블루 스크린은 재현하지 못했고, 원인이 될 만한 것만 없앴습니다. 실제 Wi-Fi 카드는 시험하지 못했습니다.
@@ -141,15 +145,27 @@
 winget install Mozilla.Firefox -s winget
 ```
 
-설치 상태를 확인하려면 [SV09-SelfCheck.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SV09-SelfCheck.cmd)를 마우스 오른쪽 단추로 눌러 관리자 권한으로 실행하세요. 읽기만 하며, 결과는 중국어로 나옵니다. 네 단계를 마친 뒤 실행하면 두 줄에 “不对”(다름)가 나옵니다. 방금 켠 UAC 때문이며 고장이 아닙니다.
+설치 상태를 확인하려면 [SV09-SelfCheck.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/SV09-SelfCheck.cmd)를 마우스 오른쪽 단추로 눌러 관리자 권한으로 실행하세요. 읽기만 하며, 결과는 중국어로 나옵니다. 네 단계를 마친 뒤 실행하면 두 줄에 “不对”(다름)가 나옵니다. 방금 켠 UAC 때문이며 고장이 아닙니다.
 
 <br>
 
-<h3 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/build-ko-dark.svg"><img width="846" src="docs/readme/build-ko-light.svg" alt="직접 빌드하기"></picture></h3>
+<a id="build"></a>
 
-Arke, Argus, 각각의 공용 라이브러리, 업스트림에 대한 전체 패치가 모두 여기 있으며 ISO 안의 프로그램과 일치합니다. 이 소스만으로는 전체 ISO를 만들 수 없고, Microsoft 파일은 직접 준비해야 합니다.
+<h2 align="center">여러분도 Rust로 Windows 데스크톱을 다시 쓸 수 있습니다</h2>
 
-<p align="center"><a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/S2C-29716.1001-SV09-Sources.zip"><b>소스 ZIP, 39.3 MB</b></a> &nbsp;·&nbsp; <a href="source/BUILD.md">빌드 방법</a> &nbsp;·&nbsp; <a href="source/Image/README.md">이미지를 만든 과정</a> &nbsp;·&nbsp; <a href="source/UPSTREAM.md">병합한 업스트림 커밋</a></p>
+[Arke 소스](source/Arke/workspace-explorer)와 [Argus 소스](source/Argus/argus-26100)부터 고쳐 보세요. Arke는 바탕 화면, 시작 메뉴, 작업 표시줄, 파일 관리자를 맡고 Argus는 작업 관리자를 맡습니다. 두 프로그램의 소스, 공용 라이브러리, 업스트림에 대한 전체 패치는 SV09 이미지의 프로그램에 해당합니다.
+
+소스는 짧은 로컬 경로에 두세요. Rust와 Cargo 1.100.0(`x86_64-pc-windows-gnu`, 내장 `rust-lld.exe` 사용), MinGW-w64(WinLibs, GCC 16.2.0, msvcrt, r3)를 준비하고 `mingw64\bin`을 PATH에 추가하세요. 32비트 전달 프로그램에는 같은 버전의 `i686-pc-windows-msvc` 표준 라이브러리도 필요합니다. 처음 빌드할 때는 의존성을 내려받습니다. PowerShell 7에서 `tools`가 있는 소스 폴더(이 저장소의 `source`)로 이동한 뒤 다음 명령을 실행하세요.
+
+```powershell
+.\tools\Build-SV09.ps1 -Program Arke
+.\tools\Build-SV09.ps1 -Program Argus
+.\tools\Build-SV09.ps1 -Program Forwarders
+```
+
+이 스크립트는 프로그램만 빌드하며 설치하거나 시스템 파일을 바꾸지 않습니다. 먼저 가상 머신에서 시험해 보세요. 직접 설치 이미지를 만들려면 기본 Windows 이미지, 클라이언트 설치 미디어, 이미지 제작 도구를 따로 준비해야 합니다. `source/Image`에는 SV09 제작 과정, 응답 파일과 체크섬이 있습니다. 소스 패키지에는 Microsoft 설치 파일이 없으며, 명령 한 번으로 릴리스 ISO를 만들 수는 없습니다.
+
+<p align="center"><a href="https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/S2C-29716.1001-SV09-Sources.zip"><b>소스 ZIP, 39.3 MB</b></a> &nbsp;·&nbsp; <a href="source/BUILD.md#ko">빌드 방법</a> &nbsp;·&nbsp; <a href="source/Image/README.md#ko">이미지를 만든 과정</a> &nbsp;·&nbsp; <a href="source/UPSTREAM.md">병합한 업스트림 커밋</a></p>
 
 <br>
 
@@ -170,7 +186,7 @@ Arke, Argus, 각각의 공용 라이브러리, 업스트림에 대한 전체 패
 > **전체 ZIP은 본인만 보관하세요.**\
 > 로그에 계정, 경로, 장치, 네트워크 식별 정보가 들어 있을 수 있습니다. `SV09_Log_*.zip`, 원본 이벤트, `.partial` 파일을 공개하지 마세요.
 
-**[SV09-GetLogs.cmd 다운로드](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SV09-GetLogs.cmd)** · [스크립트 보기](SV09-GetLogs.cmd) · Windows PowerShell 5.1 · 51.46 KiB
+**[SV09-GetLogs.cmd 다운로드](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/SV09-GetLogs.cmd)** · [스크립트 보기](SV09-GetLogs.cmd) · Windows PowerShell 5.1 · 51.46 KiB
 
 ```text
 e7cc37b4a9e3090b70d7c01adc7515809218ac06bbb89d2d13fb5c6a7cc5f752
@@ -184,7 +200,7 @@ e7cc37b4a9e3090b70d7c01adc7515809218ac06bbb89d2d13fb5c6a7cc5f752
 
 공개 제보에는 더 작은 도구를 씁니다. `Collect-SV09.cmd`를 두 번 클릭하고 Y를 누르면 바탕 화면에 `S2C-Logs-*.log`와 같은 이름의 ZIP이 생깁니다. 먼저 `.log`를 읽어 본 뒤, 시각과 순서를 적고 파일을 첨부란에 끌어 놓으세요. 끌어 놓는 순간 공개됩니다. 내용을 고쳤다면 고친 `.log`만 첨부하세요. 실제 PC에서의 결과를 특히 환영합니다.
 
-<p align="center"><a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=ko.yml"><b>제보 작성</b></a> &nbsp;·&nbsp; <a href="https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd">Collect-SV09.cmd</a> &nbsp;·&nbsp; <a href="NOTES.ko.md">기술 노트와 열 가지 큰 문제</a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/ko.html#contact">WeChat</a></p>
+<p align="center"><a href="https://github.com/j0912hq7-Labs/RustWindows11/issues/new?template=ko.yml"><b>제보 작성</b></a> &nbsp;·&nbsp; <a href="https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd">Collect-SV09.cmd</a> &nbsp;·&nbsp; <a href="NOTES.ko.md">기술 노트와 열 가지 큰 문제</a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#contact">WeChat</a></p>
 
 ---
 

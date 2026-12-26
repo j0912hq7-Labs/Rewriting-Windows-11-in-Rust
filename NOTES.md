@@ -1,6 +1,6 @@
-# 技术笔记
+# RustWindows11 技术笔记
 
-S2C 怎么来的，Rust 接手了哪些部分，镜像怎么做，十大问题的结果，还有哪些没解决。安装步骤在 [README](README.md#install)。
+RustWindows11 怎么来的，Rust 接手了哪些部分，镜像怎么做，十大问题的结果，还有哪些没解决。安装步骤在 [README](README.md#install)。
 
 **中文** · [English](NOTES.en.md) · [한국어](NOTES.ko.md)
 
@@ -10,7 +10,7 @@ S2C 怎么来的，Rust 接手了哪些部分，镜像怎么做，十大问题�
 
 ## 为什么从桌面开始
 
-我是一名生活在韩国的中国人，很荣幸能在这里把 S2C 分享给大家。我一直觉得，用 Rust 重写 Windows 的更多部分是迟早的事。我也想出一份力，就从自己每天要做的几件事开始。按下 Windows 键，找一个文件，打开任务管理器看看电脑为什么变慢。这些动作，就是我想先用 Rust 接手的工作。
+我是一名生活在韩国的中国人，很荣幸能在这里把 RustWindows11 分享给大家。我一直觉得，用 Rust 重写 Windows 的更多部分是迟早的事。我也想出一份力，就从自己每天要做的几件事开始。按下 Windows 键，找一个文件，打开任务管理器看看电脑为什么变慢。这些动作，就是我想先用 Rust 接手的工作。
 
 Arke、Argus 和 WinRust 的作者已经做了很多扎实的工作。我的贡献是把这些项目放进同一个可启动的 Windows 环境，解决登录、程序入口、输入法和系统工具之间的配合问题，再把怎么构建、测过什么、哪里还会出错一并公开。我愿意和上游开发者一起维护这些改动，也欢迎大家用中文、英文或韩文提出问题、复现故障和提交补丁。
 
@@ -18,7 +18,7 @@ Arke、Argus 和 WinRust 的作者已经做了很多扎实的工作。我的贡�
 
 ## 从 Server 到桌面
 
-**S2C** 在这里指 Server to Client。原料是简体中文 x64 的 [Windows Server 2028 / vNext 预览版 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034)，转成桌面系统，再接上 Rust 写的桌面。
+这个项目沿用了 **S2C**（Server to Client）的做法。原料是简体中文 x64 的 [Windows Server 2028 / vNext 预览版 29716](https://techcommunity.microsoft.com/discussions/windowsserverinsiders/announcing-windows-server-2028vnext-preview-build-29716/4580034)，转成桌面系统，再接上 Rust 写的桌面。
 
 系统显示的版本是 **Windows 11 IoT 企业版 · 29716.1001**。内核、驱动、Win32、设置和控制面板仍是 Windows 自己的。文档有中英韩三种语言，系统界面是简体中文。
 
@@ -61,7 +61,7 @@ SV09 在 SV08 的映像上离线修改，再从头封装。改了哪些、两份
 7. **蓝牙、Wi-Fi、网络和音量的面板** 通过。蓝牙用虚拟适配器测的，真 Wi-Fi 网卡没有测过。
 8. **单按 Win 键打开开始菜单** 通过，冷启动后不点鼠标也行。
 9. **事件日志里的红色错误** 通过，luafv 7000 没有了。首次启动仍留下一条 SAM 12302，没有看到影响。
-10. **用最终的 ISO 从头验收** 通过。五台都是虚拟机，没有真机。
+10. **用最终的 ISO 从头验收** 五台新虚拟机都通过。
 
 <a id="s2c-6"></a>
 
@@ -70,7 +70,7 @@ SV09 在 SV08 的映像上离线修改，再从头封装。改了哪些、两份
 最要紧的几条在这里，其余在 [更新说明](CHANGES.md#limits)。
 
 1. 装好后用空密码的 Administrator 自动登录，防火墙和 UAC 关着，没有自带杀毒软件。[联网前，先做四步](README.md#safe)。
-2. 没有在真机上装过，没有试过双系统，也没有测过安装系统更新。
+2. 真机上目前只在我自己的电脑上用过，还需要在更多机型和硬件上做大量测试。没有试过双系统，也没有测过安装系统更新。
 3. 不要用 `DISM /RestoreHealth` 或修复安装去“修好”它，也不要用 `sfc /scannow` 的结果判断系统有没有坏。
 4. 停用了微软 2011 年启动证书的电脑，会拒绝启动这张盘。
 
@@ -90,7 +90,7 @@ SV09 在 SV08 的映像上离线修改，再从头封装。改了哪些、两份
 
 ### 日志工具
 
-**[下载 SV09-GetLogs.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SV09-GetLogs.cmd)** · [看脚本](SV09-GetLogs.cmd) · [完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/#getlogs)
+**[下载 SV09-GetLogs.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/SV09-GetLogs.cmd)** · [看脚本](SV09-GetLogs.cmd) · [完整步骤](https://j0912hq7-labs.github.io/RustWindows11/#getlogs)
 
 启用 WSL 出错，或者 Wi-Fi、蓝牙、声音没反应？先开始记录，再让它错一次。
 
@@ -119,7 +119,7 @@ e7cc37b4a9e3090b70d7c01adc7515809218ac06bbb89d2d13fb5c6a7cc5f752
 
 ### 公开反馈用的摘要
 
-[Collect-SV09.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd) · [写一份报告](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/issues/new?template=zh.yml) · [完整步骤](https://j0912hq7-labs.github.io/Rewriting-Windows-11-in-Rust/#report)
+[Collect-SV09.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/Collect-SV09.cmd) · [写一份报告](https://github.com/j0912hq7-Labs/RustWindows11/issues/new?template=zh.yml) · [完整步骤](https://j0912hq7-labs.github.io/RustWindows11/#report)
 
 1. 重现问题后，双击 `Collect-SV09.cmd`，按 Y。桌面会出现 `S2C-Logs-*.log` 和同名 ZIP。
 2. 先打开 `.log` 读一遍，再写下时间和步骤，把 ZIP 拖进附件框。拖进去就是公开的。改过内容的话，只传改过的 `.log`。
@@ -135,7 +135,7 @@ e7cc37b4a9e3090b70d7c01adc7515809218ac06bbb89d2d13fb5c6a7cc5f752
 
 ### 检查装得对不对
 
-右键 [SV09-SelfCheck.cmd](https://github.com/j0912hq7-Labs/Rewriting-Windows-11-in-Rust/releases/download/v29716.1001-sv09-iso/SV09-SelfCheck.cmd)，以管理员身份运行。它只读取，不改东西，也不联网。你改过的设置会列成“不对”，那不算故障。做完联网前四步以后，会有两行“不对”。
+右键 [SV09-SelfCheck.cmd](https://github.com/j0912hq7-Labs/RustWindows11/releases/download/v29716.1001-sv09-iso/SV09-SelfCheck.cmd)，以管理员身份运行。它只读取，不改东西，也不联网。你改过的设置会列成“不对”，那不算故障。做完联网前四步以后，会有两行“不对”。
 
 反馈请写 **版本（SV09）、硬件或虚拟机型号、步骤、预期和实际结果**。真机结果尤其欢迎。改了代码的话，写明改的是 Arke、Argus 还是别处，怎样测的。上游也用得上的修复，欢迎拆成小补丁一起讨论。
 
