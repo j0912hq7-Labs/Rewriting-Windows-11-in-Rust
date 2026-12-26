@@ -1,8 +1,10 @@
-<a href="https://j0912hq7-labs.github.io/RustWindows11/en.html"><img width="100%" src="docs/readme/alloy.png" alt="RustWindows11"></a>
+<a href="https://j0912hq7-labs.github.io/RustWindows11/en.html#desktop-os"><img width="100%" src="docs/readme/alloy.png" alt="RustWindows11 · Venom Symbiote & Rare-Metal Showcase"></a>
 
 <p align="center">RustWindows11 turns a Windows Server preview into a Windows client system and rewrites the desktop and Task Manager in Rust. The kernel, drivers, Win32 and Settings still come from Windows.</p>
 
-<p align="center"><a href="#install"><b>Get the ISO</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/en.html">Website</a> &nbsp;·&nbsp; <a href="#build">Read the source</a> &nbsp;·&nbsp; <a href="CHANGES.en.md">What changed</a></p>
+<p align="center">The showcase site features a real-time <b>Venom symbiote / liquid-metal / non-Newtonian fluid</b> WebGL2 engine and a live <b><a href="https://j0912hq7-labs.github.io/RustWindows11/en.html#desktop-os">Interactive RustWindows11 Web OS</a></b>.</p>
+
+<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/en.html#desktop-os"><b>Launch Web OS</b></a> &nbsp;·&nbsp; <a href="#install"><b>Get the ISO</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/en.html">Website</a> &nbsp;·&nbsp; <a href="#build">Read the source</a> &nbsp;·&nbsp; <a href="CHANGES.en.md">What changed</a></p>
 
 <p align="center"><a href="README.md">中文</a> · <b>English</b> · <a href="README.ko.md">한국어</a></p>
 
@@ -34,7 +36,7 @@
 
 <p align="center"><img width="49%" src="docs/readme/demo-recover.webp" alt="Kill the desktop and it is back in about a second"> <img width="49%" src="docs/readme/demo-firewall.webp" alt="Turn on the firewall with one command"><br><sub>Kill the desktop and it is back in about a second &nbsp;·&nbsp; Turn on the firewall with one command</sub></p>
 
-<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/en.html#gallery"><b>Watch the full demo</b></a></p>
+<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/en.html#gallery"><b>Watch the full demo</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/en.html#desktop-os"><b>Try the Interactive Web OS</b></a></p>
 
 <br>
 
