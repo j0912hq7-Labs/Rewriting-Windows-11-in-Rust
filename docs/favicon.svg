@@ -1,1 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><radialGradient id="a" cx=".36" cy=".26" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".28" stop-color="#cfd6df"/><stop offset=".52" stop-color="#4a515c"/><stop offset=".7" stop-color="#0c0e12"/><stop offset=".86" stop-color="#8c95a2"/><stop offset="1" stop-color="#f3f5f8"/></radialGradient></defs><rect width="64" height="64" rx="15"/><path d="M32 8c7 11 17 17.500 17 29.500A17 17 0 0 1 32 55a17 17 0 0 1-17-17.500C15 25.500 25 19 32 8z" fill="url(#a)"/><path d="M29 16.500 32 8l3 5.200" fill="none" stroke="#ff7a33" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1118"/>
+      <stop offset="1" stop-color="#040508"/>
+    </linearGradient>
+    <linearGradient id="sym" x1=".2" y1=".1" x2=".85" y2=".95">
+      <stop offset="0" stop-color="#222a38"/>
+      <stop offset=".42" stop-color="#080b11"/>
+      <stop offset="1" stop-color="#020305"/>
+    </linearGradient>
+    <linearGradient id="ti" x1=".1" y1=".1" x2=".9" y2=".9">
+      <stop offset="0" stop-color="#f4f7ff"/>
+      <stop offset=".45" stop-color="#cdd9ed"/>
+      <stop offset="1" stop-color="#697994"/>
+    </linearGradient>
+    <linearGradient id="ember" x1=".2" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#ff7a33"/>
+      <stop offset="1" stop-color="#ff5a1f"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
+  <rect x="1.2" y="1.2" width="61.6" height="61.6" rx="14" fill="none" stroke="#cdd9ed" stroke-opacity=".22" stroke-width="1.2"/>
+  <!-- Sculpted Venom symbiote fangs & obsidian monolith -->
+  <path d="M15 48c-3-8.5-1.5-20.5 4.5-31 1.5 9.5 4.8 14.5 9.2 17.5 2-8.5 7.2-17.5 15.8-24.5-3.2 10.5-2 17.5 3.2 22.5 3.8 3.8 4.8 9.8 1.8 15-6.5 3.8-28 4-34.5.5z" fill="url(#sym)" stroke="#cdd9ed" stroke-opacity=".42" stroke-width="1.15" stroke-linejoin="round"/>
+  <!-- Cold liquid titanium crescent blade -->
+  <path d="M18.5 44.5c2.8-9.5 11.2-18.8 23.5-25.8-5.6 8.2-9 15.8-9.5 25.2-4.6 1.1-9.8 1.2-14 .6z" fill="url(#ti)" opacity=".94"/>
+  <!-- Deep obsidian fold cut -->
+  <path d="M22.5 46.8c2-7.2 8.2-14.2 15.4-19.2-2.6 6.6-3.6 12.2-3 19.6-4.4.6-8.8.4-12.4-.4z" fill="#05070c"/>
+  <!-- Razor-tapered molten Rust-ember rim glint (<6% area) -->
+  <path d="M44.5 10c-2.2 6.8-1.8 12.8 1.8 17.8 2.4 3.4 3.5 7.6 1.8 12.4.6-4.8-.8-8.8-3.2-12.2-3.4-4.8-3.2-11.2-.4-18z" fill="url(#ember)"/>
+</svg>

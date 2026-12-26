@@ -1,8 +1,10 @@
-<a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html"><img width="100%" src="docs/readme/alloy.png" alt="RustWindows11"></a>
+<a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#desktop-os"><img width="100%" src="docs/readme/alloy.png" alt="RustWindows11 · 베놈 심비오트 & 희귀 금속 쇼케이스"></a>
 
 <p align="center">RustWindows11은 Windows Server 미리 보기 버전을 클라이언트 시스템으로 바꾸고, 데스크톱과 작업 관리자를 Rust로 다시 썼습니다. 커널, 드라이버, Win32, 시스템 설정은 기존 Windows 구성 요소를 그대로 사용합니다.</p>
 
-<p align="center"><a href="#install"><b>ISO 다운로드</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html">웹사이트</a> &nbsp;·&nbsp; <a href="#build">소스 보기</a> &nbsp;·&nbsp; <a href="CHANGES.ko.md">변경 내용</a></p>
+<p align="center">공식 웹사이트는 실시간 <b>베놈 심비오트 / 액체 금속 / 비뉴턴 유체</b> WebGL2 엔진과 브라우저에서 바로 조작 가능한 <b><a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#desktop-os">RustWindows11 웹 데스크톱</a></b>을 제공합니다.</p>
+
+<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#desktop-os"><b>웹 데스크톱 체험</b></a> &nbsp;·&nbsp; <a href="#install"><b>ISO 다운로드</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html">웹사이트</a> &nbsp;·&nbsp; <a href="#build">소스 보기</a> &nbsp;·&nbsp; <a href="CHANGES.ko.md">변경 내용</a></p>
 
 <p align="center"><a href="README.md">中文</a> · <a href="README.en.md">English</a> · <b>한국어</b></p>
 
@@ -34,7 +36,7 @@
 
 <p align="center"><img width="49%" src="docs/readme/demo-recover.webp" alt="강제로 끝내도 약 1초 뒤 돌아오는 데스크톱"> <img width="49%" src="docs/readme/demo-firewall.webp" alt="명령 하나로 켜는 방화벽"><br><sub>강제로 끝내도 약 1초 뒤 돌아오는 데스크톱 &nbsp;·&nbsp; 명령 하나로 켜는 방화벽</sub></p>
 
-<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#gallery"><b>전체 데모 보기</b></a></p>
+<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#gallery"><b>전체 데모 보기</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/ko.html#desktop-os"><b>웹 데스크톱 바로 체험</b></a></p>
 
 <br>
 

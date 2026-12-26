@@ -1,8 +1,10 @@
-<a href="https://j0912hq7-labs.github.io/RustWindows11/"><img width="100%" src="docs/readme/alloy.png" alt="RustWindows11"></a>
+<a href="https://j0912hq7-labs.github.io/RustWindows11/#desktop-os"><img width="100%" src="docs/readme/alloy.png" alt="RustWindows11 · 毒液共生体与稀有金属动态视觉"></a>
 
 <p align="center">RustWindows11 把 Windows Server 预览版转成客户端系统，再用 Rust 重写了桌面和任务管理器。内核、驱动、Win32 和系统设置仍是 Windows 的。</p>
 
-<p align="center"><a href="#install"><b>下载 ISO</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/">项目网站</a> &nbsp;·&nbsp; <a href="#build">看源码</a> &nbsp;·&nbsp; <a href="CHANGES.md">更新说明</a></p>
+<p align="center">官网已升级为 <b>毒液共生体 / 液态金属 / 非牛顿流体</b> 实时渲染展示，并内置 <b><a href="https://j0912hq7-labs.github.io/RustWindows11/#desktop-os">可交互 RustWindows11 网页系统</a></b>。</p>
+
+<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/#desktop-os"><b>体验交互系统</b></a> &nbsp;·&nbsp; <a href="#install"><b>下载 ISO</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/">项目官网</a> &nbsp;·&nbsp; <a href="#build">看源码</a> &nbsp;·&nbsp; <a href="CHANGES.md">更新说明</a></p>
 
 <p align="center"><b>中文</b> · <a href="README.en.md">English</a> · <a href="README.ko.md">한국어</a></p>
 
@@ -34,7 +36,7 @@
 
 <p align="center"><img width="49%" src="docs/readme/demo-recover.webp" alt="桌面被强行结束，约一秒后自己回来"> <img width="49%" src="docs/readme/demo-firewall.webp" alt="一条命令打开防火墙"><br><sub>桌面被强行结束，约一秒后自己回来 &nbsp;·&nbsp; 一条命令打开防火墙</sub></p>
 
-<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/#gallery"><b>看完整演示</b></a></p>
+<p align="center"><a href="https://j0912hq7-labs.github.io/RustWindows11/#gallery"><b>看完整实拍演示</b></a> &nbsp;·&nbsp; <a href="https://j0912hq7-labs.github.io/RustWindows11/#desktop-os"><b>在网页端直接体验交互系统</b></a></p>
 
 <br>
 
